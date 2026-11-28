@@ -5,6 +5,7 @@ from aoiwaifu.unit.rich_ui import (
 )
 from aoiwaifu.unit.aoi_lang import get_user_lang, get_chat_lang, get_effective_lang, set_user_lang, set_chat_lang, has_user_set_lang, t, tr
 import asyncio
+import re
 from pyrogram import Client, filters
 from pyrogram.types import Message, InlineKeyboardMarkup, CallbackQuery
 from pymongo import ReturnDocument
@@ -208,7 +209,7 @@ async def find_anime_ids(client: Client, message: Message):
         if len(args) < 2:
             await reply_notice(message, tr('Please provide an anime name. Usage: /findani {anime name}', lang))
             return
-        anime_name = args[1].strip().lower()
+        anime_name = re.escape(args[1].strip().lower())
         characters_cursor = collection.find({'anime': {'$regex': f'^{anime_name}$', '$options': 'i'}}, {'id': 1})
         character_ids = [str(character['id']) for character in await characters_cursor.to_list(length=None)]
         if not character_ids:
