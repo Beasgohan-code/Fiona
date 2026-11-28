@@ -23,6 +23,7 @@ call_7 : "❌ <b>Failed to switch stream</b>\nPlease use /skip to change track a
 call_8 : "📥 Downloading next track from playlist...."
 call_9 : "📉 Assistant is joined too many chats, therefore assistant can't join here\nContact <a href='{0}'>Support Group</a> to fix and inform this problem."
 call_10: "⏳ Assistant is on FloodWait due to join/leave please wait {0} seconds."
+call_11: "❌ The assistant is not in this voice chat anymore — playback has stopped. Use /play to start again."
 
 # PLUGINS - Auth.py
 auth_1 : "🔒 You can only have 20 users in your group's authorized users list (aul)."

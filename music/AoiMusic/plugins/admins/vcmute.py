@@ -10,6 +10,7 @@ from config import BANNED_USERS
 from AoiMusic import app
 from AoiMusic.core.call import AoiCall
 from AoiMusic.utils.database import is_muted, mute_off, mute_on
+from AoiMusic.utils.stream.call_guard import StreamNotInCall
 from AoiMusic.utils.decorators import AdminRightsCheck
 from AoiMusic.utils.rich_msg import reply_note, rich_user_link, status_card
 
@@ -21,8 +22,11 @@ async def mute_admin(cli, message: Message, _, chat_id):
         return
     if await is_muted(chat_id):
         return await reply_note(message, _["admin_5"])
+    try:
+        await AoiCall.mute_stream(chat_id)
+    except StreamNotInCall:
+        return await reply_note(message, _["call_11"])
     await mute_on(chat_id)
-    await AoiCall.mute_stream(chat_id)
     await reply_note(message,
         _["admin_6"].format(rich_user_link(message.from_user))
     )
@@ -35,8 +39,11 @@ async def unmute_admin(Client, message: Message, _, chat_id):
         return
     if not await is_muted(chat_id):
         return await reply_note(message, _["admin_7"])
+    try:
+        await AoiCall.unmute_stream(chat_id)
+    except StreamNotInCall:
+        return await reply_note(message, _["call_11"])
     await mute_off(chat_id)
-    await AoiCall.unmute_stream(chat_id)
     await reply_note(message,
         _["admin_8"].format(rich_user_link(message.from_user))
     )

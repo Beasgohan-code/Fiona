@@ -139,6 +139,14 @@ async def global_pyrogram_error(client, error: Exception, update_handler, update
     Kurigram calls ErrorHandler callbacks with six arguments:
     client, exception, failed handler, raw update, users and chats.
     """
+    if type(error).__name__ == "StreamNotInCall":
+        # Expected operational event (the VC died without us noticing); the
+        # raising site already cleared the stale state and informed the chat.
+        # Do not spam the owner with a traceback for it. Name-based because
+        # the music package owns the class and this module must stay importable
+        # without it.
+        LOGGER.info("Assistant not in call for update %r — state cleared at raise site", type(update).__name__)
+        return
     report = _build_pyrogram_report(error, update)
     report = f"Failed Handler: {type(update_handler).__name__}\n" + report
     await _send_report(client.send_message, report)

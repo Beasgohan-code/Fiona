@@ -23,6 +23,7 @@ call_7 : "<b>Akış değiştirme başarısız oldu</b>\nLütfen parçayı deği�
 call_8 : "Çalma listesinden sonraki parçayı indiriyor...."
 call_9 : "Asistan çok fazla sohbete katıldı, bu yüzden buraya katılamıyor.\nBu sorunu çözmek ve bildirmek için <a href='{0}'>Destek Grubu</a> ile iletişime geçin."
 call_10: "Asistan, katılma/ayrılma nedeniyle FloodWait'te, lütfen {0} saniye bekleyin"
+call_11: "❌ Asistan artık bu sesli sohbette değil — oynatma durdu. Yeniden başlatmak için /play kullanın."
 
 # PLUGINS - Auth.py
 auth_1 : "Grubunuzun yetkili kullanıcılar listesinde (aul) sadece 20 kullanıcı olabilir."

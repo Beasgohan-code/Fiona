@@ -51,6 +51,7 @@ from AoiMusic.utils.inline.play import (
 )
 from AoiMusic.utils.rich_msg import edit_any, edit_rich, forget_anchor, rich_user_link, send_note, status_card
 from AoiMusic.utils.stream.autoclear import auto_clean
+from AoiMusic.utils.stream.call_guard import StreamNotInCall
 from AoiMusic.utils.stream.stream import stream
 from AoiMusic.utils.thumbnails import gen_thumb
 
@@ -193,16 +194,22 @@ async def admin_callback(client, CallbackQuery, _):
     if command == "Pause":
         if not await is_music_playing(chat_id):
             return await CallbackQuery.answer(_["admin_1"], show_alert=True)
-        await CallbackQuery.answer()
+        try:
+            await AoiCall.pause_stream(chat_id)
+        except StreamNotInCall:
+            return await CallbackQuery.answer(_["call_11"], show_alert=True)
         await music_off(chat_id)
-        await AoiCall.pause_stream(chat_id)
+        await CallbackQuery.answer()
         await send_note(chat_id, _["admin_2"].format(mention))
     elif command == "Resume":
         if await is_music_playing(chat_id):
             return await CallbackQuery.answer(_["admin_3"], show_alert=True)
-        await CallbackQuery.answer()
+        try:
+            await AoiCall.resume_stream(chat_id)
+        except StreamNotInCall:
+            return await CallbackQuery.answer(_["call_11"], show_alert=True)
         await music_on(chat_id)
-        await AoiCall.resume_stream(chat_id)
+        await CallbackQuery.answer()
         await send_note(chat_id, _["admin_4"].format(mention))
     elif command == "Stop" or command == "End":
         try:
@@ -218,16 +225,22 @@ async def admin_callback(client, CallbackQuery, _):
     elif command == "Mute":
         if await is_muted(chat_id):
             return await CallbackQuery.answer(_["admin_5"], show_alert=True)
-        await CallbackQuery.answer()
+        try:
+            await AoiCall.mute_stream(chat_id)
+        except StreamNotInCall:
+            return await CallbackQuery.answer(_["call_11"], show_alert=True)
         await mute_on(chat_id)
-        await AoiCall.mute_stream(chat_id)
+        await CallbackQuery.answer()
         await send_note(chat_id, _["admin_6"].format(mention))
     elif command == "Unmute":
         if not await is_muted(chat_id):
             return await CallbackQuery.answer(_["admin_7"], show_alert=True)
-        await CallbackQuery.answer()
+        try:
+            await AoiCall.unmute_stream(chat_id)
+        except StreamNotInCall:
+            return await CallbackQuery.answer(_["call_11"], show_alert=True)
         await mute_off(chat_id)
-        await AoiCall.unmute_stream(chat_id)
+        await CallbackQuery.answer()
         await send_note(chat_id, _["admin_8"].format(mention))
     elif command == "Loop":
         await CallbackQuery.answer()
@@ -239,14 +252,20 @@ async def admin_callback(client, CallbackQuery, _):
         raw = CallbackQuery.message
         paused = True
         if await is_music_playing(chat_id):
-            await CallbackQuery.answer()
+            try:
+                await AoiCall.pause_stream(chat_id)
+            except StreamNotInCall:
+                return await CallbackQuery.answer(_["call_11"], show_alert=True)
             await music_off(chat_id)
-            await AoiCall.pause_stream(chat_id)
+            await CallbackQuery.answer()
             await send_note(chat_id, _["admin_2"].format(mention))
         else:
-            await CallbackQuery.answer()
+            try:
+                await AoiCall.resume_stream(chat_id)
+            except StreamNotInCall:
+                return await CallbackQuery.answer(_["call_11"], show_alert=True)
             await music_on(chat_id)
-            await AoiCall.resume_stream(chat_id)
+            await CallbackQuery.answer()
             await send_note(chat_id, _["admin_4"].format(mention))
             paused = False
         if playing and playing[0].get("markup") == "rich" and playing[0].get("rich_mid") == raw.id:

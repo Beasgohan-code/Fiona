@@ -179,6 +179,7 @@ from AoiMusic.utils.exceptions import AssistantErr
 from AoiMusic.utils.rich_panels import spawn_now_playing
 from AoiMusic.utils.rich_msg import RichMystic, send_rich
 from AoiMusic.utils.stream.autoclear import auto_clean
+from AoiMusic.utils.stream.call_guard import StreamNotInCall, is_not_in_call_error
 from AoiMusic.utils.thumbnails import gen_thumb
 
 from pyrogram.enums import ChatMemberStatus
@@ -382,6 +383,32 @@ async def _clear_(chat_id):
     await remove_active_chat(chat_id)
     await set_loop(chat_id, 0)
 
+async def _stream_op_in_call(chat_id: int, operation, action: str):
+    """Run a stream op that assumes the assistant is in the call.
+
+    When the binding reports no connection (the voice chat died without a
+    LEFT_CALL reaching us), the in-memory/Mongo active flags are stale. Clear
+    them — the same cleanup `is_live_chat` does — and raise StreamNotInCall so
+    the caller can answer the user instead of crashing into the error reporter.
+    """
+    try:
+        await operation()
+    except Exception as exc:
+        if not is_not_in_call_error(exc):
+            raise
+        LOGGER(__name__).info(
+            "[Call] %s requested for chat %s but assistant is not in the call; clearing stale state",
+            action,
+            chat_id,
+        )
+        try:
+            await _clear_(chat_id)
+        except Exception as cleanup_exc:  # noqa: BLE001
+            LOGGER(__name__).warning(
+                "[Call] stale-state cleanup failed for %s: %s", chat_id, cleanup_exc
+            )
+        raise StreamNotInCall(f"Assistant is not in chat {chat_id}") from exc
+
 
 async def _chat_has_live_call(chat_id: int, calls) -> bool | None:
     """Whether any of our PyTgCalls clients still holds this chat's call.
@@ -553,19 +580,19 @@ class Call:
 
     async def pause_stream(self, chat_id: int):
         assistant = await group_assistant(self, chat_id)
-        await assistant.pause(chat_id)
+        await _stream_op_in_call(chat_id, lambda: assistant.pause(chat_id), "pause")
 
     async def resume_stream(self, chat_id: int):
         assistant = await group_assistant(self, chat_id)
-        await assistant.resume(chat_id)
+        await _stream_op_in_call(chat_id, lambda: assistant.resume(chat_id), "resume")
 
     async def mute_stream(self, chat_id: int):
         assistant = await group_assistant(self, chat_id)
-        await assistant.mute(chat_id)
+        await _stream_op_in_call(chat_id, lambda: assistant.mute(chat_id), "mute")
 
     async def unmute_stream(self, chat_id: int):
         assistant = await group_assistant(self, chat_id)
-        await assistant.unmute(chat_id)
+        await _stream_op_in_call(chat_id, lambda: assistant.unmute(chat_id), "unmute")
 
     async def stop_stream(self, chat_id: int):
         # Cleanup must not depend on resolving the assistant: if that lookup
