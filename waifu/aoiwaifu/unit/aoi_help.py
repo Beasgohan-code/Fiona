@@ -117,7 +117,7 @@ HELP_DATA = {
             "• `/sremovesudo` — remove sudo (reply or user id)\n"
             "• `/seditsudo` — toggle a sudo's powers via keyboard (reply)\n"
             "• `/waifusudolist` — list sudo users + powers (owner only; music sudo list is `/sudolist`)\n"
-            "• `/bcast`, `/list`, `/groups`, `/backup`"
+            "• `/waifubcast`, `/list`, `/groups`, `/backup`"
         ),
     },
 }
