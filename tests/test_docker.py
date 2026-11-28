@@ -15,6 +15,8 @@ class DockerDeploymentTests(unittest.TestCase):
         self.assertIn('CMD ["python", "/app/launcher.py"]', dockerfile)
         self.assertIn("USER fiona", dockerfile)
         self.assertIn("ffmpeg", dockerfile)
+        self.assertIn("HEALTHCHECK", dockerfile)
+        self.assertIn("/live", dockerfile)
 
     def test_example_configuration_keeps_media_api_key_private(self):
         env_example = (ROOT / ".env.example").read_text(encoding="utf-8")
@@ -28,6 +30,7 @@ class DockerDeploymentTests(unittest.TestCase):
         self.assertIn("dockerfile: Dockerfile", compose)
         self.assertIn("- .env", compose)
         self.assertEqual(compose.count("\n  fiona:"), 1)
+        self.assertIn("ports:", compose)
 
     def test_secrets_are_excluded_from_docker_build_context(self):
         dockerignore = (ROOT / ".dockerignore").read_text(encoding="utf-8")

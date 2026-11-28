@@ -8,3 +8,8 @@ services:
     restart: unless-stopped
     init: true
     stop_grace_period: 45s
+    # Host port matches the in-container health server bind (KEEP_ALIVE_PORT or
+    # PORT, default 10000). For Render this mapping is ignored; render.yaml
+    # routes its health checks over the platform network instead.
+    ports:
+      - "${KEEP_ALIVE_PORT:-${PORT:-10000}}:${KEEP_ALIVE_PORT:-${PORT:-10000}}"

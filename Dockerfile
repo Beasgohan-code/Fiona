@@ -20,6 +20,11 @@ WORKDIR /app
 # Render routes the configured web-service port to the in-container listener.
 EXPOSE 10000
 
+# Liveness probe for Compose/Docker operators (Render uses render.yaml's
+# healthCheckPath instead). python exists in the slim image; no curl/wget needed.
+HEALTHCHECK --interval=60s --timeout=5s --start-period=120s --retries=3 \
+    CMD ["python", "-c", "import os,urllib.request,sys; port=os.getenv('KEEP_ALIVE_PORT') or os.getenv('PORT','10000'); sys.exit(0 if urllib.request.urlopen(f'http://127.0.0.1:{port}/live', timeout=4).status==200 else 1)"]
+
 # Install dependencies first so source changes don't invalidate this layer.
 COPY requirements.txt requirements.txt
 COPY requirements/ requirements/
