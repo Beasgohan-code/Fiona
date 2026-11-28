@@ -1,0 +1,458 @@
+name : 🇻🇳 Tiếng Việt
+
+# General Strings
+general_1 : "🔄 Hãy trả lời tin nhắn của một người dùng hoặc cung cấp username/user_id."
+general_2 : "❌ Lỗi! Sử dụng lệnh không đúng."
+general_3 : "⚠️ Đã xảy ra <b>ngoại lệ</b> trong khi xử lý.\n\nLoại ngoại lệ: {0}"
+general_4 : "👤 Bạn là admin ẩn danh trong nhóm này!\nQuay lại tài khoản người dùng để có quyền admin."
+general_5 : "🔑 Bạn phải là admin với quyền <b>quản lý cuộc gọi thoại</b>."
+general_6 : "📺 Bot không đang phát trong cuộc gọi thoại."
+
+# Classes - Telegram.py
+tg_1 : "⚠️ Bot đang bị <b>quá tải</b> lượt tải xuống.\n\n<b>Thử lại sau:</b> {0} (__thời gian ước tính__)"
+tg_2 : "❌ Không tải được phương tiện từ Telegram."
+
+# Core - Call.py
+call_1 : "🤖 Bot cần là <b>admin</b> để mời tài khoản assistant vào kênh của bạn."
+call_2 : "🚫 Tài khoản assistant bị cấm trong nhóm hoặc kênh của bạn.\nHãy bỏ chặn và thử phát lại.\n\n<b>Assistant:</b> @{0}\n<b>ID assistant:</b> {1}"
+call_3 : "❗ Ngoại lệ khi mời tài khoản assistant.\n\n<b>Lý do</b>: {0}"
+call_4 : "🔗 Bot cần quyền <b>mời qua liên kết</b> để mời assistant."
+call_5 : "⏳ Assistant sẽ vào trong 5 giây, vui lòng đợi..."
+call_6 : "✅ Assistant {0} đã vào.\n\nNhạc bắt đầu."
+call_7 : "❌ <b>Không đổi được luồng phát</b>\nHãy dùng /skip lại."
+call_8 : "📥 Đang tải bài tiếp theo của danh sách phát..."
+call_9 : "📉 Assistant ở quá nhiều chat, không thể vào đây.\nLiên hệ <a href='{0}'>nhóm hỗ trợ</a>."
+call_10: "⏳ Assistant đang bị FloodWait khi vào/ra, đợi {0} giây."
+call_11: "❌ Tài khoản assistant không còn trong cuộc gọi thoại này — phát nhạc đã dừng. Dùng /play để bắt đầu lại."
+
+# PLUGINS - Auth.py
+auth_1 : "🔒 Bạn chỉ có thể có tối đa 20 người dùng được ủy quyền trong nhóm (aul)."
+auth_2 : "✅ Đã thêm vào danh sách người dùng được ủy quyền của nhóm."
+auth_3 : "⚠️ Đã có trong danh sách."
+auth_4 : "❌ Đã xóa khỏi danh sách người dùng được ủy quyền của nhóm này."
+auth_5 : "🚫 Người nhận không phải là người dùng được ủy quyền."
+auth_6 : "🔄 Đang tải danh sách... Vui lòng đợi!"
+auth_7 : "<b>Người dùng được ủy quyền[aul]:</b>\n\n"
+auth_8 : "• Thêm bởi:-"
+
+# PLUGINS - Admins
+admin_1 : "🎶➻ Nhạc đã được tạm dừng!"
+admin_2 : "🎶➻ Nhạc đã tạm dừng bởi {}!"
+admin_3 : "🎶➻ Nhạc đã tiếp tục."
+admin_4 : "🎶➻ Nhạc tiếp tục bởi {}"
+admin_5 : "🔇➻ Nhạc đã được tắt tiếng"
+admin_6 : "🔇➻ Nhạc tắt tiếng bởi {}!"
+admin_7 : "🔊➻ Nhạc đã được bật tiếng"
+admin_8 : "🔊➻ Nhạc bật tiếng bởi {}!"
+admin_9 : "⏹️➻ Nhạc kết thúc/dừng bởi {}!"
+admin_10: "⏭️➻ Nhạc đã được bỏ qua bởi {}! Không còn bài nào trong hàng đợi"
+admin_11 : "❌ Lỗi đổi sang <b>{0}</b>\n\nHãy dùng /skip lại."
+admin_12 : "🚫 Không thể nhảy tới một bài cụ thể khi bật loop. Hãy tắt loop bằng `/loop disable`."
+admin_13 : "🔢 Dùng số để nhảy tới bài cụ thể, ví dụ 1, 2 hoặc 4."
+admin_14 : "⚠️ Cần ít nhất 2 bài trong hàng đợi để nhảy tới một số. Kiểm tra /queue"
+admin_15 : "❗ Không đủ bài trong hàng đợi cho giá trị đã cho. Hãy chọn từ 1 đến {0}"
+admin_16 : "🚫 Không nhảy được tới bài cụ thể.\n\nKiểm tra hàng đợi bằng /queue"
+admin_17 : "{0}.. ⏳ Đợi"
+admin_18 : "❌ Không tìm thấy danh sách admin\n\nNạp lại bằng /admincache hoặc /reload"
+admin_19 : "🔑 Bạn phải là admin với quyền quản lý cuộc gọi thoại.\nNếu bạn đã là admin, nạp lại cache bằng /admincache"
+admin_20 : "✅ Đã nạp lại cache admin thành công."
+admin_21 : "❌ Không có gì trong hàng đợi để trộn"
+admin_22 : "🚫 Không trộn được hàng đợi.\n\nKiểm tra hàng đợi: /queue"
+admin_23 : "<b>Hàng đợi đã được trộn bởi {0}</b>\n\nKiểm tra hàng đợi: /queue"
+admin_24 : "<b>Cách dùng:</b>\n/loop [enable/disable] hoặc [số từ 1-10]\n\nVí dụ: `/loop 5`"
+admin_25 : "🔁 Đã bật loop bởi <b>{0}</b> trong <b>{1}</b> lần. Bot sẽ lặp lại nhạc hiện tại <b>{1}</b> lần trên voice chat."
+admin_26 : "⚠️ Dùng số từ 1 đến 10 cho loop"
+admin_27 : "🔁 Đã tắt loop"
+admin_28 : "📏 Cách dùng:\n/seek hoặc /seekback [số giây]"
+admin_29 : "🔢 Dùng số giây như 10-20-30 để tua tới/lùi"
+admin_30 : "❌ Không thể tua luồng đang phát. Bạn chỉ có thể bỏ qua hoặc dừng nó."
+admin_31 : "🚫 Tôi không thể tua xa vậy. Hãy tua ít hơn, và nhớ còn 10 giây.\n\nĐang phát từ <b>{0}</b> phút..."
+admin_32 : "⏳➻ Vui lòng đợi... Đang tua luồng phát."
+admin_33 : "✅➻ Đã tua luồng tới {0} phút thành công"
+admin_34 : "❌➻ Không tua được luồng phát."
+
+# Bot
+
+# Start
+start_1 : "<blockquote><tg-emoji emoji-id=\"6066656509784237873\">✨</tg-emoji> <b>ᴄʜᴀᴏ! ᴛᴏɪ ʟᴀ {0}</b> <tg-emoji emoji-id=\"6068908631720468739\">✅</tg-emoji>\n\n<tg-emoji emoji-id=\"6066698115132434387\">🎤</tg-emoji> sᴛʀᴇᴀᴍ ᴀᴜᴅɪᴏ ʜᴅ &amp; <tg-emoji emoji-id=\"6066909517717709517\">🎬</tg-emoji> ᴠɪᴅᴇᴏ ʜᴅ ᴛʀᴏɴɢ ᴄᴜᴏᴄ ɢᴏɪ ᴛʜᴏᴀɪ\n<tg-emoji emoji-id=\"6069034461377341161\">🛡️</tg-emoji> ǫᴜᴀɴ ʟʏ ɴʜᴏᴍ ᴛᴏᴀɴ ᴅɪᴇɴ, ᴀɴᴛɪ-sᴘᴀᴍ, ᴋʜᴏᴀ &amp; ᴄᴀɴʜ ʙᴀᴏ\n<tg-emoji emoji-id=\"6066500426377732551\">🎶</tg-emoji> ᴅᴀɴʜ sᴀᴄʜ ᴘʜᴀᴛ ᴄᴀ ɴʜᴀɴ, ᴛᴜ ᴅᴏɴɢ ᴘʜᴀᴛ, ᴄʜᴀᴏ мᴜɴɢ &amp; ᴀғᴋ\n<tg-emoji emoji-id=\"6069025987406864231\">⚡</tg-emoji> ʏᴏᴜᴛᴜʙᴇ, sᴘᴏᴛɪғʏ, sᴏᴜɴᴅᴄʟᴏᴜᴅ &amp; ᴊɪᴏsᴀᴀᴠɴ\n\n<tg-emoji emoji-id=\"6066869149320096120\">⬇️</tg-emoji> ɴʜᴀɴ <b>ʟᴇɴʜ</b> ʙᴇɴ ᴅᴜᴏɪ ᴅᴇ ᴛɪᴍ ʜɪᴇᴜ.</blockquote>"
+start_2 : "<blockquote><tg-emoji emoji-id=\"6066465456754009142\">🤖</tg-emoji> <b>ᴄᴀᴍ ᴏɴ ʙᴀɴ ᴅᴀ ᴛʜᴇᴍ {0}!</b> <tg-emoji emoji-id=\"6066426591594946706\">✔️</tg-emoji>\n\n<tg-emoji emoji-id=\"6066607426897977062\">🎵</tg-emoji> ᴅᴜɴɢ <code>/play</code> ᴅᴇ sᴛʀᴇᴀᴍ ɴʜᴀᴄ &amp; ᴠɪᴅᴇᴏ ʜᴅ ᴛʀᴏɴɢ ᴄᴜᴏᴄ ɢᴏɪ ᴛʜᴏᴀɪ.\n<tg-emoji emoji-id=\"6068943987891250263\">👤</tg-emoji> <b>ᴀssɪsᴛᴇɴᴛ :</b> @{1} (<code>{2}</code>)</blockquote>"
+start_3 : "Chủ sở hữu của {0}, {1} vừa vào chat của bạn."
+start_4 : "Người dùng sudo của {0}, {1} vừa vào chat của bạn."
+start_5 : "🦸 <b>Cần supergroup</b> 🦸\n\nHãy chuyển <b>nhóm</b> của bạn thành <b>supergroup</b> rồi thêm tôi lại.\n\n<b>Cách làm?</b>\n🥱 Đặt lịch sử nhóm <b>hiển thị</b> một lần."
+start_6 : "<b>Chat bị chặn</b>\n\nChat này bị chặn dùng bot. Hãy nhờ sudo bỏ chặn, sudo <a href='{0}'>danh sách</a>."
+start_7 : "<blockquote><tg-emoji emoji-id=\"6066465456754009142\">🤖</tg-emoji> <b>ᴛᴏɪ ᴅᴀɴɢ ʜᴏᴀᴛ &amp; sᴀɴ sᴀɴɢ!</b> <tg-emoji emoji-id=\"6066426591594946706\">✔️</tg-emoji>\n\n<tg-emoji emoji-id=\"6066884624087262867\">🕘</tg-emoji> <b>ᴛʜᴏɪ ɢɪᴀɴ ʜᴏᴀᴛ ᴅᴏɴɢ :</b> {0}</blockquote>"
+
+# Help Messages
+help_1 : "<blockquote><tg-emoji emoji-id=\"6066788180596629769\">🖊</tg-emoji> <b>ʜᴀʏ ᴄʜᴏɴ ᴅᴀɴʜ ᴍᴜᴄ ʙᴀɴ ᴄᴀɴ ᴛʀᴏ ɢɪᴜᴘ.</b>\n\n<tg-emoji emoji-id=\"6066869149320096120\">👇</tg-emoji> ᴛᴀᴛ ᴄᴀ ᴄᴀᴄ ʟᴇɴʜ ᴅᴇᴜ ᴄᴏ : <code>/</code></blockquote>"
+help_2 : "<tg-emoji emoji-id=\"6066788180596629769\">🖊</tg-emoji> ɴʜᴀɴ nut ʙᴇɴ ᴅᴜᴏɪ ᴅᴇ ɴʜᴀɴ ᴍᴇɴᴜ ʜᴏ ᴛʀᴏ cua toi trong ᴘᴍ."
+
+# Settings Messages
+setting_1 : "⚙️ <b>Cài đặt Music Bot</b>\n\n🖇<b>Nhóm:</b> {0}\n🔖<b>ID nhóm:</b> `{1}`\n\n💡<b>Chọn tính năng muốn thay đổi bên dưới.</b>"
+setting_3 : "⁉️ Đây là gì?\n\n1) Direct: Phát trực tiếp các kết quả tìm kiếm. Dùng -v để xem video.\n\n2) Inline: Hiện nút để chọn video hay audio."
+setting_4 : "⁉️ Đây là gì?\n\n👥 Tất cả: Ai cũng có thể dùng lệnh admin (skip, pause, resume v.v).\n\n🙍 Chỉ Admin: Chỉ admin và người được ủy quyền mới dùng được."
+setting_5 : "Không có người dùng được ủy quyền\n\nDùng /auth để ủy quyền cho một người dùng dùng lệnh admin, /unauth để gỡ."
+setting_9 : "⁉️ Đây là gì?\n\nBật: bot tự xóa tin nhắn của mình sau {0} để giữ chat sạch."
+setting_10 : "⁉️ Đây là gì?\n\n1) Nhóm: Phát nhạc trong nhóm nơi ra lệnh.\n\n2) Kênh: Phát nhạc trong kênh mong muốn. Đặt id kênh bằng /channelplay."
+setting_11 : "⁉️ Đây là gì?\n\n1) Tất cả: Ai cũng có thể phát nhạc tại đây.\n\n2) Chỉ Admin: Chỉ admin mới có thể phát nhạc."
+setting_12 : "❌ Chưa có id kênh cho chế độ kênh. Hãy đặt bằng /channelplay."
+setting_13 : "Không thể đổi chế độ khi đang có cuộc gọi hoạt động. Hãy dừng voice chat trước bằng /stop."
+setting_14 : "⁉️ Đây là gì?\n\nBật: bot xóa ngay các lệnh bạn chạy (/play, /pause, /shuffle, /stop v.v).\n\nBot cần quyền xóa tin nhắn."
+setting_15 : "Không thể xác định peer. Hãy chắc bot đã vào kênh và được nâng quyền admin.\n\nThử lại /channelplay."
+setting_16 : "⁉️ Đây là gì?\n\nBật: bot sẽ gợi ý cho bạn..."
+
+# Setting Callbacks
+set_cb_1 : "🎵 Đang tải bảng chất lượng audio..."
+set_cb_2 : "📺 Đang tải bảng chất lượng video..."
+set_cb_3 : "🔒 Đang tải bảng người dùng được ủy quyền..."
+set_cb_4 : "🎮 Đang tải bảng chế độ chơi..."
+set_cb_5 : "🧹 Đang tải bảng chế độ sạch..."
+set_cb_6 : "⚙️ Đang áp dụng thay đổi."
+set_cb_7 : "🔄 Đang tải danh sách... vui lòng đợi."
+set_cb_8 : "🔙 Quay lại..."
+
+ustats_1 : "🚫 Chưa có thống kê người dùng."
+ustats_2 : "🎶 Bạn đã phát <b>{0}</b> bài, <b>{1}</b> lần tổng cộng.\n\nTop <b>{2}</b> phát nhiều nhất:\n\n"
+
+# Global Stats
+gstats_1 : "📊 Thống kê toàn cầu, có thể mất một chút..."
+gstats_2 : "🚫 Chưa có thống kê toàn cầu."
+gstats_3 : "📊 Top 10 {0} toàn cầu của bot, có thể mất một chút..."
+gstats_4 : "<b>Tổng truy vấn trên bot:</b> {0}\n\n{1} đã phát <b>{2}</b> bài, <b>{3}</b> lần.\n\n<b>Top {4} bài:</b>\n"
+gstats_5 : "<b>Top {0} chat của {1}:</b>\n\n"
+gstats_6 : "<b>Top {0} người dùng của {1}:</b>\n\n"
+gstats_7 : "🎶 Nhóm này đã phát <b>{0}</b> bài, <b>{1}</b> lần.\n\nTop {2} phát nhiều nhất trong nhóm:\n\n"
+gstats_8 : "📊 Thống kê chung của bot... có thể mất một chút..."
+gstats_9 : "<b>Thống kê top 10 toàn cầu</b>\n\nChọn nút để xem thống kê toàn cầu từ máy chủ bot."
+gstats_10 : "<b>Thống kê toàn cầu của {0}</b>\n\nChọn nút để xem thống kê toàn cầu từ máy chủ bot."
+gstats_11 : "<b>Thống kê chung của {0}</b>\nChọn nút bên dưới.\n\nDùng /gstats để xem top bài, chat, người dùng."
+
+# Play
+# Play Callback Messages
+playcb_1: "🚫 Không phải của bạn! Hãy tìm của bạn."
+playcb_2: "🔄 Kết quả tiếp theo..."
+
+# Channel Play Messages
+cplay_1: "🎶 Bạn có thể phát nhạc ở kênh từ chat này [{0}] tới bất kỳ kênh nào hoặc kênh đã liên kết.\n\n<b>Cho kênh liên kết:</b>\n/{1} linked\n\n<b>Cho kênh khác:</b>\n/{1} [ID kênh]"
+cplay_2: "🚫 Chat này chưa có kênh liên kết."
+cplay_3: "✅ Đã đặt kênh thành {0}\n\nID kênh: {1}"
+cplay_4: "❌ Không thể lấy kênh.\n\nHãy chắc bot đã được thêm và nâng quyền admin.\nĐổi kênh bằng /channelplay hoặc tắt chế độ kênh bằng /playmode."
+cplay_5: "🚫 Chỉ hỗ trợ kênh."
+cplay_6: "🔑 Bạn phải là <b>chủ sở hữu</b> kênh [{0}] để liên kết nó với nhóm này.\n<b>Chủ sở hữu kênh:</b> @{1}\n\nHoặc liên kết nhóm với kênh rồi thử lại với `/channelplay linked`."
+
+# Play Messages
+play_1: "🔎 <b>Đang tìm bài của bạn...</b>\n\n✨ Cố lên, nhạc sắp đến!"
+play_2: "📺 <b>Chế độ đọc kênh</b>\nĐang xử lý yêu cầu... Vui lòng đợi!\n\n<b>Kênh liên kết:</b> {0}"
+play_3: "❌ Không xử lý được yêu cầu!"
+play_4: "🔒 <b>Chỉ admin</b>\nChỉ admin và người được ủy quyền mới được phát tại đây.\n\nĐổi chế độ bằng /playmode ; nếu bạn là admin, nạp lại cache bằng /admincache hoặc /reload."
+play_5: "❌ Không xử lý được tệp âm thanh.\n\nTệp phải nhỏ hơn 100 MB."
+play_6: "⏳ <b>Vượt quá thời lượng tối đa</b>\n\n<b>Thời lượng cho phép:</b> {0} phút\n<b>Thời lượng nhận:</b> {1} phút"
+play_7: "🚫 Xin lỗi! Bot giới hạn cuộc gọi video vì tải CPU. Hãy thử sau hoặc dùng âm thanh."
+play_8: "❌ Phần mở rộng video không hợp lệ!\n\n<b>Định dạng hỗ trợ:</b> {0}"
+play_9: "❌ Tệp video phải nhỏ hơn 1 GB."
+play_10: "📋 <b>Danh sách YouTube</b>\n\nChọn chế độ để phát toàn bộ danh sách YouTube."
+play_11: "<b>Tiêu đề:</b> {0}\n\n🕕<b>Thời lượng:</b> {1} phút"
+play_12: "🎵 <b>Danh sách Spotify</b>\n\nYêu cầu bởi: {0}"
+play_13: "🍏 <b>Danh sách Apple</b>\n\nYêu cầu bởi: {0}"
+play_14: "❌ <b>Không xác minh được URL.</b>\nBot không nhận ra URL. Nền tảng: YouTube, Apple Music, Spotify, Resso, SoundCloud.\n\nDùng /stream cho liên kết m3u8."
+play_15: "🔴 <b>Phát hiện phát trực tiếp</b>\n\nBài của bạn là live. Bạn muốn phát trực tiếp?"
+play_16: "❌ Không lấy được chi tiết; có thể bài bị giới hạn độ tuổi trên YouTube. Hãy thử bài khác."
+play_17: "🚫 Yêu cầu Spotify này không thể phát!\n\nTôi chỉ phát bài, album, nghệ sĩ và danh sách của Spotify."
+play_18: "🔊 <b>Không có cuộc gọi thoại hoạt động</b>\n\nĐể ép phát cần một cuộc gọi thoại đang hoạt động."
+play_19: "Tôi không nghĩ đây là URL phát được. Nếu có, dùng /stream https://vídụ.com/tệp."
+
+# Playlist
+playlist_1: "📋 <b>Cách dùng:</b> /play [tên nhạc hoặc liên kết YouTube hoặc trả lời một audio]\n\nĐể phát danh sách trên máy chủ bot, chạm nút bên dưới."
+playlist_2: "🔄 Đang tải danh sách... Vui lòng đợi!"
+playlist_3: "🚫 Không có danh sách trên máy chủ bot."
+playlist_4: "📃 Đã lấy danh sách:\n\n"
+playlist_5: "⏳ Thời lượng- {0} phút"
+playlist_6: "📩 Nhắn tin PM cho tôi để xóa danh sách."
+playlist_7: "🎵 Số bài trong danh sách: {0}\n\nChạm nút để xóa một bài.\n\nĐể xóa tất cả: nút xóa toàn bộ danh sách."
+playlist_8: "🚫 Đã có\n\nBài này đã có trong danh sách của bạn."
+playlist_9: "🚫 Xin lỗi! Bạn chỉ có thể có {0} bài trong một danh sách."
+playlist_10: "➕ Đã thêm vào danh sách\n\n{0}\nĐã thêm vào danh sách của bạn."
+playlist_11: "✅ Đã xóa bài thành công."
+playlist_12: "❌ Không xóa được bài."
+playlist_13: "🗑️ Toàn bộ danh sách của bạn đã bị xóa khỏi máy chủ."
+playlist_14: "⚠️ <b>Bạn có chắc muốn xóa toàn bộ danh sách?</b>\n\nBạn sẽ mất danh sách và không thể khôi phục."
+playlist_15: "[🎶 Xem toàn bộ danh sách]({0})"
+playlist_16: "🔄 Danh sách trong hàng đợi:"
+playlist_17: "📍 Vị trí hàng đợi -"
+playlist_18: "<a href='{0}'>🎶 Xem toàn bộ hàng đợi</a>\n\nVị trí cuối hàng đợi: <b>{1}</b>"
+playlist_19: "🚫 Nhóm này không có danh sách trên máy chủ."
+playlist_20: "🎵 Bài đã được thêm vào danh sách của bạn!"
+playlist_21: "⏳ Đang thêm bài vào danh sách..."
+playlist_22: "🔗 Cung cấp liên kết YouTube (bài/danh sách) hoặc tên để thêm."
+playlist_23: "🗑️ Tất cả bài đã bị xóa khỏi danh sách của bạn."
+playlist_24: "🪄 Bài đã bị xóa khỏi danh sách của bạn."
+playlist_25: "⏱️ Đợi\n🗑️ Đang xóa danh sách..."
+playlist_26: "🚫 Liên kết Radio/Mix không thể xếp hàng.\n\nHãy gửi liên kết danh sách thật hoặc chỉ tên bài hát."
+
+saavn_1: "😞 Xin lỗi! Bot hiện không thể phát liên kết podcast Saavn."
+
+# Playmode
+playmode_1: "🎮 Chọn chế độ phát yêu cầu trong nhóm của bạn [{0}]."
+playmode_2: "✅ Đã đổi và lưu cài đặt bởi {0}."
+
+# Instant Play
+instantplay_1: "⚡ <b>Instant Play</b>\n\n<b>Chat:</b> {0}\n<b>Trạng thái:</b> {1}\n\nBật: bài YouTube sẽ phát trực tiếp không tải xuống.\nTắt: tải xuống trước (chậm hơn)."
+instantplay_2: "✅ Đã cập nhật cài đặt Instant Play bởi {0}."
+
+# Stream
+str_1: "🔗 Cung cấp liên kết m3u8 hoặc liên kết index."
+str_2: "✅ Luồng đã xác minh\n\nĐang xử lý liên kết..."
+str_3: "❌ Không thể phát YouTube live. Không tìm thấy định dạng live."
+
+# TopPlay
+tracks_1: "<b>🔄 Đang xử lý danh sách top 10 {0}</b>\n\n<b>Yêu cầu bởi:</b> {1}\n\nXem top 10 bằng /gstats."
+tracks_2: "❌ <b>Lỗi</b>\n\nKhông có <b>danh sách top 10 {0}</b> trên máy chủ. Hãy thử danh sách khác."
+
+# Lyrics
+lyrics_1: "<b>CÁCH DÙNG:</b>\n\n/lyrics [tên bài hát]"
+lyrics_2: "🔍 đang tìm lời bài hát..."
+lyrics_3: "❌ Không lấy được lời bài hát 🥲.\n\n<b>Tìm kiếm:</b> {0}"
+lyrics_4: "Chạm nút bên dưới để xem lời bài hát và tránh spam."
+
+# Ping
+ping_1: "» {0} đang ping..."
+ping_2: "<b>» PONG</b>: `{0}`ms \n\n<b><u>Thống kê hệ thống {1}:</u></b>\n\n⏱ Thời gian hoạt động : {2}\n💾 RAM : {3} \n⚡ CPU : {4} \n💿 Ổ đĩa : {5} \n📡 Py-tgcalls : `{6} ms`"
+
+# Song
+song_1: "🚫 Bạn chỉ có thể tải nhạc/video YouTube ở riêng tư. Hãy nhắn tin riêng cho tôi."
+song_2: "<b>CÁCH DÙNG:</b>\n\n/song [tên] hoặc [liên kết YouTube]"
+song_3: "❌ Phát hiện liên kết live. Tôi không thể tải live YouTube."
+song_4: "<b>TIÊU ĐỀ</b>: {0}\n\nChọn loại tải xuống."
+song_5: "❌ Liên kết YouTube không hợp lệ."
+song_6: "🔄 Đang lấy định dạng...\n\nVui lòng đợi..."
+song_7: "❌ Không lấy được định dạng. Hãy thử bài khác."
+song_8: "📥 Bắt đầu tải xuống\n\nCố lên vài giây..."
+song_9: "❌ Tải xuống qua yt-dl thất bại\n\n<b>Lý do:</b> {0}"
+song_10: "❌ Không tải lên được Telegram."
+song_11: "📤 Bắt đầu tải lên\nCố lên..."
+
+# Tools - Queue
+queue_1: "⏳ » Vui lòng đợi..."
+queue_2: "🚫 Hàng đợi trống. Không có bài nào."
+queue_4: "<b>➕ Đã thêm vào hàng đợi ở vị trí #{0}</b>\n\n<b>🎵 Tiêu đề:</b> {1}\n<b>⏱ Thời lượng:</b> {2}\n<b>👤 Thêm bởi:</b> {3}"
+queue_5: "🚫 Chỉ có một bài trong hàng đợi; hãy thêm bài nữa để xem đầy đủ."
+
+# All Streaming Lines
+stream_1: "<b>💫 Bắt đầu phát</b>\n\n<b>🎵 Tiêu đề:</b> [{0}]({1})\n<b>⏱ Thời lượng:</b> {2} phút\n<b>👤 Bởi:</b> {3}"
+stream_2: "<b>🔗 Bắt đầu phát |</b>\n\n<b>▶ Loại:</b> live stream [url]\n<b>👤 Bởi:</b> {0}"
+
+V_C_1: "🔄 Đang lấy danh sách thành viên..."
+V_C_2: "<b>Tên:</b> {0}\n    <b>ID:</b> {1}\n    <b>Username:</b> {2}\n    <b>Chia sẻ video:</b> {3}\n    <b>Chia sẻ màn hình:</b> {4}\n    <b>Giơ tay:</b> {5}\n    <b>Tắt tiếng:</b> {6}\n    <b>Đang nói:</b> {7}\n    <b>Đã rời nhóm:</b> {8}"
+V_C_3: "🚫 Không có thành viên nào trong cuộc gọi thoại."
+V_C_4: "[🔗 Chi tiết toàn bộ thành viên cuộc gọi thoại]({0})"
+V_C_5: "❌ Không có cuộc gọi hoạt động trong chat này."
+
+# misc
+misc_1: "🤖 Bot đã xóa hàng đợi và rời cuộc gọi thoại vì không ai nghe."
+
+# Inline Buttons
+# General Buttons
+CLOSE_BUTTON: "đᴏɴɢ"
+CLOSEMENU_BUTTON: "Đóng"
+BACK_BUTTON: "ǫᴜᴀɪ ʟᴀɪ"
+UNBAN_BUTTON: "Bỏ chặn assistant"
+
+# Lyrics
+L_B_1: "Xem lời bài hát"
+
+# Start
+S_B_1 : "ʟᴇɴʜ"
+S_B_2 : "ᴄᴀɪ ᴅᴀᴛ"
+S_B_3 : "ʜᴏ ᴛʀᴏ"
+S_B_4 : "ᴋᴇɴʜ"
+S_B_5 : "➕ Thêm tôi"
+S_B_6 : "ʀᴇᴘᴏ"
+S_B_7 : "ᴅᴇᴠ"
+S_B_8 : "ʟᴇɴʜ"
+
+#PlayMode
+PM_B_1 : "Trực tiếp"
+PM_B_2 : "Inlinemarkup"
+PM_B_3 : "Channelplay"
+
+#Play
+P_B_1 : "Phát audio"
+P_B_2 : "Phát video"
+P_B_3 : "Bắt đầu livestream"
+P_B_4 : "Phát danh sách"
+P_B_5 : "Tắt tiếng"
+P_B_6 : "Bật tiếng"
+P_B_7 : "Danh sách"
+
+#Playlist
+PL_B_1 : "Phát danh sách"
+PL_B_2 : "Danh sách"
+PL_B_3 : "Cpanel"
+PL_B_4 : "Chế độ phát"
+PL_B_5 : "Xóa toàn bộ danh sách"
+PL_B_6 : "Xóa danh sách"
+PL_B_7 : "Có, xóa hết"
+PL_B_8 : "Phát Top 10"
+PL_B_9 : "Phát Top 10 toàn cầu"
+PL_B_10 : "Phát Top 10 của nhóm"
+PL_B_11 : "Phát Top 10 của bạn"
+PL_B_12 : "Phát danh sách của nhóm"
+
+# Settings
+ST_B_1 : "Chất lượng audio"
+ST_B_2 : "Chất lượng video"
+ST_B_3 : "Người được ủy quyền"
+ST_B_4 : "Bảng điều khiển"
+ST_B_5 : "Chế độ phát"
+ST_B_6 : "ɴɢᴏɴ ɴɢᴜ"
+ST_B_7 : "Chế độ sạch"
+ST_B_8 : "{0} Chất lượng thấp"
+ST_B_9 : "{0} Chất lượng trung bình"
+ST_B_10 : "{0} Chất lượng cao"
+ST_B_11 : "{0} Chất lượng phòng thu"
+ST_B_12 : "{0} Chất lượng SD-360p"
+ST_B_13 : "{0} Chất lượng SD-480p"
+ST_B_14 : "{0} Chất lượng HD-720p"
+ST_B_15 : "{0} Chất lượng FHD-1080p"
+ST_B_16 : "{0} Chất lượng QHD-2k"
+ST_B_17 : "{0} Chất lượng QHD-4k"
+ST_B_18 : "Bật"
+ST_B_19 : "Tắt"
+ST_B_20 : "Admin"
+ST_B_21 : "Tất cả"
+ST_B_22 : "Danh sách được ủy quyền"
+ST_B_23 : "Chế độ tìm kiếm"
+ST_B_24 : "Trực tiếp"
+ST_B_25 : "Inline"
+ST_B_26 : "Lệnh admin"
+ST_B_27 : "Nhóm"
+ST_B_28 : "Kênh"
+ST_B_29 : "Loại phát"
+ST_B_30 : "Command Clean"
+ST_B_31 : "Chế độ gợi ý"
+ST_B_32 : "Instant Play"
+ST_B_33 : "Instant Play"
+
+# Song Buttons
+SG_B_1 : "Mở trong riêng tư"
+SG_B_2 : "Audio"
+SG_B_3 : "Video"
+
+# Stats
+SA_B_1 : "Top 10 Chat"
+SA_B_2 : "Top 10 Bài"
+SA_B_3 : "Top 10 Người dùng"
+SA_B_4 : "Top 10 Ở đây"
+SA_B_5 : "Thống kê chung"
+SA_B_6 : "Thống kê người dùng"
+SA_B_7 : "Top 10 toàn cầu"
+SA_B_8 : "Thống kê bot"
+
+# Queue
+QU_B_1: "Hàng đợi"
+QU_B_2: "{0} phát trong {1} phút"
+
+# Sudo Users
+sudo_1: "{0} đã là người dùng sudo."
+sudo_2: "✅ <b>{0}</b> đã thêm vào người dùng sudo."
+sudo_3: "❌ Không thuộc sudo của bot."
+sudo_4: "🚫 Đã xóa khỏi sudo của bot."
+sudo_5: "🔥 <u><b>chủ sở hữu:</b></u>\n"
+sudo_6: "\n🔥 <u><b>sudoer:</b></u>\n"
+sudo_7: "🔍 Không có người dùng sudo."
+
+# Block
+block_1: "{0} đã bị bot chặn."
+block_2: "🚫 <b>{0}</b> đã thêm vào danh sách chặn của bot. Họ sẽ không thể dùng bot nữa.\n\nDanh sách chặn: /blockedusers"
+block_3: "🆓 Người dùng đã được gỡ chặn."
+block_4: "✅ Đã xóa người dùng khỏi danh sách chặn. Họ có thể dùng bot."
+block_5: "🔍 Không có người dùng bị chặn."
+block_6: "⏳ Đang tải danh sách... Vui lòng đợi!"
+block_7: "<b>Người dùng bị chặn:</b>\n\n"
+
+# Blacklist Chats
+black_1: "<b>Cách dùng:</b>\n/blacklistchat [CHAT_ID]"
+black_2: "🚫 Chat đã bị chặn."
+black_3: "✅ Đã chặn chat thành công."
+black_4: "<b>Cách dùng:</b>\n/whitelistchat [CHAT_ID]"
+black_5: "✅ Chat đã trong whitelist."
+black_6: "✅ Đã thêm chat vào whitelist."
+black_7: "<b>Chat bị chặn:</b>\n\n"
+black_8: "🔍 Không có chat bị chặn."
+
+# Video Limit
+vid_1: "<b>Cách dùng:</b>\n/set_video_limit [số chat] hoặc [disable]"
+vid_2: "🔢 Dùng số để đặt giới hạn."
+vid_3: "📊 Giới hạn cuộc gọi video đặt thành {0} chat."
+vid_4: "🚫 Cuộc gọi video đã tắt."
+
+# Maintenance
+maint_1: "<b>Cách dùng:</b>\n/maintenance [enable|disable]"
+maint_2: "🔧 Đã bật bảo trì."
+maint_3: "🔧 Đã tắt bảo trì."
+maint_4: "🛠️ Bot đang bảo trì. Ghé nhóm hỗ trợ để xem lý do."
+maint_5: "Bảo trì đã được tắt."
+maint_6: "Bảo trì đã được bật."
+
+# Log
+log_1: "<b>Cách dùng:</b>\n/logger [enable|disable]"
+log_2: "✅ Đã bật ghi log."
+log_3: "❌ Đã tắt ghi log."
+
+# Video Mode
+vidmode_1: "<b>Cách dùng:</b>\n/videomode [download|m3u8]"
+vidmode_2: "📥 Chế độ video đặt thành tải xuống. Bot tải bài về."
+vidmode_3: "🔗 Chế độ video đặt thành m3u8. Bot sẽ phát trực tiếp."
+
+# Broadcast
+broad_1: "<b>📢 Tin nhắn đã phát tới {0} chat với {1} ghim từ bot.</b>"
+broad_2: "🔊 Bắt đầu phát qua assistant..."
+broad_3: "<b>Phát qua assistant:</b>\n\n"
+broad_4: "🗣️ Assistant {0} tới {1} chat\n"
+broad_5: "<b>Cách dùng</b>:\n/broadcast [TIN NHẮN] hoặc [trả lời một tin nhắn]"
+broad_6: "❗ Hãy cung cấp nội dung để phát."
+broad_7: "<b>📬 Tin nhắn đã phát tới {0} người dùng với {1} ghim từ bot.</b>"
+
+# Heroku
+heroku_1: "🔑 Hãy chắc <b>Heroku API Key</b> và <b>App Name</b> của bạn được đặt đúng."
+heroku_2: "📜 Bạn chỉ có thể lấy log của ứng dụng Heroku."
+heroku_3: "<b>Cách dùng:</b>\n/get_var [Var Name]"
+heroku_4: "🚫 Không tìm thấy biến."
+heroku_5: "❌ Không tìm thấy .env."
+heroku_6: "<b>Cách dùng:</b>\n/del_var [Var Name]"
+heroku_7: "✅ Đã xóa {0}."
+heroku_8: "<b>Cách dùng:</b>\n/set_var [Var Name] [Var Value]"
+heroku_9: "✅ {0} đã được cập nhật."
+heroku_10: "✅ {0} đã được thêm."
+heroku_11: "🛠️ Chỉ dành cho ứng dụng Heroku."
+heroku_12: "🔍 Đang kiểm tra dung lượng Heroku... Vui lòng đợi!"
+heroku_13: "🔄 Đang kiểm tra bản cập nhật..."
+heroku_14: "⚠️ Lỗi lệnh git."
+heroku_15: "❌ Kho git không hợp lệ."
+
+# Private Bot Mode
+pbot_1: "<b>Cách dùng:</b>\n/authorize [CHAT_ID]"
+pbot_2: "<b>Cách dùng:</b>\n/unauthorize [CHAT_ID]"
+pbot_3: "✅ Chat đã thêm vào danh sách được ủy quyền."
+pbot_4: "✅ Chat đã xóa khỏi danh sách được ủy quyền."
+pbot_5: "🔒 Chat đã trong danh sách được ủy quyền."
+pbot_6: "🚫 Không có chat nào trong danh sách được ủy quyền."
+pbot_7: "❌ Xác minh chat_id thất bại.\n\nHãy chắc đó là số. Đừng dùng username hay liên kết."
+pbot_8: "⏳ Vui lòng đợi... Đang tải các chat được ủy quyền..."
+pbot_9: "<b>Chat lấy được:</b>\n\n"
+pbot_10: "🤖 Chat riêng tư"
+pbot_11: "🔍 Không có chat được ủy quyền."
+pbot_12: "🚫 Chế độ private bot đã tắt.\n\nĐể dùng bot như private bot, đặt <b>PRIVATE_BOT_MODE</b> = <b>TRUE</b>"
+pbot_13: "\n<b>Chat không lấy được:</b>\n\n"
+
+# Global Ban Messages
+gban_1: "🚫 Bạn không thể gban chính mình!"
+gban_2: "🙄 Bạn muốn tôi tự ban mình?"
+gban_3: "🤨 Bạn muốn gban bạn gái cũ của tôi?"
+gban_4: "{0} đã bị <b>gban</b> bởi bot."
+gban_5: "<b>🌍 Đang thực hiện global ban trên cơ sở dữ liệu Fiona</b>\n\n<b>Gban {0}</b>\n\n<b>Thời gian ước tính</b>: {1}."
+gban_6: "<b>✅ Gban thành công trên cơ sở dữ liệu</b>\n\nĐã ban <b>{0}</b> khỏi <b>{1}</b> chat\n<b>Gbanned by team Fiona</b>"
+gban_7: "{0} chưa bị <b>gban</b>, làm sao để bỏ ban?"
+gban_8: "<b>🔓 Đang bỏ ban {0}</b>\n\nThời gian ước tính: {1}."
+gban_9: "<b>✅ Bỏ ban thành công trên cơ sở dữ liệu</b>\n\nĐã bỏ ban <b>{0}</b> ở <b>{1}</b> chat\n<b>Unbanned by team Fiona</b>"
+gban_10: "🚫 Không ai bị gban."
+gban_11: "⏳ Đang tải danh sách bị gban..."

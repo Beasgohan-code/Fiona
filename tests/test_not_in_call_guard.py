@@ -6,7 +6,7 @@ into the global error handler. These tests pin the guard contract:
 - the exception-chain detector works, and
 - every stream-control call site (callback panel + /pause, /resume, /mute,
   /unmute) catches StreamNotInCall, and
-- the user-facing string call_11 exists in all seven locales.
+- the user-facing string call_11 exists in all fifteen locales.
 """
 import ast
 import re
@@ -99,8 +99,8 @@ class CallGuardWiringTests(unittest.TestCase):
             src = (ROOT / rel).read_text(encoding="utf-8")
             self.assertIn("except StreamNotInCall", src, rel)
 
-    def test_all_seven_locales_define_call_11(self):
-        langs = ["en", "hi", "tr", "my", "ar", "as", "ckb"]
+    def test_all_locales_define_call_11(self):
+        langs = ["en", "hi", "tr", "my", "ar", "as", "ckb", "fr", "de", "it", "es", "pt", "ru", "vi", "id"]
         pattern = re.compile(r"^call_11\s*:", re.M)
         for lang in langs:
             text = (ROOT / "music" / "strings" / "langs" / f"{lang}.yml").read_text(encoding="utf-8")

@@ -1,5 +1,5 @@
 """
-Central 10-language localization engine for Fiona and its mini apps.
+Central localization engine for Fiona and its mini apps.
 Supports:
   1. en - 🇺🇸 English
   2. ru - 🇷🇺 Русский
@@ -11,6 +11,9 @@ Supports:
   8. ar - 🇸🇦 العربية
   9. tr - 🇹🇷 Türkçe
  10. vi - 🇻🇳 Tiếng Việt
+ 11. fr - 🇫🇷 Français
+ 12. de - 🇩🇪 Deutsch
+ 13. it - 🇮🇹 Italiano
 """
 import json
 import os
@@ -31,6 +34,9 @@ SUPPORTED_LANGUAGES = [
     {"num": 8, "code": "ar", "name": "Arabic", "flag": "🇸🇦", "native": "العربية", "label": "🇸🇦 العربية", "desc": "Middle East & North Africa (MENA)", "dir": "rtl"},
     {"num": 9, "code": "tr", "name": "Turkish", "flag": "🇹🇷", "native": "Türkçe", "label": "🇹🇷 Türkçe", "desc": "Turkey (Crypto, bot & community channels)", "dir": "ltr"},
     {"num": 10, "code": "vi", "name": "Vietnamese", "flag": "🇻🇳", "native": "Tiếng Việt", "label": "🇻🇳 Tiếng Việt", "desc": "Vietnam (Active Telegram gaming/crypto audience)", "dir": "ltr"},
+    {"num": 11, "code": "fr", "name": "French", "flag": "🇫🇷", "native": "Français", "label": "🇫🇷 Français", "desc": "France & Francophone communities", "dir": "ltr"},
+    {"num": 12, "code": "de", "name": "German", "flag": "🇩🇪", "native": "Deutsch", "label": "🇩🇪 Deutsch", "desc": "Germany, Austria & Switzerland", "dir": "ltr"},
+    {"num": 13, "code": "it", "name": "Italian", "flag": "🇮🇹", "native": "Italiano", "label": "🇮🇹 Italiano", "desc": "Italy", "dir": "ltr"},
 ]
 
 SUPPORTED_LANG_CODES = tuple(item["code"] for item in SUPPORTED_LANGUAGES)
@@ -471,7 +477,7 @@ def build_language_keyboard(
     back_callback: str | None = None,
     extra_suffix: str = "",
 ) -> InlineKeyboardMarkup:
-    """Build a compact 2-column inline keyboard showing all 10 supported languages."""
+    """Build a compact 2-column inline keyboard showing all supported languages."""
     cur = normalize_lang_code(current_lang) if current_lang else None
     buttons = []
     for item in SUPPORTED_LANGUAGES:
