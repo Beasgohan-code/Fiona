@@ -60,13 +60,16 @@ class SpawnCompatibilityTests(unittest.TestCase):
         weights["too large"] = (1_000_001, True)
         self.assertEqual(picker(["nan", "infinity", "too large"]), "")
 
-    def test_threshold_spawn_is_implemented_and_manual_spawn_is_owner_only(self):
+    def test_threshold_spawn_is_implemented_and_manual_spawn_is_staff_gated(self):
         source = SPAWN_FILE.read_text(encoding="utf-8")
         manual = (ROOT / "waifu/aoiwaifu/admin/spawn.py").read_text(encoding="utf-8")
         ctime = (ROOT / "waifu/aoiwaifu/admin/ctime.py").read_text(encoding="utf-8")
         self.assertIn("await spawn_character(context.bot, chat.id)", source)
         self.assertIn("@app.on_message(filters.command([\"spawn\"]) & filters.group)", manual)
-        self.assertIn("message.from_user.id != OWNER_ID", manual)
+        # /spawn is staff-gated: OWNER_ID and EXTRA_ADMIN_ID bypass inside
+        # require_power("VIP"), and any VIP sudo passes it too.
+        self.assertIn('@require_power("VIP")', manual)
+        self.assertNotIn("message.from_user.id != OWNER_ID", manual)
         self.assertIn('filters.command(["ctime", "changetime"])', ctime)
 
     def test_rarity_weight_controls_are_owner_only_and_persistent(self):

@@ -22,6 +22,7 @@ from aoiwaifu import OWNER_ID, SUDO
 from aoiwaifu import app, db, require_power
 import html
 from aoiwaifu.unit.aoi_parse_fix import SudoUsersHybrid
+from aoiwaifu.unit.sudo_mirror import mirror_to_music, unmirror_from_music
 
 sudo_users = SudoUsersHybrid(db['sudo_users'], SUDO, OWNER_ID)
 ALL_POWERS = ['add_character', 'delete_character', 'update_character', 'approve_request', 'approve_inventory_request', 'VIP']
@@ -55,15 +56,24 @@ async def add_sudo(client, message):
     lang = await get_effective_lang(message)
     replied_user_id = message.reply_to_message.from_user.id
     existing_user = await sudo_users.find_one({'_id': replied_user_id})
+    mirrored = await mirror_to_music(replied_user_id)
+    music_note = 'music sudo granted' if mirrored else "music mirror unavailable — music sudo NOT granted"
     if existing_user:
-        await reply_notice(message, tr(f'User <code>{replied_user_id}</code> is already a sudo.', lang))
+        await reply_notice(
+            message,
+            tr(f'User <code>{replied_user_id}</code> is already a sudo. Mirror check: {music_note}.', lang),
+        )
         return
-    await sudo_users.update_one({'_id': replied_user_id}, {'$set': {'powers': {'add_character': True}}}, upsert=True)
+    await sudo_users.update_one(
+        {'_id': replied_user_id},
+        {'$set': {'powers': {power: True for power in ALL_POWERS}}},
+        upsert=True,
+    )
     await reply_notice(
         message,
         tr(
-            f"User <code>{replied_user_id}</code> has been added as a sudo with 'add_character' power. "
-            f"Reply to their message with /seditsudo to toggle or grant other powers.",
+            f"User <code>{replied_user_id}</code> has been added as a full staff sudo on the collector side "
+            f"({music_note}). Reply with /seditsudo to narrow powers, or /sremovesudo to revoke.",
             lang,
         ),
     )
@@ -81,11 +91,19 @@ async def remove_sudo(client, message):
         await reply_notice(message, tr('❌ Please reply to a user or provide a valid user ID.', lang))
         return
     existing_user = await sudo_users.find_one({'_id': user_id})
+    mirrored = await unmirror_from_music(user_id)
+    music_note = 'music sudo revoked' if mirrored else 'music mirror unavailable'
     if not existing_user:
-        await reply_notice(message, tr(f'⚠️ User <code>{user_id}</code> is not a sudo.', lang))
+        await reply_notice(
+            message,
+            tr(f'⚠️ User <code>{user_id}</code> is not a collector sudo. Mirror check: {music_note}.', lang),
+        )
         return
     await sudo_users.delete_one({'_id': user_id})
-    await reply_notice(message, tr(f"✅ User <a href='tg://user?id={user_id}'>{user_id}</a> has been removed from sudo.", lang))
+    await reply_notice(
+        message,
+        tr(f"✅ User <a href='tg://user?id={user_id}'>{user_id}</a> has been removed from the collector and music sudo ({music_note}).", lang),
+    )
 
 
 @app.on_message(filters.command('seditsudo') & filters.reply)

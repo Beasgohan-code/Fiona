@@ -20,13 +20,19 @@ one in the music package). They do not share state. This page explains both.
 
 All four commands require the `VIP` power (or `OWNER_ID`):
 
-- **`/saddsudo`** — *reply* to a user's message. Adds them as a sudo with only
-  the `add_character` power. Nothing else is granted.
+- **`/saddsudo`** — *reply* to a user's message. Grants **full staff access**
+  (every power including `VIP`) **and** mirrors the grant into the music
+  `sudoers` doc, so the account is staff on both sides immediately. If the
+  user is already a collector sudo the record is kept and the music mirror is
+  re-synced instead.
 - **`/sremovesudo`** — *reply* to a message or pass a user ID
-  (`/sremovesudo 123456789`). Deletes their sudo record entirely.
+  (`/sremovesudo 123456789`). Deletes their collector sudo record **and**
+  revokes the music `sudoers` entry and its in-memory `SUDOERS` flag.
 - **`/seditsudo`** — *reply* to a user's message. Opens a keyboard with one
   Enabled/Disabled toggle per power (add_character, delete_character,
   update_character, approve_request, approve_inventory_request, VIP).
+  Toggling powers does **not** mirror into the music system — see the mirror
+  invariant below.
 - **`/waifusudolist`** — owner-only; lists every sudo user with their enabled
   powers. (The music package owns the name `/sudolist` — it lists music
   sudoers, so Fiona keeps this one prefixed to avoid a command collision in
@@ -41,13 +47,37 @@ All four commands require the `VIP` power (or `OWNER_ID`):
 | `delete_character` | `/deletechar`, `/gdelete` (remove a character and purge it from collections) |
 | `update_character` | `/update`, `/gupdate <id> <field> <value>`, `/maxupdate` (edit character data/image) |
 | `approve_inventory_request` | Declared in the schema; **no handler enforces it yet** (reserved — there is no inventory-request flow in the codebase) |
-| `VIP` | `/saddsudo`, `/sremovesudo`, `/seditsudo`, `/backup`, `/backupstatus`, `/listbackups`, `/blocklist`, `/removeblocklist`, `/addblocklistgc`, `/removeblocklistgc`, `/blocklistgc`, `/cgen`, `/kill`, `/add <user-id> <amount>` (economy), `/transfer`, `/backtransfer`, `/rdelete` |
+| `VIP` | `/saddsudo`, `/sremovesudo`, `/seditsudo`, `/spawn`, `/backup`, `/backupstatus`, `/listbackups`, `/blocklist`, `/removeblocklist`, `/addblocklistgc`, `/removeblocklistgc`, `/blocklistgc`, `/cgen`, `/kill`, `/add <user-id> <amount>` (economy, see the `/add` split note below), `/transfer`, `/backtransfer`, `/rdelete` |
 
 Powers are **independent** — VIP does *not* imply `add_character`, and
 `add_character` does not imply VIP. Toggle each one with `/seditsudo`.
 `require_power` also accepts a list of powers and grants access when the
 user holds **any** of them — that is how the submission-review buttons accept
 either `add_character` or `approve_request`.
+
+### The two systems are mirrored (full mirror, both ways)
+
+Grant or revoke staff access through **either** side and the other side is
+updated automatically:
+
+| You run | Collector sudo record | Music sudoers entry |
+| --- | --- | --- |
+| `/saddsudo` | created with **all powers** (incl. VIP) | added (idempotent, incl. live `SUDOERS` set) |
+| `/sremovesudo` | deleted | removed |
+| `/addsudo` (music) | created with **all powers** | added by the music command |
+| `/delsudo` (music) | deleted | removed by the music command |
+
+Invariants and notes:
+
+- `/seditsudo` power toggles are **collector-only** by design — music sudo
+  status maps to "is a collector sudo full staff", not to which individual
+  powers it carries. Narrowing powers on the collector side does **not**
+  revoke music access; use `/sremovesudo` or music `/delsudo` for that.
+- The mirror calls into the other subsystem lazily and never blocks the
+  local operation; in a standalone music-only or waifu-only deployment (or if
+  the other package fails to import) the command still succeeds and reports
+  the mirror as unavailable in its confirmation message.
+- `OWNER_ID` and `EXTRA_ADMIN_ID` always pass checks on both sides.
 
 ### Can a sudo add characters? Yes — with `add_character`
 
@@ -94,6 +124,10 @@ Music sudoers can run the music admin commands (e.g. `/globalban`,
 There is also `/dev` (development tools), which is disabled in the merged
 bot launcher.
 
+**Since the mirror shipped, `/addsudo` also grants the collector full staff
+powers, `/delsudo` revokes them, and vice versa via `/saddsudo` /
+`/sremovesudo`** — one command, both systems.
+
 > Music sudo grants **no** waifu/collector powers, and vice versa. If you want
 > someone to moderate voice chats but not add characters, use `/addsudo`; if
 > they should only approve character submissions, use `/saddsudo` +
@@ -101,13 +135,18 @@ bot launcher.
 
 ---
 
+> **`/spawn` (manual character round)** requires `VIP` (or the owner / EXTRA_ADMIN_ID bypass) — it is no longer owner-only.
+
+> **`/add` collision, resolved:** the currency form (`/add c|b <amount>`) belongs to the VIP economy admin; the character form (`/add <name> <anime> <rarity-id> <url>`) belongs to the `add_character` admin. The handlers are disjoint by message shape — see `tests/test_add_command_split.py`.
+
 ## Quick answer
 
 > “Sudo can add characters?”
 
-**Yes.** In the waifu collector: `/saddsudo` the user (or `/seditsudo` → toggle
-`add_character`), then they can `/add`, `/gupload` and approve `/addchar`
-submissions. If you want them to *only* approve submissions without upload
-rights, grant `approve_request` instead. Plain `VIP` alone is *not* enough —
-an actual add/upload power is required. The music package's separate sudo
-system has nothing to do with character commands.
+**Yes.** In the waifu collector: `/saddsudo` the user (now a full staff grant
+mirrored into the music system too), then they can `/add`, `/gupload`, approve
+`/addchar` submissions and `/spawn`. If you want them to *only* approve
+submissions, use `/seditsudo` and disable everything except `approve_request`
+(note: that does not touch the music sudo entry). Members of the music sudo
+list (`/sudolist`) are automatically full collector staff when granted via
+`/addsudo`, and vice versa.
