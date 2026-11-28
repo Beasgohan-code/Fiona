@@ -128,10 +128,13 @@ bot launcher.
 powers, `/delsudo` revokes them, and vice versa via `/saddsudo` /
 `/sremovesudo`** — one command, both systems.
 
-> Music sudo grants **no** waifu/collector powers, and vice versa. If you want
-> someone to moderate voice chats but not add characters, use `/addsudo`; if
-> they should only approve character submissions, use `/saddsudo` +
-> `/seditsudo` with `approve_request` only.
+> The mirror is all-or-nothing: granting on either side makes the account
+> full staff everywhere. If you want someone who should only approve
+> collector submissions and may **not** moderate voice chats, use `/saddsudo`
+> then `/seditsudo` to disable everything except `approve_request`, and do
+> **not** also `/addsudo` them — the music grant is what they cannot get
+> piecemeal. Conversely, there is no "voice-chat moderation but no collector
+> powers" role: `/addsudo` includes full collector staff access by design.
 
 ---
 

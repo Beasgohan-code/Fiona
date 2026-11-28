@@ -139,11 +139,13 @@ before relying on it in production.
 
 STAFF / SUDO POWERS
 -------------------
-Two separate sudo systems exist in the merged bot and do not share state:
-the waifu collector's MongoDB-backed power flags and the music package's
-`sudoers` document. In short: character staff use /saddsudo (reply) and,
-for approval-only rights, grant `approve_request`; music moderators use
-/addsudo. The waifu OWNER_ID always bypasses every power check. See
-docs/SUDO.md for the full power matrix, both command sets, and the static
-SUDO env var's (narrower) role. The optional EXTRA_ADMIN_ID env var grants
-one extra second-admin bypass account alongside OWNER_ID.
+The waifu collector's MongoDB-backed power flags and the music package's
+`sudoers` document are kept in ONE identity by a mirror: grant or revoke
+staff access on either side and the other side follows automatically
+(/saddsudo or /addsudo creates full staff access on both; /sremovesudo or
+/delsudo removes it from both). In short: run either command and you are
+done — see docs/SUDO.md for the exact power matrix, the /seditsudo caveat
+(power toggles stay collector-only), and the static SUDO env var's (narrower)
+role. /spawn needs VIP or the owner. The waifu OWNER_ID always bypasses
+every power check. The optional EXTRA_ADMIN_ID env var grants one extra
+second-admin bypass account alongside OWNER_ID.

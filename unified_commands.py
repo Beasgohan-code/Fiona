@@ -72,7 +72,7 @@ GROUP_COMMANDS = (
     ("checkspawn", "View and refresh character spawn progress"),
     ("changetime", "Change this group's character spawn threshold"),
     ("ctime", "Change this group's character spawn threshold"),
-    ("spawn", "Manually spawn a character (bot owner only)"),
+    ("spawn", "Manually spawn a character (owner & VIP staff)"),
     ("harem", "View your collected characters"),
     ("wishlist", "View or add to your character wishlist"),
     ("unwish", "Remove a character from your wishlist"),
