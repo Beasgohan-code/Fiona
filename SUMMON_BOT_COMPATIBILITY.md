@@ -38,6 +38,7 @@ are not copied wholesale.
 | `/ban`, `/unban`, `/warn` | Existing Fiona group moderation commands |
 | `/broadcast` | Owner/Sudo-only `/waifubcast` and `/waifubroadcast` |
 | `/owner`, `/panel` | Private, `OWNER_ID`-gated interactive Richgram owner overview with character, economy, spawn/claim, and safety sections; callback navigation is owner-only and admin commands retain their own checks |
+| Loading flash on `/start` and `/summon` | Summon-bot's `loading_animation` (⏳ Loading… → ⚡ Connecting… → 🚀 Ready!, then auto-delete) ported as `unit/loading.py::loading_sequence`; plays on the collector home (`/waifu` private+group and waifu /start deep links), on plain music `/start` (private+group), and on `/summon` catch attempts once bail-outs answer. Cosmetic only — every step is best-effort and never raises |
 
 Fiona reserves `/claimlist` for a user's character collection, so Summon's claim-weight listing is available as `/claimweights`. `/addchar` also asks the submitter to choose ImgBB or Catbox before posting a pending approval request to `CHARA_CHANNEL_ID`. Fiona's old `/reupload` command is removed as requested. Endtrz direct HTTPS image URLs are accepted by `/add` and `/update image`; Endtrz is not offered as an upload destination in `/gupload` or `/addchar` because this link alone does not establish its upload API.
 
