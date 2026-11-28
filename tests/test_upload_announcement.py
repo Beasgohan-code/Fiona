@@ -49,3 +49,46 @@ class UploadAnnouncementTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def load_approval_panel():
+    src = UPLOAD.read_text(encoding="utf-8")
+    tree = ast.parse(src)
+    fn = next(
+        node for node in tree.body
+        if isinstance(node, ast.FunctionDef) and node.name == "_uploaded_character_panel"
+    )
+    namespace = {
+        "html": html,
+        "rich_showcase_panel": lambda title, body, emoji: f"<{emoji}>{title}</{emoji}>\\n{body}",
+        "premium_text": lambda text: text,
+    }
+    exec(compile(ast.Module(body=[fn], type_ignores=[]), str(UPLOAD), "exec"), namespace)
+    return namespace["_uploaded_character_panel"]
+
+
+class ApprovalCardTests(unittest.TestCase):
+    def test_approved_by_line_is_opt_in(self):
+        panel = load_approval_panel()(
+            "02", "Gohan", "Dragon Ball Z", "🔵 Rare", 111, "Submitter",
+            approved_by_id=222, approved_by_name="Approver",
+        )
+        self.assertIn("👑 <b>Uploaded By:</b> <a href=\"tg://user?id=111\">Submitter</a>", panel)
+        self.assertIn("✅ <b>Approved By:</b> <a href=\"tg://user?id=222\">Approver</a>", panel)
+        plain = load_approval_panel()("02", "Gohan", "Dragon Ball Z", "🔵 Rare", 111, "Submitter")
+        self.assertNotIn("Approved By", plain)
+
+    def test_approved_by_name_is_escaped(self):
+        panel = load_approval_panel()(
+            "02", "Gohan", "Dragon Ball Z", "🔵 Rare", 111, "Submitter",
+            approved_by_id=222, approved_by_name="<Approve> & Approve",
+        )
+        self.assertIn("&lt;Approve&gt; &amp; Approve", panel)
+        self.assertNotIn("<Approve>", panel)
+
+    def test_addchar_approval_uses_the_shared_showcase_card(self):
+        src = (ROOT / "waifu" / "aoiwaifu" / "modules" / "addchar.py").read_text(encoding="utf-8")
+        self.assertIn("_uploaded_character_panel(", src)
+        self.assertIn("approved_by_id=approver.id", src)
+        # The old approval card (plain rich_card headed "Character approved") is gone.
+        self.assertNotIn('"Character approved",', src)

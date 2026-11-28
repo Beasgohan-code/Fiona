@@ -20,6 +20,7 @@ from pyrogram.types import InlineKeyboardMarkup
 
 from aoiwaifu import CHARA_CHANNEL_ID, app as ZYRO, collection, db, rarity_map, require_power
 from aoiwaifu.admin.upload import (
+    _uploaded_character_panel,
     character_channel_target_error,
     find_available_id,
     format_character_upload_error,
@@ -245,17 +246,19 @@ async def approve_upload(client, callback_query):
     }
     await collection.insert_one(character)
     await upload_collection.delete_one({"_id": ObjectId(upload_id)})
+    requested = upload_data.get("requested_by") or {}
+    approver = callback_query.from_user
     await edit_panel(
         callback_query.message,
-        tr_panel(
-            rich_card(
-                "Character approved",
-                f"<b>{html.escape(character['name'])}</b> · {html.escape(character['anime'])}\n"
-                f"{html.escape(rarity_text)} · ID <code>{html.escape(str(available_id))}</code>\n"
-                f"Approved by {html.escape(callback_query.from_user.first_name or 'Admin')}.",
-                "✅",
-            ),
-            lang,
+        _uploaded_character_panel(
+            available_id,
+            character["name"],
+            character["anime"],
+            rarity_text,
+            uploader_id=requested.get("id") or approver.id,
+            uploader_name=requested.get("name") or "Admin",
+            approved_by_id=approver.id,
+            approved_by_name=approver.first_name or "Admin",
         ),
         reply_markup=None,
     )

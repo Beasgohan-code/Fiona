@@ -58,16 +58,34 @@ def format_character_upload_error(error: Exception) -> str:
         )
     return detail
 
-def _uploaded_character_panel(character_id, name, anime, rarity, uploader_id, uploader_name):
-    """Format the shared channel announcement for every accepted photo upload."""
-    body = "<blockquote>\n" + "\n".join((
+def _uploaded_character_panel(
+    character_id,
+    name,
+    anime,
+    rarity,
+    uploader_id,
+    uploader_name,
+    approved_by_id=None,
+    approved_by_name=None,
+):
+    """Format the shared channel announcement for every accepted photo upload.
+
+    ``approved_by_id``/``approved_by_name`` add an optional "Approved By" line
+    for the /addchar review flow; direct uploads leave it out.
+    """
+    lines = [
         f"🆔 <b>ID:</b> <code>{html.escape(str(character_id))}</code>",
         f"🎌 <b>Anime:</b> {html.escape(str(anime))}",
         f"👤 <b>Name:</b> {html.escape(str(name))}",
         f"✨ <b>Rarity:</b> {html.escape(str(rarity))}",
         "📂 <b>Type:</b> PHOTO",
         f"👑 <b>Uploaded By:</b> <a href=\"tg://user?id={int(uploader_id)}\">{html.escape(str(uploader_name or 'Admin'))}</a>",
-    )) + "\n</blockquote>"
+    ]
+    if approved_by_id is not None:
+        lines.append(
+            f"✅ <b>Approved By:</b> <a href=\"tg://user?id={int(approved_by_id)}\">{html.escape(str(approved_by_name or 'Admin'))}</a>"
+        )
+    body = "<blockquote>\n" + "\n".join(lines) + "\n</blockquote>"
     return premium_text(rich_showcase_panel("NEW CHARACTER UPLOADED", body, "📝"))
 
 
