@@ -17,6 +17,15 @@ except Exception:  # pragma: no cover - import-safety fallback
     def premium_text(text):
         return text
 
+def _html_parse_mode():
+    """ParseMode.HTML when pyrogram is importable, else None (tests, standalone)."""
+    try:
+        from pyrogram.enums import ParseMode
+        return ParseMode.HTML
+    except Exception:
+        return None
+
+
 LOADING_STEPS = (
     "⏳ <b>𝖫𝗈𝖺𝖽𝗂𝗇𝗀…</b>",
     "⚡ <b>𝖢𝗈𝗇𝗇𝖾𝖼𝗍𝗂𝗇𝗀…</b>",
@@ -29,8 +38,10 @@ _HOLD = 0.2
 
 async def loading_sequence(message, *, delays=None):
     """Play the loading steps, then delete the message. Never raises."""
+    pm = _html_parse_mode()
+    rich = {"parse_mode": pm} if pm is not None else {}
     try:
-        handle = await message.reply_text(premium_text(LOADING_STEPS[0]))
+        handle = await message.reply_text(premium_text(LOADING_STEPS[0]), **rich)
     except Exception:
         return None
     for index, step in enumerate(LOADING_STEPS[1:], start=1):
@@ -40,7 +51,7 @@ async def loading_sequence(message, *, delays=None):
             pause = _STEP_DELAY
         await asyncio.sleep(pause)
         try:
-            await handle.edit_text(premium_text(step))
+            await handle.edit_text(premium_text(step), **rich)
         except Exception:
             break
     await asyncio.sleep(_HOLD)

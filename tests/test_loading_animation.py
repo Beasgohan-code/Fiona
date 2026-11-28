@@ -32,16 +32,16 @@ class _FakeMessage:
         self.edit_error = edit_error
         self.delete_error = delete_error
 
-    async def reply_text(self, text):
+    async def reply_text(self, text, **kwargs):
         if self.reply_error:
             raise self.reply_error
-        self.calls.append(("reply_text", text))
+        self.calls.append(("reply_text", text, kwargs))
         return self
 
-    async def edit_text(self, text):
+    async def edit_text(self, text, **kwargs):
         if self.edit_error:
             raise self.edit_error
-        self.calls.append(("edit_text", text))
+        self.calls.append(("edit_text", text, kwargs))
         return self
 
     async def delete(self):
@@ -72,8 +72,23 @@ class LoadingSequenceTests(unittest.IsolatedAsyncioTestCase):
     async def test_happy_path_replies_edits_deletes_in_order(self):
         message = _FakeMessage()
         await loading_sequence(message, delays=[0, 0])
-        kinds = [kind for kind, _ in message.calls]
+        kinds = [call[0] for call in message.calls]
         self.assertEqual(kinds, ["reply_text", "edit_text", "edit_text", "delete"])
+
+    async def test_rich_parse_mode_is_forwarded_when_available(self):
+        # With pyrogram present the flash must request HTML so <b>/<tg-emoji> render;
+        # without it (tests, standalone) the send still goes through with no kwargs.
+        sentinel = object()
+        original = _module._html_parse_mode
+        _module._html_parse_mode = lambda: sentinel
+        try:
+            message = _FakeMessage()
+            await loading_sequence(message, delays=[0, 0])
+        finally:
+            _module._html_parse_mode = original
+        for call in message.calls:
+            if call[0] in ("reply_text", "edit_text"):
+                self.assertEqual(call[2], {"parse_mode": sentinel})
 
     async def test_reply_failure_returns_none_and_never_raises(self):
         message = _FakeMessage(reply_error=RuntimeError("forbidden"))
@@ -84,7 +99,7 @@ class LoadingSequenceTests(unittest.IsolatedAsyncioTestCase):
     async def test_edit_failure_stops_editing_but_still_deletes(self):
         message = _FakeMessage(edit_error=RuntimeError("message is not modified"))
         await loading_sequence(message, delays=[0, 0])
-        kinds = [kind for kind, _ in message.calls]
+        kinds = [call[0] for call in message.calls]
         self.assertEqual(kinds[0], "reply_text")
         self.assertIn("delete", kinds)
 
@@ -114,11 +129,18 @@ class HandlerWiringTests(unittest.TestCase):
     def test_summon_catch_command_plays_flash_only_for_summon_token(self):
         src = (ROOT / "waifu" / "aoiwaifu" / "modules" / "guess.py").read_text(encoding="utf-8")
         self.assertIn("from aoiwaifu.unit.loading import loading_sequence", src)
-        match = re.search(r"async def guess\(.*?chat_id = message.chat.id", src, re.S)
+        match = re.search(r"async def guess\(.*?\Z", src, re.S)
         self.assertIsNotNone(match)
         body = match.group(0)
         self.assertIn('== "summon"', body)
         self.assertIn("loading_sequence(message)", body)
+        # the flash only runs once the bail-outs (blocked / cooldown / no active
+        # character / ran away) have answered — an instant error must not flash
+        self.assertLess(body.index("loading_sequence(message)"), body.index("first_correct_guesses[chat_id] = user_id"))
+        self.assertGreater(body.index("loading_sequence(message)"), body.index("ranaway"))
+        # /guess & friends must not flash: check is token-scoped, not handler-scoped
+        guard = body[: body.index("loading_sequence(message)")]
+        self.assertIn('lstrip("/").split("@")[0].lower() == "summon"', guard)
 
 
 if __name__ == "__main__":

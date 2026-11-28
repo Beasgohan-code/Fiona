@@ -33,9 +33,6 @@ from aoiwaifu.unit.loading import loading_sequence
 
 @app.on_message(filters.command(["guess", "protecc", "collect", "grab", "hunt", "summon"]))
 async def guess(client: Client, message: Message):
-    # Only the /summon invocation gets the summon-style flash; /guess & co. stay instant.
-    if (message.text or "").split()[:1] and (message.text or "").split()[0].lstrip("/").split("@")[0].lower() == "summon":
-        await loading_sequence(message)
     chat_id = message.chat.id
     user_id = message.from_user.id
     lang = await get_effective_lang(message, chat_id=chat_id, user_id=user_id)
@@ -65,6 +62,11 @@ async def guess(client: Client, message: Message):
         await reply_notice(message, t("guess_ran_away", lang))
         return
 
+    # All bail-outs (blocked group / cooldown / no active character / ran away) answered.
+    # Only a real /summon catch attempt gets the summon-style flash; /guess & co. stay instant.
+    first_token = (message.text or "").split()[:1]
+    if first_token and first_token[0].lstrip("/").split("@")[0].lower() == "summon":
+        await loading_sequence(message)
     guess_text = " ".join(message.command[1:]).lower() if len(message.command) > 1 else ""
     if "()" in guess_text or "&" in guess_text.lower():
         await reply_notice(message, t("guess_invalid_chars", lang))
