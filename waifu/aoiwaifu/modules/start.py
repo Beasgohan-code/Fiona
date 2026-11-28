@@ -43,6 +43,7 @@ from aoiwaifu.unit.aoi_lang import (
     t,
     tr,
 )
+from aoiwaifu.unit.loading import loading_sequence
 
 START_TIME = time.time()
 _start_media_cycle: list[str] = []
@@ -292,6 +293,7 @@ async def send_media_message(message, media, caption, buttons):
 
 @app.on_message(filters.command("waifu") & filters.private)
 async def start_private_command(client, message):
+    await loading_sequence(message)
     user = message.from_user
     lang_already_set = True
     if user:
@@ -332,6 +334,7 @@ async def start_private_command(client, message):
 
 @app.on_message(filters.command("waifu") & filters.group)
 async def start_group_command(client, message):
+    await loading_sequence(message)
     user = message.from_user
     if user:
         await user_collection.update_one(

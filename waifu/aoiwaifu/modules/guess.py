@@ -28,10 +28,14 @@ from aoiwaifu import (
 )
 from aoiwaifu.unit.aoi_lang import get_effective_lang, t, tr
 from aoiwaifu.unit.aoi_send_img import spawn_hint_answer
+from aoiwaifu.unit.loading import loading_sequence
 
 
 @app.on_message(filters.command(["guess", "protecc", "collect", "grab", "hunt", "summon"]))
 async def guess(client: Client, message: Message):
+    # Only the /summon invocation gets the summon-style flash; /guess & co. stay instant.
+    if (message.text or "").split()[:1] and (message.text or "").split()[0].lstrip("/").split("@")[0].lower() == "summon":
+        await loading_sequence(message)
     chat_id = message.chat.id
     user_id = message.from_user.id
     lang = await get_effective_lang(message, chat_id=chat_id, user_id=user_id)

@@ -103,6 +103,13 @@ async def start_comm(client, message: Message, _):
             LOGGER("Fiona.UserEvents").warning(
                 "New-user event logging failed (%s).", type(exc).__name__
             )
+    async def _loading():
+        try:
+            from aoiwaifu.unit.loading import loading_sequence
+            await loading_sequence(message)
+        except Exception:
+            pass
+
     if len(message.text.split()) > 1:
         name = message.text.split(None, 1)[1]
         # Shared deep-link router: collection referrals and the home-card button
@@ -262,6 +269,7 @@ async def start_comm(client, message: Message, _):
                     + _logger_user(message.from_user),
                 )
     else:
+        await _loading()
         try:
             await app.resolve_peer(OWNER_ID[0])
             OWNER = OWNER_ID[0]
@@ -284,6 +292,11 @@ async def start_comm(client, message: Message, _):
 @app.on_message(command("START_COMMAND") & filters.group & ~BANNED_USERS)
 @LanguageStart
 async def testbot(client, message: Message, _):
+    try:
+        from aoiwaifu.unit.loading import loading_sequence
+        await loading_sequence(message)
+    except Exception:
+        pass
     uptime = int(time.time() - _boot_)
     chat_id = message.chat.id
     await send_note(chat_id, _["start_7"].format(get_readable_time(uptime)))
