@@ -1,5 +1,6 @@
 
 
+import html
 import os
 import re
 import sys
@@ -83,7 +84,7 @@ async def executor(client: app, message: Message):
         evaluation += stdout
     else:
         evaluation += "Success"
-    final_output = f"<b>RESULTS:</b>\n<pre language='python'>{evaluation}</pre>"
+    final_output = f"<b>RESULTS:</b>\n<pre language='python'>{html.escape(evaluation)}</pre>"
     if len(final_output) > 4096:
         filename = "output.txt"
         with open(filename, "w+", encoding="utf8") as out_file:
@@ -101,7 +102,7 @@ async def executor(client: app, message: Message):
         )
         await message.reply_document(
             document=filename,
-            caption=f"<b>EVAL :</b>\n<code>{cmd[0:980]}</code>\n\n<b>Results:</b>\nAttached Document",
+            caption=f"<b>EVAL :</b>\n<code>{html.escape(cmd[0:980])}</code>\n\n<b>Results:</b>\nAttached Document",
             reply_markup=keyboard,
         )
         await message.delete()
@@ -190,29 +191,23 @@ async def shellrunner(_, message: Message):
             stdout, stderr = await process.communicate()
             return stdout.decode().strip(), stderr.decode().strip()
         except Exception:
-            exc_type, exc_obj, exc_tb = sys.exc_info()
-            errors = traceback.format_exception(
-                etype=exc_type,
-                value=exc_obj,
-                tb=exc_tb,
-            )
-            return None, ''.join(errors)
+            return None, traceback.format_exc()
 
     if "\n" in text:
         commands = text.split("\n")
         for cmd in commands:
             stdout, stderr = await run_command(cmd)
-            output += f"<b>Command:</b> {cmd}\n"
+            output += f"<b>Command:</b> {html.escape(cmd)}\n"
             if stdout:
-                output += f"<b>Output:</b>\n<pre>{stdout}</pre>\n"
+                output += f"<b>Output:</b>\n<pre>{html.escape(stdout)}</pre>\n"
             if stderr:
-                output += f"<b>Error:</b>\n<pre>{stderr}</pre>\n"
+                output += f"<b>Error:</b>\n<pre>{html.escape(stderr)}</pre>\n"
     else:
         stdout, stderr = await run_command(text)
         if stdout:
-            output += f"<b>Output:</b>\n<pre>{stdout}</pre>\n"
+            output += f"<b>Output:</b>\n<pre>{html.escape(stdout)}</pre>\n"
         if stderr:
-            output += f"<b>Error:</b>\n<pre>{stderr}</pre>\n"
+            output += f"<b>Error:</b>\n<pre>{html.escape(stderr)}</pre>\n"
 
     if not output.strip():
         output = "<b>OUTPUT :</b>\n<code>None</code>"

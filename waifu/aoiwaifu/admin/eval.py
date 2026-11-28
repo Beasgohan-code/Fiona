@@ -1,3 +1,4 @@
+import html
 import logging
 from aoiwaifu.unit.aoi_lang import get_user_lang, get_chat_lang, get_effective_lang, set_user_lang, set_chat_lang, has_user_set_lang, t, tr
 import os
@@ -57,14 +58,14 @@ async def executor(client: app, message: Message):
         evaluation += stdout
     else:
         evaluation += 'Success'
-    final_output = f'<b>⥤ ʀᴇsᴜʟᴛ :</b>\n<pre>{evaluation}</pre>'
+    final_output = f'<b>⥤ ʀᴇsᴜʟᴛ :</b>\n<pre>{html.escape(evaluation)}</pre>'
     if len(final_output) > 4096:
         filename = 'output.txt'
         with open(filename, 'w+', encoding='utf8') as out_file:
-            out_file.write(str(evaluation))
+            out_file.write(evaluation)
         t2 = time()
         keyboard = InlineKeyboardMarkup([[premium_button('Runtime', emoji='HOURGLASS', style='PRIMARY', callback_data=f'runtime {t2 - t1} Seconds')]])
-        await message.reply_document(document=filename, caption=f'<b>⥤ ᴇᴠᴀʟ :</b>\n<code>{cmd[0:980]}</code>\n\n<b>⥤ ʀᴇsᴜʟᴛ :</b>\nAttached Document', reply_markup=keyboard)
+        await message.reply_document(document=filename, caption=f'<b>⥤ ᴇᴠᴀʟ :</b>\n<code>{html.escape(cmd[0:980])}</code>\n\n<b>⥤ ʀᴇsᴜʟᴛ :</b>\nAttached Document', reply_markup=keyboard)
         await message.delete()
         os.remove(filename)
     else:
@@ -87,12 +88,12 @@ async def forceclose_command(_, CallbackQuery):
     if CallbackQuery.from_user.id != int(user_id):
         try:
             return await CallbackQuery.answer(tr("» ɪᴛ'ʟʟ ʙᴇ ʙᴇᴛᴛᴇʀ ɪғ ʏᴏᴜ sᴛᴀʏ ɪɴ ʏᴏᴜʀ ʟɪᴍɪᴛs ʙᴀʙʏ.", lang), show_alert=True)
-        except:
+        except Exception:
             return
     await CallbackQuery.message.delete()
     try:
         await CallbackQuery.answer()
-    except:
+    except Exception:
         return
 
 @app.on_edited_message(filters.command('sh') & filters.user(EVAL) & ~filters.forwarded & ~filters.via_bot)
@@ -109,8 +110,9 @@ async def shellrunner(_, message: Message):
             try:
                 process = subprocess.Popen(shell, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             except Exception as err:
-                await edit_or_reply(message, text=f'<b>ERROR :</b>\n<pre>{err}</pre>')
-            output += f'<b>{code}</b>\n'
+                await edit_or_reply(message, text=f'<b>ERROR :</b>\n<pre>{html.escape(str(err))}</pre>')
+                continue
+            output += f'<b>{html.escape(str(code))}</b>\n'
             output += process.stdout.read()[:-1].decode('utf-8')
             output += '\n'
     else:
@@ -121,9 +123,7 @@ async def shellrunner(_, message: Message):
             process = subprocess.Popen(shell, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         except Exception as err:
             logger.warning(err)
-            exc_type, exc_obj, exc_tb = sys.exc_info()
-            errors = traceback.format_exception(etype=exc_type, value=exc_obj, tb=exc_tb)
-            return await edit_or_reply(message, text=f"<b>ERROR :</b>\n<pre>{''.join(errors)}</pre>")
+            return await edit_or_reply(message, text=f"<b>ERROR :</b>\n<pre>{html.escape(traceback.format_exc())}</pre>")
         output = process.stdout.read()[:-1].decode('utf-8')
     if str(output) == '\n':
         output = None
@@ -133,7 +133,7 @@ async def shellrunner(_, message: Message):
                 file.write(output)
             await app.send_document(message.chat.id, 'output.txt', reply_to_message_id=message.id, caption='<code>Output</code>')
             return os.remove('output.txt')
-        await edit_or_reply(message, text=f'<b>OUTPUT :</b>\n<pre>{output}</pre>')
+        await edit_or_reply(message, text=f'<b>OUTPUT :</b>\n<pre>{html.escape(str(output))}</pre>')
     else:
         await edit_or_reply(message, text='<b>OUTPUT :</b>\n<code>None</code>')
     await message.stop_propagation()

@@ -336,6 +336,6 @@ async def welcome(client, message: Message):
                     _["start_4"].format(app.name, rich_user_link(member)),
                 )
             return
-        except:
+        except Exception:
 
             return
