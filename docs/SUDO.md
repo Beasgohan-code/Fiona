@@ -118,9 +118,9 @@ Requires `MONGO_DB_URI` to be set; without it the commands refuse (the Aoi
 production database won't accept sudo edits). At boot, `OWNER_ID` is merged
 into the same `sudoers` document, so music sudoers persist across restarts.
 
-Music sudoers can run the music admin commands (e.g. `/globalban`,
-`/blacklistchat`, `/auth`, `/lock`/`/unlock`-style moderation, `/autoend`,
-`/videolimit`, … — the handlers decorated with the `SUDOERS` filter).
+Music sudoers can run the music admin commands (e.g. `/gban`,
+`/blacklistchat`, `/auth`, `/lock`/`/unlock`, `/autoend`,
+`/set_video_limit` … — the handlers decorated with the `SUDOERS` filter).
 There is also `/dev` (development tools), which is disabled in the merged
 bot launcher.
 
