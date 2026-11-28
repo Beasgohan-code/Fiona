@@ -198,14 +198,14 @@ class Saavn:
             async with session.get(thumb_url) as response:
                 img_data = await response.read()
 
-        img = Image.open(BytesIO(img_data))
-        scale_factor = size[1] / img.height
-        new_width = int(img.width * scale_factor)
-        new_height = size[1]
+        with Image.open(BytesIO(img_data)) as img:
+            scale_factor = size[1] / img.height
+            new_width = int(img.width * scale_factor)
+            new_height = size[1]
 
-        resized_img = img.resize((new_width, new_height), Image.Resampling.LANCZOS)
-        new_img = Image.new("RGB", size, (0, 0, 0))
-        new_img.paste(resized_img, ((size[0] - new_width) // 2, 0))
+            resized_img = img.resize((new_width, new_height), Image.Resampling.LANCZOS)
+            new_img = Image.new("RGB", size, (0, 0, 0))
+            new_img.paste(resized_img, ((size[0] - new_width) // 2, 0))
 
         new_img.save(thumb_path, format="JPEG")
         return thumb_path
