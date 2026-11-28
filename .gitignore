@@ -20,6 +20,9 @@ AoiMusicLogs.txt
 .coverage
 htmlcov/
 
+# /sh and /ev overflow dumps (owner tools)
+output.txt
+
 # Runtime media, sessions, and databases
 sessions/
 downloads/
