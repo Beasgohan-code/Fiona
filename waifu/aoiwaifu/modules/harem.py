@@ -254,6 +254,7 @@ async def display_harem(client, message, user_id, page, filter_rarity, is_initia
                 clear_button = [[premium_button(
                     tr('Clear anime filter', lang),
                     emoji='CLOSE',
+                    style='DANGER',
                     callback_data=f'remove_anime_filter:{user_id}',
                 )]]
                 empty_text = rich_card(
@@ -331,15 +332,21 @@ async def display_harem(client, message, user_id, page, filter_rarity, is_initia
         keyboard = [
             [
                 premium_button(
-                    '🌐',
+                    tr('Collection', lang),
+                    emoji='GLOBE_LANG',
+                    style='PRIMARY',
                     switch_inline_query_current_chat=f'collection.{user_id}',
                 ),
                 premium_button(
-                    '🎬',
+                    tr('AMV', lang),
+                    emoji='VIDEO_ON',
+                    style='SUCCESS',
                     switch_inline_query_current_chat=f'collection.{user_id}.AMV',
                 ),
                 premium_button(
-                    '🔄',
+                    tr('Refresh', lang),
+                    emoji='REFRESH',
+                    style='PRIMARY',
                     callback_data=f'harem_refresh:{page}:{user_id}:{filter_rarity or "None"}',
                 ),
             ],
@@ -350,28 +357,30 @@ async def display_harem(client, message, user_id, page, filter_rarity, is_initia
             nav_buttons.append(
                 premium_button(
                     '⬅️',
+                    emoji='BACK_ARROW',
                     style='PRIMARY',
                     callback_data=f"harem:{page - 1}:{user_id}:{filter_rarity or 'None'}",
                 )
             )
         else:
             nav_buttons.append(
-                premium_button('🚫', callback_data=noop_callback)
+                premium_button('🚫', emoji='BAN_BLOCK', style='DANGER', callback_data=noop_callback)
             )
         nav_buttons.append(
-            premium_button(f'{page + 1} / {total_pages}', callback_data=noop_callback)
+            premium_button(f'{page + 1} / {total_pages}', emoji='GRID', style='SUCCESS', callback_data=noop_callback)
         )
         if page < total_pages - 1:
             nav_buttons.append(
                 premium_button(
                     '➡️',
+                    emoji='FORWARD_ARROW',
                     style='PRIMARY',
                     callback_data=f"harem:{page + 1}:{user_id}:{filter_rarity or 'None'}",
                 )
             )
         else:
             nav_buttons.append(
-                premium_button('🚫', callback_data=noop_callback)
+                premium_button('🚫', emoji='BAN_BLOCK', style='DANGER', callback_data=noop_callback)
             )
         keyboard.append(nav_buttons)
         if anime_filter:
@@ -379,6 +388,7 @@ async def display_harem(client, message, user_id, page, filter_rarity, is_initia
                 premium_button(
                     tr('Clear anime filter', lang),
                     emoji='CLOSE',
+                    style='DANGER',
                     callback_data=f'remove_anime_filter:{user_id}',
                 )
             ])
