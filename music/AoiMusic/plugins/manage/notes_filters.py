@@ -1,6 +1,6 @@
 """
 Notes, Custom Keyword Filters & Group Rules module for AoiMusic.
-Uses Kurigram 2.2.27 + Motor MongoDB + Musiciconis premium emojis.
+Uses cbgram 3.1.9 + Motor MongoDB + Musiciconis premium emojis.
 Note: Uses /stopfilter & /delfilter so music's /stop command stays conflict-free.
 """
 

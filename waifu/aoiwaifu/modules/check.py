@@ -15,6 +15,9 @@ from aoiwaifu.admin.blocklist import get_blocklisted_id_variants
 from pyrogram import Client, filters, enums
 from pyrogram.types import InlineKeyboardMarkup, CallbackQuery
 from html import escape
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 def _character_id_candidates(raw_id):
@@ -84,11 +87,50 @@ async def who_have_it(client, callback_query):
             if isinstance(char, dict) and str(char.get('id')) == str(character_id)
         )
         owner_lines.append(f"{i}. <a href='tg://user?id={user['id']}'>{user_name}</a> · x{count}")
-    owner_text = rich_showcase_panel(
-        'COLLECTOR OWNERS',
+    owner_body = (
         "<blockquote>" + "\n".join(owner_lines) + "</blockquote>\n"
-        "<p><i>Showing up to 10 collectors for this character.</i></p>",
-        '🏆',
+        "<p><i>Showing up to 10 collectors for this character.</i></p>"
     )
-    await edit_panel(callback_query.message, tr(owner_text, lang), reply_markup=None)
-    await callback_query.answer()
+    owner_text = rich_showcase_panel('COLLECTOR OWNERS', owner_body, '🏆')
+    caption = tr(owner_text, lang)
+    # Inline media captions only support a small tag set (b/i/code/blockquote/
+    # links/custom emoji) — the rich-message <h4>/<p> markup above would degrade
+    # to plain text there, so the inline edit uses card-style markup instead.
+    inline_caption = tr(
+        "<b>🏆 COLLECTOR OWNERS</b>\n"
+        "<blockquote>" + "\n".join(owner_lines) + "</blockquote>\n"
+        "<i>Showing up to 10 collectors for this character.</i>",
+        lang,
+    )
+
+    # Inline-result cards send a callback with `inline_message_id` and no
+    # `message` — editing through the chat path is a silent no-op there, so
+    # the card must be edited through the inline-message API instead.
+    inline_message_id = getattr(callback_query, 'inline_message_id', None)
+    edited = False
+    if inline_message_id:
+        try:
+            edited = await client.edit_inline_caption(
+                inline_message_id,
+                caption=premium_text(inline_caption),
+                parse_mode=enums.ParseMode.HTML,
+            )
+        except Exception as exc:
+            logger.warning(f'edit_inline_caption failed for collectors card: {exc}')
+        if not edited:
+            try:
+                edited = await client.edit_inline_text(
+                    inline_message_id,
+                    text=premium_text(inline_caption),
+                    parse_mode=enums.ParseMode.HTML,
+                    disable_web_page_preview=True,
+                )
+            except Exception as exc:
+                logger.warning(f'edit_inline_text failed for collectors card: {exc}')
+    else:
+        edited = await edit_panel(callback_query.message, caption)
+
+    if edited:
+        await callback_query.answer()
+    else:
+        await callback_query.answer(tr('Could not load collectors right now. Please try again.', lang), show_alert=True)

@@ -1,5 +1,5 @@
 """
-Shared Kurigram 2.2.27 helpers for AoiMusic Group Management plugins.
+Shared cbgram 3.x helpers for AoiMusic Group Management plugins.
 All responses use ParseMode.HTML + Musiciconis premium custom emojis (`pe()`, `pbtn()`).
 """
 

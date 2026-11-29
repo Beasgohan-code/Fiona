@@ -44,8 +44,8 @@ All four commands require the `VIP` power (or `OWNER_ID`):
 | --- | --- |
 | `add_character` | `/add`, `/gupload`, `/find`, and the Approve/Cancel buttons on `/addchar` user submissions |
 | `approve_request` | The Approve/Cancel buttons on `/addchar` user submissions (works as an **alternative** to `add_character`, so you can hand out approval rights without full upload rights) |
-| `delete_character` | `/deletechar`, `/gdelete` (remove a character and purge it from collections) |
-| `update_character` | `/update`, `/gupdate <id> <field> <value>`, `/maxupdate` (edit character data/image) |
+| `delete_character` | `/deletechar`, `/gdelete` (preview card with Confirm/Cancel; on confirmation removes a character and purges it from collections) |
+| `update_character` | `/update`, `/gupdate <id> <field> <value>` (rich preview with Confirm/Cancel; fields: name, anime, rarity, image, video), `/maxupdate <id1,id2,…> <field> <value>` (bulk, immediate) |
 | `approve_inventory_request` | Declared in the schema; **no handler enforces it yet** (reserved — there is no inventory-request flow in the codebase) |
 | `VIP` | `/saddsudo`, `/sremovesudo`, `/seditsudo`, `/spawn`, `/backup`, `/backupstatus`, `/listbackups`, `/blocklist`, `/removeblocklist`, `/addblocklistgc`, `/removeblocklistgc`, `/blocklistgc`, `/cgen`, `/kill`, `/add <user-id> <amount>` (economy, see the `/add` split note below), `/transfer`, `/backtransfer`, `/rdelete` |
 

@@ -24,6 +24,7 @@ from aoiwaifu.unit.rich_ui import (
     send_media_panel,
     send_panel,
 )
+from AoiMusic.utils.premium_emoji import pe
 from pyrogram.types import InlineKeyboardMarkup
 
 logger = logging.getLogger(__name__)
@@ -315,7 +316,7 @@ async def spawn_character(bot, chat_id: int, *, manual: bool = False) -> str:
     caption = premium_text(rich_showcase_panel(
         "A character appeared!",
         "<blockquote>"
-        f"🎌 <b>Anime</b> · {html.escape(spawned['anime'])}\n"
+        f"{pe('ANIME')} <b>Anime</b> · {html.escape(spawned['anime'])}\n"
         f"💎 <b>Rarity</b> · {html.escape(spawned['rarity'])}"
         "</blockquote>\n"
         "<p>🎯 <b>Catch it first:</b> <code>/hunt &lt;name&gt;</code> or <code>/guess &lt;name&gt;</code></p>",

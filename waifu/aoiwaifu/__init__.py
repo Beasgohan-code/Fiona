@@ -3,7 +3,7 @@
 import asyncio
 import logging
 
-# Ensure a single main event loop is initialized before Pyrogram/Kurigram, Motor, or PTB.
+# Ensure a single main event loop is initialized before Pyrogram/cbgram, Motor, or PTB.
 try:
     mongo_loop = asyncio.get_running_loop()
 except RuntimeError:

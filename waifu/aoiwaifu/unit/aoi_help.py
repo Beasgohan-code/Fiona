@@ -112,9 +112,9 @@ HELP_DATA = {
         "HELP": (
             "Available owner and admin controls:\n\n"
             "• `/add <name> <anime> <rarity-id> <media-url>` — Add from a Catbox/ImgBB/Endtrz HTTPS image or video URL\n"
-            "• `/gupload <name> <anime> <rarity>` — Reply to a photo, GIF, or video; choose ImgBB/Catbox (videos go to Catbox); posts to the character channel\n"
-            "• `/update` or `/gupdate <id> <field> <value>` — Update character data/image\n"
-            "• `/deletechar <id>` or `/gdelete <id>` — Delete a character and remove it from collections\n"
+            "• `/gupload <name> <anime> <rarity>` — Reply to a photo, GIF, or video; choose ImgBB/Catbox/Endtrz (videos go to Catbox or Endtrz); posts to the character channel\n"
+            "• `/update` or `/gupdate <id> <name|anime|rarity|image|video> <value>` — Preview & confirm a character update; media syncs every collector harem\n"
+            "• `/deletechar <id>` or `/gdelete <id>` — Confirm, then delete a character and remove it from every collection\n"
             "• `/maxupdate`, `/rdelete` — Bulk update or rarity administration\n"
             "• `/find`, `/findani` — Find next available ID or search anime\n"
             "• `/ctime <count>` or `/changetime <count>` — Set group character spawn message threshold\n"

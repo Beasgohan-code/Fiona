@@ -31,7 +31,7 @@ from aoiwaifu.unit.rich_ui import (
     rich_section,
     user_mention,
 )
-from aoiwaifu.unit.aoi_lang import get_effective_lang, tr_panel
+from aoiwaifu.unit.aoi_lang import get_effective_lang, get_user_lang, tr_panel
 from aoiwaifu.admin.blocklist import is_user_blocklisted
 from aoiwaifu.unit import store_logic, store_db
 
@@ -140,7 +140,7 @@ async def _market_caption(user_id: int) -> str:
     owned = await _owned_map(user_id, inventory)
     premium_until = await store_db.get_premium_until(user_id)
     caption = rich_card(
-        "FIONA MARKET",
+        "Fiona Market",
         _market_text(int(doc.get("balance", 0) or 0), owned, premium_until),
         "🏪",
     )
@@ -539,6 +539,13 @@ async def skip_command(client, message):
 # Premium: /premium (owner), /unpremium (owner), /pinfo
 # ==========================================================================
 
+PREMIUM_PERKS_BLOCK = (
+    "🎁 <b>Free store items</b> — purchases cost 0 coins while you're premium\n"
+    "🎲 <b>2× daily claims</b> — claim twice a day instead of once\n"
+    "🍀 <b>3× high-rarity odds</b> — boosted odds for high-rarity characters when claiming"
+)
+
+
 async def _target_or_self(message):
     tid, tname = await _resolve_target(message)
     if tid == "error":
@@ -546,6 +553,29 @@ async def _target_or_self(message):
     if not tid:
         return int(message.from_user.id), (message.from_user.first_name or "User")
     return tid, tname
+
+
+def _target_mention(target_id: int, target_name: str) -> str:
+    return f'<a href="tg://user?id={int(target_id)}">{_esc(target_name)}</a>'
+
+
+async def _dm_premium_notice(client, user_id: int, html: str) -> bool:
+    """Best-effort DM to the member about a premium change. Never raises."""
+    try:
+        dm_lang = await get_user_lang(int(user_id))
+        await client.send_message(int(user_id), tr_panel(html, dm_lang), parse_mode=enums.ParseMode.HTML, disable_web_page_preview=True)
+        return True
+    except Exception:
+        return False
+
+
+def _target_error_html(target, lang: str) -> str:
+    reason = str(target[1] if len(target) > 1 else "")
+    if reason == "usage":
+        return tr_panel("💡 <b>Usage:</b> reply to a user, or pass <code>&lt;user_id/@username&gt;</code>.", lang)
+    if reason.startswith("not_found:"):
+        return tr_panel(f"❌ User <code>@{_esc(reason.split(':', 1)[1])}</code> was not found in the database.", lang)
+    return tr_panel("❌ That user could not be resolved. Reply to them, or pass <code>&lt;user_id/@username&gt;</code>.", lang)
 
 
 @Client.on_message(filters.command("premium"))
@@ -565,26 +595,36 @@ async def premium_command(client, message):
             message,
             tr_panel(
                 "💡 <b>Usage:</b> reply to a user with <code>/premium 4d</code>, or <code>/premium 4d &lt;user_id/@username&gt;</code>\n"
-                "Units: <code>h</code> hours, <code>d</code> days, <code>w</code> weeks",
+                "Units: <code>h</code> hours, <code>d</code> days, <code>w</code> weeks\n"
+                "Stacks onto an active term — granting 4d to a member with 2d left gives 6d.",
                 lang,
             ),
             parse_mode=enums.ParseMode.HTML,
         )
         return
     if target[0] == "error":
-        await reply_notice(message, tr_panel(f"❌ User @{target[1]} was not found in the database.", lang))
+        await reply_notice(message, _target_error_html(target, lang))
         return
     target_id, target_name = target
 
-    new_until = await store_db.grant_premium(target_id, duration)
-    await reply_notice(
+    new_until = await store_db.grant_premium(target_id, duration, granted_by=message.from_user.id)
+    notified = await _dm_premium_notice(
+        client,
+        target_id,
+        f"👑 <b>Premium activated!</b>\n\n"
+        f"📅 <b>Valid until</b> · <code>{new_until:%Y-%m-%d %H:%M} UTC</code>\n\n"
+        f"💎 <b>Your perks</b>\n{PREMIUM_PERKS_BLOCK}\n\n"
+        "Use <code>/pinfo</code> any time to check your membership.",
+    )
+    body = (
+        f"👤 <b>User</b> · {_target_mention(target_id, target_name)} (<code>{int(target_id)}</code>)\n"
+        f"📅 <b>Expires</b> · <code>{new_until:%Y-%m-%d %H:%M} UTC</code>\n"
+        + ("📨 <i>Member notified in DM.</i>\n" if notified else "📪 <i>Couldn't DM the member — they may not have started the bot.</i>\n")
+        + f"\n💎 <b>Perks unlocked</b>\n{PREMIUM_PERKS_BLOCK}"
+    )
+    await reply_panel(
         message,
-        tr_panel(
-            f"👑 <b>Premium granted!</b>\n\n👤 <b>User:</b> {_esc(target_name)} (<code>{int(target_id)}</code>)\n"
-            f"📅 <b>Active until:</b> <code>{new_until:%Y-%m-%d %H:%M} UTC</code>\n\n"
-            "Perks: free store items, 2× daily claims, boosted high-rarity claim odds.",
-            lang,
-        ),
+        tr_panel(rich_card("PREMIUM GRANTED", body, "👑"), lang),
         parse_mode=enums.ParseMode.HTML,
     )
 
@@ -597,13 +637,30 @@ async def unpremium_command(client, message):
         return
     target = await _target_or_self(message)
     if target[0] == "error":
-        await reply_notice(message, tr_panel(f"❌ User @{target[1]} was not found in the database.", lang))
+        await reply_notice(message, _target_error_html(target, lang))
         return
     target_id, target_name = target
+    was_until = await store_db.get_premium_until(target_id)
+    was_active = bool(was_until and was_until > datetime.utcnow())
     await store_db.revoke_premium(target_id)
-    await reply_notice(
+    notified = await _dm_premium_notice(
+        client,
+        target_id,
+        "🚫 <b>Premium ended</b>\n\n"
+        "Your premium membership was revoked. Store purchases cost coins again, and daily claims are back to 1 per day.",
+    )
+    extra = (
+        f"\n⏳ <b>Had remaining</b> · <code>{_esc(store_logic.format_duration(was_until - datetime.utcnow()))}</code>"
+        if was_active else "\n<i>They had no active term.</i>"
+    )
+    body = (
+        f"👤 <b>User</b> · {_target_mention(target_id, target_name)} (<code>{int(target_id)}</code>){extra}\n"
+        + ("📨 <i>Member notified in DM.</i>\n" if notified else "📪 <i>Couldn't DM the member.</i>\n")
+        + "\nStore purchases cost coins again, and daily claims are back to 1 per day."
+    )
+    await reply_panel(
         message,
-        tr_panel(f"🚫 <b>Premium revoked.</b>\n{_esc(target_name)} (<code>{int(target_id)}</code>) no longer has premium.", lang),
+        tr_panel(rich_card("PREMIUM REVOKED", body, "🚫"), lang),
         parse_mode=enums.ParseMode.HTML,
     )
 
@@ -615,10 +672,10 @@ async def pinfo_command(client, message):
     if args and message.from_user and int(message.from_user.id) == int(OWNER_ID):
         target = await _target_or_self(message)
         if target[0] == "error":
-            await reply_notice(message, tr_panel(f"❌ User @{target[1]} was not found in the database.", lang))
+            await reply_notice(message, _target_error_html(target, lang))
             return
         user_id, display = target
-        mention = f"<code>{_esc(display)}</code>"
+        mention = _target_mention(user_id, display)
     else:
         user_id = int(message.from_user.id)
         mention = user_mention(message.from_user)
@@ -628,17 +685,19 @@ async def pinfo_command(client, message):
     if until and until > now:
         left = store_logic.format_duration(until - now)
         body = (
-            f"<blockquote>👤 <b>User:</b> {mention}\n"
-            f"📊 <b>Status:</b> <code>Active</code>\n"
-            f"⏳ <b>Time remaining:</b> <code>{_esc(left)}</code>\n"
-            f"📅 <b>Expires:</b> <code>{until:%Y-%m-%d %H:%M} UTC</code></blockquote>\n"
-            "✨ Perks: free store items · 2× daily claims · boosted high-rarity claim odds"
+            f"👤 <b>User</b> · {mention}\n"
+            f"👑 <b>Status</b> · 🟢 <code>Active</code>\n"
+            f"⏳ <b>Remaining</b> · <code>{_esc(left)}</code>\n"
+            f"📅 <b>Expires</b> · <code>{until:%Y-%m-%d %H:%M} UTC</code>\n\n"
+            f"💎 <b>Your perks</b>\n{PREMIUM_PERKS_BLOCK}"
         )
     else:
         body = (
-            f"<blockquote>👤 <b>User:</b> {mention}\n"
-            f"📊 <b>Status:</b> <code>Not active</code></blockquote>\n"
-            "⭐ Ask the bot owner for <code>/premium</code> to unlock free store items, 2× daily claims and boosted claim odds."
+            f"👤 <b>User</b> · {mention}\n"
+            f"👑 <b>Status</b> · 🔴 <code>Not active</code>\n\n"
+            "⭐ <b>What premium unlocks</b>\n"
+            f"{PREMIUM_PERKS_BLOCK}\n\n"
+            "Ask the bot owner for <code>/premium</code> to activate it."
         )
     await reply_panel(
         message,

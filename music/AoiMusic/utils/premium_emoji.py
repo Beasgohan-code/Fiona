@@ -5,7 +5,7 @@ and Bot API 9.4+ InlineKeyboardButton builder for AoiMusic.
 Supports:
   1. Text / Captions: <tg-emoji emoji-id="...">fallback</tg-emoji> (HTML)
   2. Buttons: icon_custom_emoji_id + style (PRIMARY / SUCCESS / DANGER)
-     with full async/sync compatibility for Kurigram 2.2+ and Pyrogram
+     with full async/sync compatibility for cbgram 3.x and Pyrogram
      (including MTProto raw.types.KeyboardButtonStyle injection).
 """
 
@@ -99,6 +99,9 @@ PREMIUM_EMOJIS: Dict[str, Tuple[str, str]] = {
     "TOP_PODIUM": ("6069147178499056826", "🏆"),
     "CROWN_OWNER": ("6066440932490748910", "👑"),
     "TROPHY": ("6069099929563833379", "🏆"),
+    # Anime/fandom line icon — no 🎌 exists in any supplied pack; the 🎏
+    # carp-streamer id (emoji_pack_rijif.json) is the nearest Japanese icon.
+    "ANIME": ("5039725422674183126", "🎌"),
     "MEDAL": ("6066573458001634091", "🏅"),
     "STAR": ("6068887487596470694", "⭐"),
     "SPARKLES_AI": ("6066656509784237873", "✨"),
@@ -278,7 +281,7 @@ def pe(key: str, custom_fallback: Optional[str] = None) -> str:
 
 
 def _normalize_tg_emoji_html(text: Any) -> Any:
-    """Convert <tg-emoji emoji-id="...">...</tg-emoji> into Pyrogram/Kurigram <emoji id="...">...</emoji>."""
+    """Convert <tg-emoji emoji-id="...">...</tg-emoji> into Pyrogram/cbgram <emoji id="...">...</emoji>."""
     if isinstance(text, str) and "<tg-emoji" in text.lower():
         text = _TG_EMOJI_OPEN_RE.sub(r'<emoji id="\1">', text)
         text = _TG_EMOJI_CLOSE_RE.sub("</emoji>", text)
@@ -389,7 +392,7 @@ def _inject_raw_button_style(btn_self: Any, raw_btn: Any, kb_style_cls: Any) -> 
 
 def patch_pyrogram_premium_emoji() -> None:
     """
-    Install safe, idempotent, async/sync-aware runtime shims for Kurigram & Pyrogram:
+    Install safe, idempotent, async/sync-aware runtime shims for Kurigram/cbgram & Pyrogram:
       1. Normalizes <tg-emoji emoji-id="..."> into <emoji id="..."> in HTML.parse().
       2. Injects MTProto raw.types.KeyboardButtonStyle(icon=...) in InlineKeyboardButton.write().
     """

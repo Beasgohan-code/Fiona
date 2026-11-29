@@ -157,7 +157,7 @@ def _rows(chat_id: int, videoid, elapsed: float, total_sec: float, playing: bool
 
 
 _SOURCE_STYLE = {
-    "AoiMusic Api": "ᴀᴏɪ ᴍᴜsɪᴄ ᴀᴘɪ",
+    "AoiMusic Api": "Fiona Music API",
     "YouTube": "ʏᴏᴜᴛᴜʙᴇ",
     "Telegram": "ᴛᴇʟᴇɢʀᴀᴍ",
     "SoundCloud": "sᴏᴜɴᴅᴄʟᴏᴜᴅ",
@@ -246,7 +246,7 @@ def _body(
         f"{pe('MUSIC_NOTE')} <b>ᴛɪᴛʟᴇ :</b> {title_txt}<br>"
         f"{pe('CLOCK_DURATION')} <b>ᴅᴜʀᴀᴛɪᴏɴ :</b> {rich_esc(duration_min)} ᴍɪɴᴜᴛᴇs<br>"
         f"{pe('USER')} <b>ʀᴇǫᴜᴇsᴛᴇᴅ ʙʏ :</b> {rich_esc(user_name)}<br>"
-        f"{pe('BOLT_FAST')} <b>sᴏᴜʀᴄᴇ :</b> {rich_esc(src or 'ᴀᴏɪ ᴍᴜsɪᴄ')}"
+        f"{pe('BOLT_FAST')} <b>sᴏᴜʀᴄᴇ :</b> {rich_esc(src or 'Fiona Music')}"
         "</blockquote>"
     )
     return body

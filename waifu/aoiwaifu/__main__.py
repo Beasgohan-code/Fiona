@@ -6,7 +6,7 @@ from aoiwaifu import *
 from aoiwaifu.modules import ALL_MODULES
 from aoiwaifu.admin import ALL_ADMIN_MODULES
 
-# Reuse the single main event loop across Motor, PTB, and Kurigram/Pyrogram.
+# Reuse the single main event loop across Motor, PTB, and cbgram/Pyrogram.
 loop = mongo_loop
 asyncio.set_event_loop(loop)
 
@@ -23,7 +23,7 @@ async def _async_main() -> None:
         except Exception:
             pass
 
-    # Align Pyrogram/Kurigram client and dispatcher loop attributes if exposed.
+    # Align Pyrogram/cbgram client and dispatcher loop attributes if exposed.
     if getattr(AOI, "loop", None) is not None and AOI.loop is not running_loop:
         try:
             AOI.loop = running_loop
@@ -36,7 +36,7 @@ async def _async_main() -> None:
             pass
 
     # PTB Application is used for InlineQueryHandler.
-    # Pyrogram/Kurigram remains the single Telegram update receiver.
+    # Pyrogram/cbgram remains the single Telegram update receiver.
     await application.initialize()
     if application.post_init:
         await application.post_init(application)

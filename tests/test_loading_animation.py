@@ -58,9 +58,10 @@ class LoadingStepTests(unittest.TestCase):
         self.assertIn("⚡", LOADING_STEPS[1])
         self.assertIn("🚀", LOADING_STEPS[2])
         for step in LOADING_STEPS:
-            # fully styled: bold, summon-style glyphs, no raw plain-English word leak
+            # fully styled: plain bold, no math-variant glyphs
             self.assertIn("<b>", step)
-            self.assertRegex(step, r"𝖫|𝖢|𝖱")
+            self.assertNotRegex(step, r"[\U0001d400-\U0001d7ff]")
+            self.assertRegex(step, r"Loading|Connecting|Ready")
 
     def test_steps_are_plain_text_popups_of_the_flash_only(self):
         # no markup outside <b> tags and no user input ever flows through

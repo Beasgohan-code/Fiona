@@ -6,6 +6,7 @@ from aoiwaifu.unit.rich_ui import (
     premium_button,
     premium_text,
     reply_notice,
+    rich_card,
 )
 import asyncio
 from datetime import datetime
@@ -161,14 +162,15 @@ async def guess(client: Client, message: Message):
         await reply_panel(message,premium_text(tr(caption, lang)), parse_mode=enums.ParseMode.HTML, reply_markup=keyboard)
     else:
         message_id = last_characters[chat_id].get("message_id")
-        incorrect_text = t("guess_incorrect", lang)
+        incorrect_body = t("guess_incorrect", lang).strip()
+        caption = rich_card("INCORRECT GUESS", incorrect_body, "❌")
         if message_id:
             keyboard = InlineKeyboardMarkup([[
                 premium_button(t("btn_view_media_again", lang), emoji='IMAGE_PHOTO', url=f"https://t.me/c/{str(chat_id)[4:]}/{message_id}")
             ]])
-            await reply_panel(message,premium_text(tr(incorrect_text, lang)), reply_markup=keyboard, parse_mode=enums.ParseMode.HTML)
+            await reply_panel(message, premium_text(caption), reply_markup=keyboard, parse_mode=enums.ParseMode.HTML)
         else:
-            await reply_notice(message, tr(incorrect_text, lang), parse_mode=enums.ParseMode.HTML)
+            await reply_panel(message, premium_text(caption), parse_mode=enums.ParseMode.HTML)
 
 
 @app.on_callback_query(filters.regex(r"^spawn_hint:(-?\d+)$"))

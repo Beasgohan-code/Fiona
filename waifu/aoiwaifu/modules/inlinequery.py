@@ -1,12 +1,13 @@
 from aoiwaifu.unit.rich_ui import (
     character_info_card,
+    premium_button,
     premium_text,
 )
 from aoiwaifu.unit.aoi_lang import get_user_lang, get_chat_lang, get_effective_lang, set_user_lang, set_chat_lang, has_user_set_lang, t, tr
+import logging
 import re
 import time
 from collections import Counter
-from html import escape
 from cachetools import TTLCache
 
 from telegram import (
@@ -24,6 +25,8 @@ from telegram.ext import CallbackQueryHandler, InlineQueryHandler, ContextTypes
 from aoiwaifu import app, application, last_characters, user_collection, PHOTO_URL
 from aoiwaifu.unit.aoi_inline import *
 from aoiwaifu.unit.aoi_send_img import spawn_hint_answer
+
+logger = logging.getLogger(__name__)
 
 all_characters_cache = TTLCache(maxsize=10000, ttl=36000)
 user_collection_cache = TTLCache(maxsize=10000, ttl=60)
@@ -49,20 +52,49 @@ def _collectors_button(char_id: str) -> InlineKeyboardButton:
         )
 
 
-async def inlinequery(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    inline_query = update.inline_query
-    query = inline_query.query or ""
-    stripped_query = query.strip()
-    offset = int(inline_query.offset) if inline_query.offset else 0
+def _collectors_markup(char_id: str):
+    """Find-collectors inline button over MTProto (premium icon + style)."""
+    from pyrogram.types import InlineKeyboardMarkup as _KMarkup
 
+    return _KMarkup([[
+        premium_button(
+            "Find collectors",
+            emoji="USERS_GROUP",
+            style="PRIMARY",
+            callback_data=f"whohaveit_{char_id}",
+        )
+    ]])
+
+
+def _waifu_route(stripped: str):
+    """Map a raw inline query to its routed collection query, or None."""
+    s = stripped.lower()
+    if s.startswith("waifu "):
+        return stripped[6:].strip()
+    if s.startswith("w "):
+        return stripped[2:].strip()
+    if s.startswith(("collection.", "see.")):
+        return stripped
+    return None
+
+
+def _parse_inline_offset(raw) -> int:
+    try:
+        return int(raw) if raw else 0
+    except (TypeError, ValueError):
+        return 0
+
+
+async def _resolve_waifu_query(stripped_query: str):
+    """Shared collection/search resolution for both inline render paths.
+
+    Returns (all_characters, user, see_page)."""
     # /sips See button: show only the 10 matching characters from the selected page.
     see_match = re.match(r"^see\.(.+)\.(\d+)$", stripped_query, re.IGNORECASE)
     see_page = int(see_match.group(2)) if see_match else None
-    if see_match:
-        query = see_match.group(1).strip()
-        stripped_query = query
+    query = see_match.group(1).strip() if see_match else stripped_query
 
-
+    user = None
     if query.startswith("collection."):
         user_id, *search_terms = (
             query.split(" ")[0].split(".")[1],
@@ -100,7 +132,6 @@ async def inlinequery(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         else:
             all_characters = []
     else:
-        user = None
         if query:
             all_characters = await search_characters(query)
         else:
@@ -129,18 +160,28 @@ async def inlinequery(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             )
         )
 
+    return all_characters, user, see_page
+
+
+def _paginate_waifu(all_characters, see_page, offset):
     if see_page is not None:
         page_offset = (see_page - 1) * 10
-        characters = all_characters[page_offset : page_offset + 10]
-        next_offset = ""
-    else:
-        characters = all_characters[offset : offset + 50]
-        next_offset = (
-            str(offset + len(characters))
-            if offset + len(characters) < len(all_characters)
-            else ""
-        )
+        return list(all_characters[page_offset : page_offset + 10]), ""
+    characters = list(all_characters[offset : offset + 50])
+    next_offset = (
+        str(offset + len(characters))
+        if offset + len(characters) < len(all_characters)
+        else ""
+    )
+    return characters, next_offset
 
+
+def _waifu_card_payloads(characters, user):
+    """Build (character, caption_html, char_id) per inline result.
+
+    char_id feeds callback_data, so it must stay the raw catalog id — escaping
+    there would turn legitimate ids into HTML entities the collector lookup
+    can't match."""
     # Count the requested collector's copies once per inline render instead of
     # re-scanning their whole collection for every result (was O(results × collection)).
     user_char_counts = None
@@ -151,10 +192,9 @@ async def inlinequery(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             if isinstance(char, dict) and char.get("id") is not None
         )
 
-    results = []
-
+    payloads = []
     for character in characters:
-        char_id = escape(str(character.get("id", "Unknown")))
+        char_id = str(character.get("id", "Unknown"))
 
         collector = None
         if user:
@@ -169,8 +209,95 @@ async def inlinequery(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             heading_icon="🎴",
             collector=collector,
         ))
+        payloads.append((character, caption, char_id))
+    return payloads
 
+
+def _waifu_description(character) -> str:
+    return (
+        f"🌸 {character.get('anime', 'Unknown')} | "
+        f"💎 {character.get('rarity', 'Unknown')}"
+    )
+
+
+async def answer_waifu_inline(client, inline_query, stripped_query: str) -> bool:
+    """Answer a waifu/collection inline query directly over MTProto.
+
+    Inline media delivered through the Bot API HTTP endpoint degrade premium
+    custom emoji to their fallback glyphs, so collection cards go out over the
+    same MTProto transport as every other Fiona rich panel — the caption's
+    premium emoji entities survive. Any failure raises and the caller falls
+    back to the PTB bridge (previous behaviour, plain fallback glyphs)."""
+    from pyrogram import enums as _enums
+    from pyrogram.types import (
+        InlineQueryResultPhoto as _KPhoto,
+        InlineQueryResultVideo as _KVideo,
+    )
+
+    offset = _parse_inline_offset(getattr(inline_query, "offset", ""))
+    all_characters, user, see_page = await _resolve_waifu_query(stripped_query)
+    characters, next_offset = _paginate_waifu(all_characters, see_page, offset)
+
+    results = []
+    for character, caption, char_id in _waifu_card_payloads(characters, user):
         result_id = f"{character.get('id', 'unknown')}_{time.time_ns()}"
+        description = _waifu_description(character)
+        reply_markup = _collectors_markup(char_id)
+        if "vid_url" in character:
+            results.append(
+                _KVideo(
+                    video_url=character["vid_url"],
+                    thumb_url=(
+                        character.get("thum_url")
+                        or character.get("img_url")
+                        or (PHOTO_URL[0] if PHOTO_URL else "")
+                    ),
+                    mime_type="video/mp4",
+                    id=result_id,
+                    title=str(character.get("name", "Unknown")),
+                    description=description,
+                    caption=caption,
+                    parse_mode=_enums.ParseMode.HTML,
+                    reply_markup=reply_markup,
+                )
+            )
+        elif "img_url" in character:
+            results.append(
+                _KPhoto(
+                    photo_url=character["img_url"],
+                    thumb_url=character["img_url"],
+                    id=result_id,
+                    title=str(character.get("name", "Unknown")),
+                    description=description,
+                    caption=caption,
+                    parse_mode=_enums.ParseMode.HTML,
+                    reply_markup=reply_markup,
+                )
+            )
+
+    await client.answer_inline_query(
+        inline_query_id=inline_query.id,
+        results=results,
+        next_offset=next_offset,
+        cache_time=5,
+    )
+    return True
+
+
+async def inlinequery(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """PTB fallback for waifu/collection inline queries (MTProto is primary)."""
+    inline_query = update.inline_query
+    stripped_query = (inline_query.query or "").strip()
+    offset = _parse_inline_offset(inline_query.offset)
+
+    all_characters, user, see_page = await _resolve_waifu_query(stripped_query)
+    characters, next_offset = _paginate_waifu(all_characters, see_page, offset)
+
+    results = []
+
+    for character, caption, char_id in _waifu_card_payloads(characters, user):
+        result_id = f"{character.get('id', 'unknown')}_{time.time_ns()}"
+        description = _waifu_description(character)
 
         if "vid_url" in character:
             results.append(
@@ -184,10 +311,7 @@ async def inlinequery(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                         or (PHOTO_URL[0] if PHOTO_URL else "")
                     ),
                     title=str(character.get("name", "Unknown")),
-                    description=(
-                        f"🌸 {character.get('anime', 'Unknown')} | "
-                        f"💎 {character.get('rarity', 'Unknown')}"
-                    ),
+                    description=description,
                     caption=caption,
                     parse_mode="HTML",
                     reply_markup=InlineKeyboardMarkup([[_collectors_button(char_id)]]),
@@ -200,17 +324,13 @@ async def inlinequery(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                     photo_url=character["img_url"],
                     thumbnail_url=character["img_url"],
                     title=str(character.get("name", "Unknown")),
-                    description=(
-                        f"🌸 {character.get('anime', 'Unknown')} | "
-                        f"💎 {character.get('rarity', 'Unknown')}"
-                    ),
+                    description=description,
                     caption=caption,
                     parse_mode="HTML",
                     reply_markup=InlineKeyboardMarkup([[_collectors_button(char_id)]]),
                 )
             )
 
-    # Use the Application bot directly instead of InlineQuery.answer().
     # The bridged InlineQuery object is synthetic and may not retain PTB's bot association.
     await context.bot.answer_inline_query(
         inline_query_id=inline_query.id,
@@ -251,22 +371,23 @@ application.add_handler(
 async def bridge_pyrogram_inline_to_ptb(client, inline_query):
     """
     Pyrogram remains the single Telegram update receiver.
-    The actual inline handler is executed by python-telegram-bot Application.
-    This avoids a second polling consumer for the same bot token.
 
-    Only collection-specific prefixes are routed here; unprefixed queries belong
-    to Music's YouTube inline search and must receive exactly one answer.
+    Waifu/collection queries are answered directly over MTProto, where premium
+    custom emoji survive in the inline media captions. The python-telegram-bot
+    Application stays registered as a fallback (and it owns the unprefixed
+    Music inline search, which must receive exactly one answer).
     """
     raw_query = (inline_query.query or "").strip()
-    lower_query = raw_query.lower()
-    if lower_query.startswith("waifu "):
-        routed_query = raw_query[6:].strip()
-    elif lower_query.startswith("w "):
-        routed_query = raw_query[2:].strip()
-    elif lower_query.startswith(("collection.", "see.")):
-        routed_query = raw_query
-    else:
+    routed_query = _waifu_route(raw_query)
+    if routed_query is None:
         return
+
+    try:
+        if await answer_waifu_inline(client, inline_query, routed_query):
+            return
+    except Exception:
+        logger.exception("MTProto inline answer failed for %r; falling back to PTB bridge", raw_query)
+
     from_user = inline_query.from_user
     ptb_user = User(
         id=from_user.id,

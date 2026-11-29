@@ -136,7 +136,7 @@ def _build_ptb_report(error: Exception, update) -> str:
 async def global_pyrogram_error(client, error: Exception, update_handler, update, users, chats):
     """Report unexpected Pyrogram handler errors to the owner.
 
-    Kurigram calls ErrorHandler callbacks with six arguments:
+    cbgram calls ErrorHandler callbacks with six arguments:
     client, exception, failed handler, raw update, users and chats.
     """
     if type(error).__name__ == "StreamNotInCall":

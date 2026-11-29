@@ -2,7 +2,7 @@
 AFK (Away From Keyboard) module for AoiMusic.
 Supports `/afk [reason]` and `brb [reason]`, auto-clears on return, and
 notifies users who mention or reply to an AFK user.
-Uses Kurigram 2.2.27 + Motor MongoDB + Musiciconis premium emojis.
+Uses cbgram 3.1.9 + Motor MongoDB + Musiciconis premium emojis.
 """
 
 from __future__ import annotations

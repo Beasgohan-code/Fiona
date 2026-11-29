@@ -2,7 +2,7 @@
 
 Summon-bot flashes "⏳ Loading…", edits it to "⚡ Connecting…", then "🚀
 Ready!" right before the real card lands. This module ports that beat to
-Fiona, using the bot's premium emoji pipeline and summon-style bold glyphs.
+Fiona, using the bot's premium emoji pipeline and plain bold text.
 
 Contract: best effort. Every step is optional — a failure to send/edit/
 delete never raises, because a cosmetic animation must never break the
@@ -27,9 +27,9 @@ def _html_parse_mode():
 
 
 LOADING_STEPS = (
-    "⏳ <b>𝖫𝗈𝖺𝖽𝗂𝗇𝗀…</b>",
-    "⚡ <b>𝖢𝗈𝗇𝗇𝖾𝖼𝗍𝗂𝗇𝗀…</b>",
-    "🚀 <b>𝖱𝖾𝖺𝖽𝗒!</b>",
+    "⏳ <b>Loading…</b>",
+    "⚡ <b>Connecting…</b>",
+    "🚀 <b>Ready!</b>",
 )
 
 _STEP_DELAY = 0.3

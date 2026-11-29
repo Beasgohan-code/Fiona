@@ -101,7 +101,7 @@ def message_file_id(message: Any) -> tuple[str, str] | None:
 def _assistant_client():
     """Return the first assistant user session, if one is configured.
 
-    Kurigram/Pyrogram exposes channel search as a user-client operation. If the
+    cbgram/Pyrogram exposes channel search as a user-client operation. If the
     bot client cannot search the Store channel, an assistant already configured
     by the bot owner can be used instead. Add that assistant account to the
     private Store channel for this fallback to work.

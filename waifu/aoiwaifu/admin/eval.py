@@ -30,7 +30,7 @@ async def edit_or_reply(msg: Message, **kwargs):
 @app.on_message(filters.command('eval') & filters.user(EVAL) & ~filters.forwarded & ~filters.via_bot)
 async def executor(client: app, message: Message):
     if len(message.command) < 2:
-        return await edit_or_reply(message, text='<b>ᴡʜᴀᴛ ʏᴏᴜ ᴡᴀɴɴᴀ ᴇxᴇᴄᴜᴛᴇ ʙᴀʙʏ ?</b>')
+        return await edit_or_reply(message, text='<b>What do you want to execute?</b>')
     try:
         cmd = message.text.split(' ', maxsplit=1)[1]
     except IndexError:
@@ -58,14 +58,14 @@ async def executor(client: app, message: Message):
         evaluation += stdout
     else:
         evaluation += 'Success'
-    final_output = f'<b>⥤ ʀᴇsᴜʟᴛ :</b>\n<pre>{html.escape(evaluation)}</pre>'
+    final_output = f'<b>Result</b>\n<pre>{html.escape(evaluation)}</pre>'
     if len(final_output) > 4096:
         filename = 'output.txt'
         with open(filename, 'w+', encoding='utf8') as out_file:
             out_file.write(evaluation)
         t2 = time()
         keyboard = InlineKeyboardMarkup([[premium_button('Runtime', emoji='HOURGLASS', style='PRIMARY', callback_data=f'runtime {t2 - t1} Seconds')]])
-        await message.reply_document(document=filename, caption=f'<b>⥤ ᴇᴠᴀʟ :</b>\n<code>{html.escape(cmd[0:980])}</code>\n\n<b>⥤ ʀᴇsᴜʟᴛ :</b>\nAttached Document', reply_markup=keyboard)
+        await message.reply_document(document=filename, caption=f'<b>Eval</b>\n<code>{html.escape(cmd[0:980])}</code>\n\n<b>Result</b>\nAttached document', reply_markup=keyboard)
         await message.delete()
         os.remove(filename)
     else:
@@ -87,7 +87,7 @@ async def forceclose_command(_, CallbackQuery):
     query, user_id = callback_request.split('|')
     if CallbackQuery.from_user.id != int(user_id):
         try:
-            return await CallbackQuery.answer(tr("» ɪᴛ'ʟʟ ʙᴇ ʙᴇᴛᴛᴇʀ ɪғ ʏᴏᴜ sᴛᴀʏ ɪɴ ʏᴏᴜʀ ʟɪᴍɪᴛs ʙᴀʙʏ.", lang), show_alert=True)
+            return await CallbackQuery.answer(tr("These aren't your limits to test.", lang), show_alert=True)
         except Exception:
             return
     await CallbackQuery.message.delete()
@@ -100,7 +100,7 @@ async def forceclose_command(_, CallbackQuery):
 @app.on_message(filters.command('sh') & filters.user(EVAL) & ~filters.forwarded & ~filters.via_bot)
 async def shellrunner(_, message: Message):
     if len(message.command) < 2:
-        return await edit_or_reply(message, text='<b>ᴇxᴀᴍᴩʟᴇ :</b>\n/sh git pull')
+        return await edit_or_reply(message, text='<b>Example</b>\n/sh git pull')
     text = message.text.split(None, 1)[1]
     if '\n' in text:
         code = text.split('\n')

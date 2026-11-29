@@ -130,16 +130,20 @@ def character_info_card(
     HTML appended after the blockquote. Values are escaped here; there are no
     column headers and no divider rules.
     """
+    # Bound every dynamic value before display so the card stays well under
+    # Telegram's 1024-char media-caption limit even for pathological inputs.
+    name, anime, rarity, character_id = (str(v)[:64] for v in (name, anime, rarity, character_id))
     lines = []
     if collector is not None:
         owner_id, owner_name, count = collector
+        owner_name = str(owner_name)[:48]
         lines.append(
-            f"{pe('CROWN_OWNER')} <b>Collector</b> · <a href='tg://user?id={int(owner_id)}'>{rich_esc(str(owner_name))}</a> · <code>×{int(count)}</code>"
+            f"{pe('CROWN_OWNER')} <b>Collector</b> · <a href='tg://user?id={int(owner_id)}'>{rich_esc(owner_name)}</a> · <code>×{int(count)}</code>"
         )
-    lines.append(f"{pe('USER')} <b>Name</b> · <b>{rich_esc(str(name))}</b>")
-    lines.append(f"🎌 <b>Anime</b> · {rich_esc(str(anime))}")
-    lines.append(f"{pe('SPARKLES_AI')} <b>Rarity</b> · <b>{rich_esc(str(rarity))}</b>")
-    lines.append(f"{pe('GRID')} <b>ID</b> · <code>#{rich_esc(str(character_id))}</code>")
+    lines.append(f"{pe('USER')} <b>Name</b> · <b>{rich_esc(name)}</b>")
+    lines.append(f"{pe('ANIME')} <b>Anime</b> · {rich_esc(anime)}")
+    lines.append(f"{pe('SPARKLES_AI')} <b>Rarity</b> · <b>{rich_esc(rarity)}</b>")
+    lines.append(f"{pe('GRID')} <b>ID</b> · <code>#{rich_esc(character_id)}</code>")
     lines.extend(extra_lines)
     body = "<blockquote>" + "\n".join(lines) + "</blockquote>"
     if footer:
@@ -204,7 +208,7 @@ _TAG_RE = _re.compile(r"<[^>]+>")
 def _native_caption(text: str) -> str:
     """Caption safe for native Telegram media: keep structural tags, drop rich-only ones.
 
-    ``<tg-emoji>`` tags are normalised to Kurigram's native ``<emoji id="…">``
+    ``<tg-emoji>`` tags are normalised to cbgram's native ``<emoji id="…">``
     form (the runtime shim prefers that form anyway), so video/GIF captions keep
     their premium custom emoji instead of degrading to the fallback glyphs.
     """

@@ -1,6 +1,6 @@
 """
 Group Admin & Chat Settings management module for AoiMusic.
-Uses Kurigram 2.2.27 + Musiciconis premium emojis.
+Uses cbgram 3.1.9 + Musiciconis premium emojis.
 """
 
 from __future__ import annotations

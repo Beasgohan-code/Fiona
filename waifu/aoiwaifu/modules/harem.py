@@ -303,9 +303,10 @@ async def display_harem(client, message, user_id, page, filter_rarity, is_initia
             title_mode = f" | {escape(str(filter_rarity))}"
         else:
             title_mode = ""
+        unique_total = len(unique_characters)
         harem_message = (
-            f"🎒 <b>{escape(user_first_name)}'s Collection</b>{title_mode} "
-            f"(Total: {total_items:,})\n"
+            f"🎒 <b>{escape(user_first_name)}'s Collection</b>{title_mode}\n"
+            f"🃏 <b>{total_items:,}</b> cards  ·  ✨ <b>{unique_total:,}</b> unique  ·  📄 <b>{page + 1}/{total_pages}</b>\n"
         )
         current_characters = unique_characters[page * items_per_page:(page + 1) * items_per_page]
         current_grouped_characters = {k: list(v) for k, v in groupby(current_characters, key=lambda x: x.get('anime', 'Unknown Anime'))}
@@ -318,17 +319,16 @@ async def display_harem(client, message, user_id, page, filter_rarity, is_initia
                 if character.get('anime', 'Unknown Anime') == anime
             })
             harem_message += (
-                f"\n <b>{escape(str(anime))}</b>  {owned_in_anime}/{total_anime_chars}\n"
+                f"\n🎌 <b>{escape(str(anime))}</b> — <code>{owned_in_anime}/{total_anime_chars}</code>\n"
             )
             for character in chars:
                 character_id = str(character.get('id', '?'))
                 count = character_counts.get(character_id, 1)
                 rarity_emoji = rarity_map2.get(character.get('rarity'), '❔')
                 harem_message += (
-                    f"◈ <code>{escape(character_id)}</code> "
-                    f"⌠{rarity_emoji}⌡ {escape(str(character.get('name', 'Unknown Character')))} ×{count}\n"
+                    f"◈ <code>#{escape(character_id)}</code> {rarity_emoji} "
+                    f"<b>{escape(str(character.get('name', 'Unknown Character')))}</b> <i>×{count}</i>\n"
                 )
-        harem_message += f"\n<b>Page: {page + 1}/{total_pages}</b>"
         keyboard = [
             [
                 premium_button(
@@ -343,12 +343,6 @@ async def display_harem(client, message, user_id, page, filter_rarity, is_initia
                     style='SUCCESS',
                     switch_inline_query_current_chat=f'collection.{user_id}.AMV',
                 ),
-                premium_button(
-                    tr('Refresh', lang),
-                    emoji='REFRESH',
-                    style='PRIMARY',
-                    callback_data=f'harem_refresh:{page}:{user_id}:{filter_rarity or "None"}',
-                ),
             ],
         ]
         noop_callback = 'harem_page_indicator:noop'
@@ -362,10 +356,6 @@ async def display_harem(client, message, user_id, page, filter_rarity, is_initia
                     callback_data=f"harem:{page - 1}:{user_id}:{filter_rarity or 'None'}",
                 )
             )
-        else:
-            nav_buttons.append(
-                premium_button('🚫', emoji='BAN_BLOCK', style='DANGER', callback_data=noop_callback)
-            )
         nav_buttons.append(
             premium_button(f'{page + 1} / {total_pages}', emoji='GRID', style='SUCCESS', callback_data=noop_callback)
         )
@@ -377,10 +367,6 @@ async def display_harem(client, message, user_id, page, filter_rarity, is_initia
                     style='PRIMARY',
                     callback_data=f"harem:{page + 1}:{user_id}:{filter_rarity or 'None'}",
                 )
-            )
-        else:
-            nav_buttons.append(
-                premium_button('🚫', emoji='BAN_BLOCK', style='DANGER', callback_data=noop_callback)
             )
         keyboard.append(nav_buttons)
         if anime_filter:
@@ -503,26 +489,10 @@ async def harem_callback(client: Client, callback_query: CallbackQuery):
         logger.warning(f'Error in harem callback: {e}')
 @app.on_callback_query(filters.regex('^harem_page_indicator:'))
 async def harem_page_indicator_callback(client: Client, callback_query: CallbackQuery):
-    """No-op for the disabled 🚫 edge buttons and the page indicator."""
+    """No-op for the page indicator button."""
     await callback_query.answer()
 
 
-@app.on_callback_query(filters.regex('^harem_refresh:'))
-async def harem_refresh_callback(client: Client, callback_query: CallbackQuery):
-    lang = await get_effective_lang(callback_query)
-    try:
-        data = callback_query.data
-        _, page, user_id, filter_rarity = data.split(':')
-        page = int(page)
-        user_id = int(user_id)
-        filter_rarity = None if filter_rarity == 'None' else filter_rarity
-        if callback_query.from_user.id != user_id:
-            await callback_query.answer(tr("It's not your Harem!", lang), show_alert=True)
-            return
-        await callback_query.answer(tr('Refreshing your collection...', lang))
-        await display_harem(client, callback_query.message, user_id, page, filter_rarity, is_initial=False, callback_query=callback_query)
-    except Exception as e:
-        logger.warning(f'Error in harem_refresh callback: {e}')
 @app.on_message(filters.command('hmode'))
 async def hmode_handler(client: Client, message: Message):
     lang = await get_effective_lang(message)

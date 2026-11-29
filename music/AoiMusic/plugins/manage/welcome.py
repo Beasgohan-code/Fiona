@@ -1,6 +1,6 @@
 """
 Welcome, Goodbye, Welcome-Mute & Join Requests management module for AoiMusic.
-Uses Kurigram 2.2.27 + Motor MongoDB + Musiciconis premium emojis.
+Uses cbgram 3.1.9 + Motor MongoDB + Musiciconis premium emojis.
 """
 
 from __future__ import annotations
