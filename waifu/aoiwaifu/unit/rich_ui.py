@@ -99,17 +99,22 @@ def user_mention(user, fallback: str = "User") -> str:
 
 
 def rich_table(headers, rows) -> str:
-    """Render a compact, Telegram-safe table with clear row and column breaks.
+    """Render a real Telegram rich <table> (Bot API 10.3).
 
-    Telegram's Bot API doesn't accept HTML <table> tags, so rows use compact
-    bullet separators (sparkle-delimited columns) and plain line breaks instead of drawing borders.
-    Cell values may contain trusted HTML such as <code> or <b> tags.
+    Rich clients get an actual table; the plain-lane fallback rewrites it to
+    compact " · "-separated lines through the shared rich->Telegram HTML
+    converter, so both lanes stay readable. Cell values may contain trusted
+    HTML such as <code> or <b> tags; header cells are plain escaped text.
     """
-    header = " · ".join(sans_bold(str(cell)) for cell in headers)
-    lines = [f"<b>{header}</b>"]
+    header_cells = "".join(f"<th>{rich_esc(str(cell))}</th>" for cell in headers)
+    body_rows = []
     for row in rows:
-        lines.append(" · ".join(str(cell) for cell in row))
-    return "\n".join(lines)
+        cells = "".join(f"<td>{cell}</td>" for cell in row)
+        body_rows.append(f"<tr>{cells}</tr>")
+    return (
+        "<table><thead><tr>" + header_cells + "</tr></thead>"
+        "<tbody>" + "".join(body_rows) + "</tbody></table>"
+    )
 
 
 def character_info_card(

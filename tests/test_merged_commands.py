@@ -371,7 +371,7 @@ class MergedCommandTests(unittest.TestCase):
 
     def test_collection_ui_uses_open_rich_layouts_without_box_art(self):
         ui = (WAIFU / "unit/rich_ui.py").read_text(encoding="utf-8")
-        self.assertIn("bullet separators", ui)
+        self.assertIn("<table>", ui)  # rich_table emits a real rich <table> now
         self.assertIn("borderless Fiona panel", ui)
         forbidden = re.compile(r"[╭╮╯╰╔╗╚╝┏┓┗┛┌┐└┘├┤┬┴┼╋━═─│〔〕]")
         for source in list((WAIFU / "modules").glob("*.py")) + list((WAIFU / "admin").glob("*.py")):

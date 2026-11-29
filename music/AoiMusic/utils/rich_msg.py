@@ -813,6 +813,27 @@ def _mid_from_updates(exc):
 
 _MSG_IS_PHOTO: dict[tuple[int, int], bool] = {}
 
+_TABLE_RE = re.compile(r"<table\b[^>]*>(.*?)</table>", re.IGNORECASE | re.DOTALL)
+_TR_RE = re.compile(r"<tr\b[^>]*>(.*?)</tr>", re.IGNORECASE | re.DOTALL)
+_TD_RE = re.compile(r"<t[hd]\b[^>]*>(.*?)</t[hd]>", re.IGNORECASE | re.DOTALL)
+
+
+def _table_to_lines(match):
+    """Rewrite one rich <table> into compact " · "-separated lines (plain lane)."""
+    lines = []
+    for row_html in _TR_RE.findall(match.group(1)):
+        is_header = "<th" in row_html.lower()
+        cells = [re.sub(r"\s+", " ", cell).strip() for cell in _TD_RE.findall(row_html)]
+        cells = [cell for cell in cells if cell]
+        if not cells:
+            continue
+        line = " · ".join(cells)
+        lines.append(f"<b>{line}</b>" if is_header else line)
+    if not lines:
+        return "\n"
+    return "\n" + "\n".join(lines) + "\n"
+
+
 _ALLOWED_TG_TAGS = frozenset({
     "b", "strong", "i", "em", "u", "ins", "s", "strike", "del",
     "code", "pre", "a", "blockquote", "tg-spoiler", "emoji",
@@ -855,6 +876,10 @@ def _rich_html_to_tg_html(html: str) -> tuple[str, str | None]:
     text = re.sub(r"</mark>", "</b>", text, flags=re.IGNORECASE)
     text = re.sub(r"<footer\b[^>]*>", "\n<i>", text, flags=re.IGNORECASE)
     text = re.sub(r"</footer>", "</i>", text, flags=re.IGNORECASE)
+
+    # Tables -> compact " · "-separated lines for the plain lane. Rich lanes
+    # keep the <table> itself (it matches _RICH_TAGS_RE and is spec HTML).
+    text = _TABLE_RE.sub(_table_to_lines, text)
 
     # Strip any remaining unsupported HTML tags while keeping allowed Telegram HTML tags
     def _filter_tag(match):
