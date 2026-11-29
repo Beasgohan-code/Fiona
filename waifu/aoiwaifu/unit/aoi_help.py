@@ -90,7 +90,7 @@ HELP_DATA = {
         "HELP_NAME": "Language",
         "HELP": (
             "Customize bot language:\n\n"
-            "• `/lang` or `/settings` — Choose from 13 supported languages for DM or Group"
+            "• `/lang` or `/settings` — Choose from 23 supported languages for DM or Group"
         ),
     },
     "admin": {

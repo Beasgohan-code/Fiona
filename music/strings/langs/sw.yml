@@ -1,0 +1,472 @@
+name : 🇹🇿 Kiswahili
+
+# General Strings
+general_1 : "🔄 Jibu ujumbe wa mtumiaji au toa username/user_id."
+general_2 : "❌ Kosa! Amri imetumika vibaya."
+general_3 : "⚠️ <b>Kosa</b> limetokea wakati wa kushughulikia ombi lako.\n\nAina ya kosa: {0}"
+general_4 : "👤 Wewe ni admin asiyejulikana katika kundi hili!\nRudi kwenye akaunti yako ili kupata haki za admin."
+general_5 : "🔑 Unahitaji haki za admin na ruhusa ya kusimamia video chat ili kufanya kitendo hiki."
+general_6 : "📺 Bot haitishaji kwenye video chat."
+
+# Classes - Telegram.py
+tg_1 : "⚠️ Bot sasa <b>imejaa kupita kiasi</b> na upakuaji.\n\n<b>Jaribu:</b> {0} (__muda unaokadiriwa__)"
+tg_2 : "❌ Imeshindwa kupakua media kutoka Telegram."
+
+# Core - Call.py
+call_1 : "🤖 Bot inahitaji haki za <b>admin</b> ili kuongeza akaunti ya msaidizi kwenye kituo chako."
+call_2 : "🚫 Akaunti ya msaidizi imepigwa marufuku kwenye kundi au kituo chako.\nIondoe marufuku na ucheze wimbo tena\n\n<b>Username ya msaidizi:</b> @{0}\n<b>ID ya msaidizi:</b> {1}"
+call_3 : "❗ Kosa wakati wa kumaliza akaunti ya msaidizi.\n\n<b>Sababu</b>: {0}"
+call_4 : "🔗 Bot inahitaji ruhusa ya <b>kuwaongeza watumiaji kupitia kiungo</b> ili kumwalika msaidizi."
+call_5 : "⏳ Msaidizi atajiunga baada ya sekunde 5, subiri..."
+call_6 : "✅ Msaidizi {0} amejiunga kwa mafanikio.\n\nMuziki unaanza sasa."
+call_7 : "❌ <b>Imeshindwa kubadilisha utangazaji</b>\nTumia /skip tena."
+call_8 : "📥 Inapakua wimbo inayofuata kwenye orodha ya kucheza...."
+call_9 : "📉 Msaidizi amejiunga na mazungumzo mengi sana, kwa hivyo hawezi kujiunga hapa\nWasiliana na <a href='{0}'>kikundi cha msaada</a> ili kurekebisha hili na uripoti suala hili."
+call_10: "⏳ Msaidizi yuko kwenye FloodWait ya kuingia/kutoka, subiri sekunde {0}."
+call_11: "❌ Msaidizi hayuko tena kwenye sauti hii — uchezaji umesimamishwa. Tumia /play kuanza tena."
+
+# PLUGINS - Auth.py
+auth_1 : "🔒 Orodha ya watumiaji walioidhinishwa wa kundi lako (aul) inaweza kuwa na watumiaji 20 tu kwa upeo."
+auth_2 : "✅ Imeongezwa kwenye orodha ya watumiaji walioidhinishwa wa kundi lako."
+auth_3 : "⚠️ Tayari kwenye orodha ya watumiaji walioidhinishwa."
+auth_4 : "❌ Imeondolewa kwenye orodha ya watumiaji walioidhinishwa wa kundi hili."
+auth_5 : "🚫 Mtumiaji anayelengwa si mtumiaji aliyeidhinishwa."
+auth_6 : "🔄 Inachukua watumiaji walioidhinishwa... subiri!"
+auth_7 : "<b>Orodha ya watumiaji walioidhinishwa[aul]:</b>\n\n"
+auth_8 : "• Imeongezwa:-"
+
+# PLUGINS - Admins
+admin_1 : "🎶➻ Muziki tayari umesitishwa!"
+admin_2 : "🎶➻ Muziki umesitishwa {}!"
+admin_3 : "🎶➻ Muziki tayari umeanzishwa upya."
+admin_4 : "🎶➻ Muziki umeanzishwa upya {}"
+admin_5 : "🔇➻ Muziki tayari umezimwa"
+admin_6 : "🔇➻ Muziki umezimwa {}!"
+admin_7 : "🔊➻ Muziki tayari umewashwa"
+admin_8 : "🔊➻ Muziki umewashwa {}!"
+admin_9 : "⏹️➻ Muziki umesimamishwa {}!"
+admin_10: "⏭️➻ Muziki umechukuliwa {}! Hakuna muziki zaidi kwenye foleni"
+admin_11 : "❌ Kosa wakati wa kubadilisha hadi <b>{0}</b>\n\nTumia /skip tena."
+admin_12 : "🚫 Huwezi kuruka hadi wimbo maalum kwa sababu kucheza kwa mzunguko kunawashwa. Zima kucheza kwa mzunguko kwa kutumia `/loop disable` ili kutumia kipengele hiki."
+admin_13 : "🔢 Kwa wimbo maalum, tumia nambari kama 1, 2 au 4."
+admin_14 : "⚠️ Kundi la foleni linahitaji angalau wimbo 2 ili kuruka hadi nambari maalum. Angalia foleni kwa kutumia /queue"
+admin_15 : "❗ Foleni halina wimbo za kutosha kwa thamani uliyosema. Chagua nambari kati ya 1 na {0}"
+admin_16 : "🚫 Imeshindwa kuruka hadi wimbo maalum.\n\nAngalia foleni: /queue"
+admin_17 : "{0}.. ⏳ Subiri"
+admin_18 : "❌ Orodha ya admin haipatikani\n\nPakia upya orodha ya admin kwa kutumia /admincache au /reload"
+admin_19 : "🔑 Unahitaji haki za admin na ruhusa ya kusimamia sauti ili kufanya hivi.\nIkiwa wewe ni admin tayari, pakia upya hazina ya admin kwa kutumia /admincache"
+admin_20 : "✅ Hazina ya admin imepakuliwa upya kwa mafanikio."
+admin_21 : "❌ Hakuna cha kuchanganya kwenye foleni"
+admin_22 : "🚫 Imeshindwa kuchanganya.\n\nAngalia foleni: /queue"
+admin_23 : "<b>{0} amechanganya foleni</b>\n\nAngalia foleni iliyochanganywa: /queue"
+admin_24 : "<b>Matumizi:</b>\n/loop [enable/disable] au [nambari kati ya 1-10]\n\nMfano: `/loop 5`"
+admin_25 : "🔁 <b>{0}</b> amewasha mzunguko <b>{1}</b> mara. Bot sasa itarudia muziki unaocheza kwenye sauti <b>{1}</b> mara"
+admin_26 : "⚠️ Kwa mzunguko, tumia nambari kati ya 1-10"
+admin_27 : "🔁 Kucheza kwa mzunguko kimezimwa"
+admin_28 : "📏 Matumizi:\n/seek au /seekback [muda kwa sekunde]"
+admin_29 : "🔢 Kwa kusonga, tumia nambari kwa sekunde kama 10-20-30"
+admin_30 : "❌ Samahani, haiwezekani kusogeza utangazaji unaoendelea. Unaweza tu kuruka au kuusimamisha."
+admin_31 : "🚫 Haiwezekani kusogeza mbali hivyo. Sogeza kwa umbali mfupi; kumbuka lazima kubaki sekunde 10 baada ya kusogeza.\n\nInacheza tangu <b>{0}</b> dakika..."
+admin_32 : "⏳➻ Subiri... Kusogeza utangazaji."
+admin_33 : "✅➻ Utangazaji umesogezwa kwa mafanikio hadi dakika {0}"
+admin_34 : "❌➻ Imeshindwa kusogeza utangazaji unaoendelea."
+
+
+# Bot
+
+# Start
+start_1 : "<blockquote><tg-emoji emoji-id=\"6066656509784237873\">✨</tg-emoji> <b>Habari! Mimi ni {0}</b> <tg-emoji emoji-id=\"6068908631720468739\">✅</tg-emoji>\n\n<tg-emoji emoji-id=\"6066698115132434387\">🎤</tg-emoji> HD sauti &amp; <tg-emoji emoji-id=\"6066909517717709517\">🎬</tg-emoji> video kwenye sauti\n<tg-emoji emoji-id=\"6069034461377341161\">🛡️</tg-emoji> Utawala kamili wa kundi, kuzuia ubaguzi, vizuizi &amp; onyo\n<tg-emoji emoji-id=\"6066500426377732551\">🎶</tg-emoji> Orodha binafsi, kucheza kiotomatiki, mapokezi &amp; AFK\n<tg-emoji emoji-id=\"6069025987406864231\">⚡</tg-emoji> Msaada wa YouTube, Spotify, SoundCloud &amp; JioSaavn\n\n<tg-emoji emoji-id=\"6066869149320096120\">⬇️</tg-emoji> Angalia kitufe cha <b>commands</b>.</blockquote>"
+start_2 : "<blockquote><tg-emoji emoji-id=\"6066465456754009142\">🤖</tg-emoji> <b>Asante kwa kuongeza {0}!</b> <tg-emoji emoji-id=\"6066426591594946706\">✔️</tg-emoji>\n\n<tg-emoji emoji-id=\"6066607426897977062\">🎵</tg-emoji> Tumia <code>/play</code> kutangaza muziki wa HD na video kwenye sauti.\n<tg-emoji emoji-id=\"6068943987891250263\">👤</tg-emoji> <b>Msaidizi:</b> @{1} (<code>{2}</code>)</blockquote>"
+start_3 : "Mmiliki wa {0} {1} amejiunga na mazungumzo yako."
+start_4 : "Mtumiaji wa sudo wa {0} {1} amejiunga na mazungumzo yako."
+start_5 : "🦸 <b>Kundi kuu linahitajika</b> 🦸\n\nBadilisha <b>kundi</b> lako kuwa <b>kundi kuu</b> na uniongeze tena.\n\n<b>Jinsi ya kutengeneza kundi kuu?</b>\n🥱 Badilisha historia ya mazungumzo ya kundi lako kuwa <b>inaonekana</b>."
+start_6 : "<b>Mazungumzo yaliyoorodheshwa nyeusi</b>\n\nMazungumzo haya yameongezwa kwenye orodha nyeusi ya kutumia bot. Muombe mtumiaji yeyote wa sudo kuidhinisha mazungumzo yako, <a href='{0}'>orodha</a> ya watumiaji wa sudo."
+start_7 : "<blockquote><tg-emoji emoji-id=\"6066465456754009142\">🤖</tg-emoji> <b>Niko hai &amp; tayari!</b> <tg-emoji emoji-id=\"6066426591594946706\">✔️</tg-emoji>\n\n<tg-emoji emoji-id=\"6066884624087262867\">🕘</tg-emoji> <b>Muda wa kazi:</b> {0}</blockquote>"
+
+# Help Messages
+help_1 : "<blockquote><tg-emoji emoji-id=\"6066788180596629769\">🖊</tg-emoji> <b>Chagua ni kategoria gani unahitaji msaada.</b>\n\n<tg-emoji emoji-id=\"6066869149320096120\">👇</tg-emoji> Tumia amri zote zenye kiambishi awali: <code>/</code></blockquote>"
+help_2 : "<tg-emoji emoji-id=\"6066788180596629769\">🖊</tg-emoji> Bofya kitufe kilicho hapa chini ili upate menyu yangu ya msaada kwenye PM yako."
+
+# Settings Messages
+setting_1 : "⚙️ <b>Mipangilio ya Bot ya Muziki</b>\n\n🖇<b>Kundi:</b> {0}\n🔖<b>ID ya Kundi:</b> `{1}`\n\n💡<b>Chagua hapa chini kipengele unachotaka kubadilisha au kuhariri.</b>"
+setting_3 : "⁉️ Hii ni nini?\n\n1) Direct: huendesha swala moja kwa moja. Tumia -v kwa video.\n\n2) Inline: huonyesha vitufe vya hali ya ndani ya kuchagua kati ya video &amp; sauti."
+setting_4 : "⁉️ Hii ni nini?\n\n👥 Wote: mtu yeyote katika kundi hili anaweza kutumia amri za admin (skip, pause, resume n.k.).\n\n🙍 Admin tu: ni admin na watumiaji walioidhinishwa pekee wanaweza kutumia amri za admin."
+setting_5 : "Hakuna watumiaji walioidhinishwa\n\nUnaweza kumruhusu asiye admin kutumia amri zangu za admin kwa kutumia /auth; mwondoe kwa /unauth."
+setting_9 : "⁉️ Hii ni nini?\n\nIkiwashwa, bot itafuta ujumbe wake baada ya {0} ili mazungumzo yako yawe safi."
+setting_10 : "⁉️ Hii ni nini?\n\n1) Kundi: Hucheza muziki pale amri ilipotolewa.\n\n2) Kituo: Hucheza muziki kwenye kituo uliyochagua. Tumia /channelplay kuweka ID ya kituo."
+setting_11 : "⁉️ Hii ni nini?\n\n1) Wote: Mtu yeyote katika kundi hili anaweza kuwezesha uchezaji wa muziki.\n\n2) Admin tu: Ni admin pekee wanaweza kuwezesha uchezaji wa muziki katika kundi hili."
+setting_12 : "❌ ID ya kituo haijawekwa kwa hali ya kituo. Weka kwa kutumia /channelplay."
+setting_13 : "Hali ya kucheza haiwezi kubadilishwa wakati simu ya kundi haipo. Awali simamisha sauti kwa /stop."
+setting_14 : "⁉️ Hii ni nini?\n\nIkiwashwa, bot itafuta amri (/play, /pause, /shuffle, /stop n.k.) inazozitekeleza mara moja.\n\nInahitaji haki za admin za kufuta ujumbe ili kufanya kazi ipasavyo."
+setting_15 : "Imeshindwa kutatua peer, hakikisha umeiongeza bot kwenye kituo chako na kuinua hadi admin.\n\nWeka /channelplay tena.."
+setting_16 : "⁉️ Hii ni nini?\n\nIkiwashwa, bot itakupa mapendekezo..."
+
+# Setting Callbacks
+set_cb_1 : "🎵 Inachukua paneli ya ubora wa sauti..."
+set_cb_2 : "📺 Inachukua paneli ya ubora wa video..."
+set_cb_3 : "🔒 Inachukua paneli ya watumiaji walioidhinishwa..."
+set_cb_4 : "🎮 Inachukua paneli ya hali ya kucheza..."
+set_cb_5 : "🧹 Inachukua paneli ya hali ya usafi..."
+set_cb_6 : "⚙️ Inatumia mabadiliko."
+set_cb_7 : "🔄 Inachukua orodha ya watumiaji walioidhinishwa... subiri."
+set_cb_8 : "🔙 Rudi nyuma.."
+
+
+ustats_1 : "🚫 Hakuna takwimu za mtumiaji zilizopatikana."
+ustats_2 : "🎶 Umecheza wimbo <b>{0}</b>, jumla <b>{1}</b> mara.\n\nZako zilizochezwa zaidi <b>{2}</b>:\n\n"
+
+# Global Stats
+gstats_1 : "📊 Inachukua takwimu za kimataifa, zinaweza kuchukua muda..."
+gstats_2 : "🚫 Hakuna takwimu za kimataifa zilizopatikana."
+gstats_3 : "📊 Inachukua top 10 za kimataifa za bot {0}, zinaweza kuchukua muda..."
+gstats_4 : "<b>Jumla ya maswala kwenye bot:</b> {0}\n\n{1} amecheza wimbo <b>{2}</b>, jumla <b>{3}</b> mara.\n\n<b>Top {4} wimbo:</b>\n"
+gstats_5 : "<b>Top {0} mazungumzo kwa {1}:</b>\n\n"
+gstats_6 : "<b>Top {0} watumiaji kwa {1}:</b>\n\n"
+gstats_7 : "🎶 Kundi hili limecheza wimbo <b>{0}</b>, jumla <b>{1}</b> mara.\n\nTrck zilizochezwa zaidi <b>{2}</b> za kundi hili:\n\n"
+gstats_8 : "📊 Inachukua takwimu za jumla na taarifa za bot.. zinaweza kuchukua muda..."
+gstats_9 : "<b>Takwimu za top 10 za kimataifa za bot</b>\n\nChagua takwimu za kimataifa ambazo unataka kuona kutoka kwa seva za bot hapa chini."
+gstats_10 : "<b>Takwimu za kimataifa za {0}</b>\n\nChagua takwimu za kimataifa ambazo unataka kuona kutoka kwa seva za bot hapa chini."
+gstats_11 : "<b>Takwimu za jumla za {0}</b>\nChagua takwimu za kimataifa ambazo unataka kuona kutoka kwa seva za bot hapa chini.\n\nTumia /gstats kuona wimbo, mazungumzo, watumiaji top na mengi zaidi."
+
+# Play
+# Play Callback Messages
+playcb_1: "🚫 Hii si yako! Tafuta yako."
+playcb_2: "🔄 Inachukua matokeo yanayofuata..."
+
+# Channel Play Messages
+cplay_1: "🎶 Muziki unaweza kuchezwa kutoka mazungumzo haya [{0}] kwenda kituo chochote au kituo kilichounganishwa na mazungumzo yako.\n\n<b>Kwa kituo kilichounganishwa:</b>\n/{1} linked\n\n<b>Kwa kituo kingine:</b>\n/{1} [ID ya kituo]"
+cplay_2: "🚫 Hakuna kituo kilichounganishwa na mazungumzo haya."
+cplay_3: "✅ Kituo kimewekwa kuwa {0}\n\nID ya kituo: {1}"
+cplay_4: "❌ Imeshindwa kupata kituo.\n\nHakikisha umeongeza bot kwenye kituo chako na kuinua hadi admin.\nBadilisha kituo kwa /channelplay au zima hali ya kucheza kituo kwa /playmode."
+cplay_5: "🚫 Vituo pekee vinasaidiwa."
+cplay_6: "🔑 Unahitaji kuwa <b>mmiliki</b> wa kituo ili kuunganisha kituo [{0}] na kundi hili.\n<b>Mmiliki wa kituo:</b> @{1}\n\nVinginevyo, jaribu kuunganisha kundi na kituo hicho na utumie `/channelplay linked`."
+
+# Play Messages
+play_1: "🔎 <b>Kutafuta wimbo yako...</b>\n\n✨ Subiri — muziki unakuja!"
+play_2: "📺 <b>Hali ya kucheza kituo</b>\nInashughulikia swala... subiri!\n\n<b>Kituo kilichounganishwa:</b> {0}"
+play_3: "❌ Imeshindwa kushughulikia swala!"
+play_4: "🔒 <b>Kwa admin pekee</b>\nKatika kundi hili, ni admin na watumiaji walioidhinishwa pekee wanaweza kuwezesha uchezaji wa muziki.\n\nBadilisha hali kwa /playmode; ikiwa wewe ni admin tayari, pakia upya hazina ya admin kwa /admincache au /reload."
+play_5: "❌ Imeshindwa kushughulikia faili la sauti.\n\nFaili la sauti lazima liwe chini ya 100 MB."
+play_6: "⏳ <b>Muda wa juu umezidiwa</b>\n\n<b>Muda unaoruhusiwa:</b> {0} dak\n<b>Muda uliopatikana:</b> {1} dak"
+play_7: "🚫 Samahani! Kutokana na mzigo mwingi wa CPU, bot inaruhusu simu chache za video. Sasa kuna mazungumzo mengi sana yanaotumia simu za video. Badilisha kwenda sauti au jaribu baadaye."
+play_8: "❌ Kiambishi awali cha faili la video si sahihi!\n\n<b>Miundo inayosaidia:</b> {0}"
+play_9: "❌ Faili la video lazima liwe chini ya 1 GB."
+play_10: "📋 <b>Kipengele cha playlist ya YouTube</b>\n\nChagua ni hali gani unataka kucheza playlist nzima ya YouTube."
+play_11: "<b>Kichwa:</b> {0}\n\n🕕<b>Muda:</b> {1} dak"
+play_12: "🎵 <b>Playlist ya Spotify</b>\n\nIliyoombwa na: {0}"
+play_13: "🍏 <b>Playlist ya Apple</b>\n\nIliyoombwa na: {0}"
+play_14: "❌ <b>URL haikuweza kutambuliwa.</b>\nBot inadhani URL hii inahusiana na moja ya hizi: YouTube, Apple Music, Spotify, Resso, na SoundCloud.\n\nKwa m3u8 au viungo vya mbali, unaweza kutumia /stream."
+play_15: "🔴 <b>Utangazaji wa moja kwa moja umepatikana</b>\n\nMfumo umetambua kiungo chako kama utangazaji wa moja kwa moja. Ungependa kuucheza?"
+play_16: "❌ Imeshindwa kupata maelezo ya wimbo; wimbo hii inaweza kuwa na kikomo cha umri kwenye YouTube. Jaribu nyingine."
+play_17: "🚫 Haiwezekani kuendesha swala kama hili la Spotify!\n\nNinaweza kucheza wimbo, albamu, wasanii na playlist za Spotify pekee."
+play_18: "🔊 <b>Hakuna sauti inayoendelea</b>\n\nIli kutumia kucheza kwa nguvu, lazima kuwe na sauti inayoendelea."
+play_19: "Sidhani kama hii ni URL inayoweza kutangazwa. Ikiwa unaamini inaweza kutangazwa, tumia /stream https://example.com/file."
+
+
+# Playlist
+playlist_1: "📋 <b>Matumizi:</b> /play [jina la wimbo au kiungo cha YouTube au jibu la sauti]\n\nUkitaka kucheza playlist kutoka seva za bot! Bonyeza kitufe kilicho hapa chini."
+playlist_2: "🔄 Inachukua playlist yako... subiri!"
+playlist_3: "🚫 Huna playlist kwenye seva ya bot."
+playlist_4: "📃 Playlist imepatikana:\n\n"
+playlist_5: "⏳ Muda- {0} dak"
+playlist_6: "📩 Wasiliana nami kwenye PM kufuta playlist."
+playlist_7: "🎵 Trck kwenye playlist: {0}\n\nBonyeza kitufe kilicho hapa chini kufuta wimbo maalum kutoka playlist yako.\n\nIli kufuta playlist nzima: bonyeza kitufe cha del whole playlist."
+playlist_8: "🚫 Tayari ipo\n\nTrck hii iko kwenye playlist yako."
+playlist_9: "🚫 Samahani! Playlist yako inaweza kuwa na nyimbo {0} tu kwa upeo."
+playlist_10: "➕ Imeongezwa kwenye playlist\n\n{0}\nimeongezwa kwenye playlist yako."
+playlist_11: "✅ Trck yako imefutwa kwa mafanikio."
+playlist_12: "❌ Imeshindwa kufuta wimbo yako."
+playlist_13: "🗑️ Playlist zote zako zimefutwa kutoka seva."
+playlist_14: "⚠️ <b>Una uhakika unataka kufuta playlist yako nzima?</b>\n\nPlaylist yako itapotea na haiwezi kurejeshwa baadaye."
+playlist_15: "[🎶 Tazama playlist kamili]({0})"
+playlist_16: "🔄 Playlist kwenye foleni:"
+playlist_17: "📍 Nafasi ya kwenye foleni -"
+playlist_18: "<a href='{0}'>🎶 Tazama playlist kamili kwenye foleni</a>\n\nNafasi ya mwisho ya foleni: <b>{1}</b>"
+playlist_19: "🚫 Kundi hili halina playlist kwenye seva za bot."
+playlist_20: "🎵 Wimbo umeongezwa kwenye playlist yako!"
+playlist_21: "⏳ Wimbo unaongezwa kwenye playlist yako...."
+playlist_22: "🔗 Toa URL ya wimbo/playlist ya YouTube au jina la wimbo ili kuongeza kwenye playlist yako."
+playlist_23: "🗑️ Nyimbo zote zimefutwa kutoka playlist yako."
+playlist_24: "🪄 Wimbo umefutwa kutoka playlist yako."
+playlist_25: "⏱️ Subiri\n🗑️ Playlist yako inafutwa...."
+playlist_26: "🚫 Bot haiwezi kuweka kwenye foleni viungo vya playlist za redio/mix.\n\nTuma kiungo halisi cha playlist au angalau jina la wimbo."
+
+
+saavn_1: "😞 Samahani! Kwa wakati huu bot haiwezi kucheza URL za podikasti za Saavn."
+
+
+# Playmode
+playmode_1: "🎮 Chagua ni hali gani unataka kucheza maswala kwenye kundi lako [{0}]."
+playmode_2: "✅ {0} amebadilisha na kuhifadhi mipangilio kwa mafanikio."
+
+# Instant Play
+instantplay_1: "⚡ <b>Mipangilio ya kucheza papo hapo</b>\n\n<b>Mazungumzo:</b> {0}\n<b>Hali:</b> {1}\n\nIkiwashwa, wimbo za YouTube zitatiririka papo hapo bila kupakuliwa.\nIkiwashwa, wimbo zitapakuliwa kwanza (polepole)."
+instantplay_2: "✅ {0} amebadilisha mipangilio ya kucheza papo hapo."
+
+# Stream
+str_1: "🔗 Toa kiungo cha m3u8 au kiungo cha index."
+str_2: "✅ Utangazaji sahihi umethibitishwa\n\nSubiri, kiungo kinashughulikiwa..."
+str_3: "❌ Haiwezekani kutangaza YouTube Live. Hakuna muundo wa moja kwa moja ulio patikana."
+
+# TopPlay
+tracks_1: "<b>🔄 Playlist ya Top 10 {0} inashughulikiwa</b>\n\n<b>Iliyoombwa na:</b> {1}\n\nPata wimbo top 10 kwa kutumia /gstats."
+tracks_2: "❌ <b>Kosa</b>\n\nSeva za bot hazina <b>playlist ya Top 10 {0}</b>. Jaribu playlist nyingine."
+
+# TOOLS
+
+# Lyrics
+lyrics_1: "<b>Matumizi:</b>\n\n/lyrics [jina la wimbo]"
+lyrics_2: "🔍 Inatafuta maneno ya wimbo..."
+lyrics_3: "❌ Imeshindwa kupata maneno ya wimbo 🥲.\n\n<b>Ilitafutwa:</b> {0}"
+lyrics_4: "Ili kuepuka kufurika kwa tafuta maneno ya wimbo, bofya kitufe kilicho hapa chini ili kupata maneno ya wimbo uliyopatikana."
+
+# Ping
+ping_1: "» {0} inatuma ping..."
+ping_2: "<b>» PONG</b>: `{0}`ms \n\n<b><u>{1} takwimu za mfumo :</u></b>\n\n⏱ Muda wa kazi : {2}\n💾 RAM : {3} \n⚡ CPU : {4} \n💿 Diski : {5} \n📡 Py-tgcalls : `{6} ms`"
+
+# Song
+song_1: "🚫 Unaweza kupakua muziki au video kutoka YouTube kwenye PM pekee. Nianze kwenye PM."
+song_2: "<b>Matumizi:</b>\n\n/song [jina la wimbo] au [kiungo cha YouTube]"
+song_3: "❌ Umepatikana kiungo cha moja kwa moja. Siwezi kupakua video za moja kwa moja za YouTube."
+song_4: "<b>Kichwa</b>: {0}\n\nChagua ni muundo gani unataka kupakua."
+song_5: "❌ Kiungo cha YouTube si sahihi."
+song_6: "🔄 Inachukua miundo...\n\nSubiri..."
+song_7: "❌ Hakuna miundo iliyopatikana ya kupakua video. Jaribu wimbo nyingine."
+song_8: "📥 Upakuaji umeanza\n\nSubiri sekunde chache..."
+song_9: "❌ Imeshindwa kupakua wimbo kutoka yt-dl\n\n<b>Sababu:</b> {0}"
+song_10: "❌ Imeshindwa kupakia kwenye seva za Telegram."
+song_11: "📤 Kupakia kuanza\nSubiri..."
+
+# Tools - Queue
+queue_1: "⏳ » Subiri..."
+queue_2: "🚫 Orodha ya foleni ni tupu. Hakuna wimbo zilizopatikana."
+queue_4: "<b>➕ Imeongezwa kwenye foleni kwenye nafasi #{0}</b>\n\n<b>🎵 Kichwa:</b> {1}\n<b>⏱ Muda:</b> {2}\n<b>👤 Imeongezwa na:</b> {3}"
+queue_5: "🚫 Kuna wimbo moja pekee kwenye foleni; ongeza wimbo zaidi ili kuona foleni nzima."
+
+# All Streaming Lines
+stream_1: "<b>💫 Utangazaji umeanza</b>\n\n<b>🎵 Kichwa:</b> [{0}]({1})\n<b>⏱ Muda:</b> {2} dak\n<b>👤 Na:</b> {3}"
+stream_2: "<b>🔗 Utangazaji umeanza |</b>\n\n<b>▶ Aina ya utangazaji:</b> Utangazaji wa moja kwa moja [url]\n<b>👤 Na:</b> {0}"
+
+V_C_1: "🔄 Inachukua orodha ya washiriki...."
+V_C_2: "<b>Jina:</b> {0}\n    <b>ID:</b> {1}\n    <b>Jina la mtumiaji:</b> {2}\n    <b>Kushiriki video:</b> {3}\n    <b>Kushiriki skrini:</b> {4}\n    <b>Mkono umeinuliwa:</b> {5}\n    <b>Kimya:</b> {6}\n    <b>Anazungumza:</b> {7}\n    <b>Alitoka kundi:</b> {8}"
+V_C_3: "🚫 Hakuna washiriki kwenye sauti."
+V_C_4: "[🔗 Tazama maelezo yote ya washiriki wa sauti hapa]({0})"
+V_C_5: "❌ Hakuna simu inayoendelea kwenye mazungumzo haya."
+
+# misc
+misc_1: "🤖 Hakuna aliyesikiliza wimbo kwenye sauti, kwa hivyo bot imefuta foleni kiotomatiki na kutoka kwenye sauti."
+
+# Inline Buttons
+
+# General Buttons
+CLOSE_BUTTON: "ᴄʟᴏsᴇ"
+CLOSEMENU_BUTTON: "Close"
+BACK_BUTTON: "ʙᴀᴄᴋ"
+UNBAN_BUTTON: "Ondoa marufuku ya msaidizi"
+
+# Lyrics
+L_B_1: "Tazama maneno sasa"
+
+# Start
+S_B_1 : "ᴋɴᴍᴍᴀɴᴅs"
+S_B_2 : "sᴇᴛɪɴɢs"
+S_B_3 : "sᴜᴘᴘᴏʀᴛ"
+S_B_4 : "ᴄʜᴀɴɴᴇʟ"
+S_B_5 : "➕ Niongeze"
+S_B_6 : "ʀᴇᴘᴏ"
+S_B_7 : "ᴅᴇᴠ"
+S_B_8 : "ᴋɴᴍᴍᴀɴᴅs"
+
+#PlayMode
+PM_B_1 : "Kucheza moja kwa moja"
+PM_B_2 : "Chaguo la inline"
+PM_B_3 : "Kucheza kituo"
+
+#Play
+P_B_1 : "Kucheza sauti"
+P_B_2 : "Kucheza video"
+P_B_3 : "Anza utangazaji wa moja kwa moja"
+P_B_4 : "Cheza playlist"
+
+P_B_5 : "Nyamaza"
+P_B_6 : "Amka"
+P_B_7 : "Playlist"
+
+#Playlist
+PL_B_1 : "Kucheza playlist"
+PL_B_2 : "Playlist"
+PL_B_3 : "Cpanel"
+
+# Play Buttons
+PL_B_4 : "Hali ya kucheza"
+PL_B_5 : "Futa playlist nzima"
+PL_B_6 : "Futa playlist"
+PL_B_7 : "Ndio, nina uhakika. Futa"
+PL_B_8 : "Kucheza top 10"
+PL_B_9 : "Cheza wimbo top 10 za kimataifa"
+PL_B_10 : "Cheza wimbo top 10 za kundi"
+PL_B_11 : "Cheza wimbo zangu top 10"
+PL_B_12 : "Cheza playlist ya kundi"
+
+# Settings
+ST_B_1 : "Ubora wa sauti"
+ST_B_2 : "Ubora wa video"
+ST_B_3 : "Watumiaji walioidhinishwa"
+ST_B_4 : "Dashibodi"
+ST_B_5 : "Hali ya kucheza"
+ST_B_6 : "🌐 ʟᴀɴɢᴜᴀɢᴇ"
+ST_B_7 : "Hali ya usafi"
+ST_B_8 : "{0} Ubora wa chini"
+ST_B_9 : "{0} Ubora wa wastani"
+ST_B_10 : "{0} Ubora wa juu"
+ST_B_11 : "{0} Ubora wa studio"
+ST_B_12 : "{0} SD-360p ubora"
+ST_B_13 : "{0} SD-480p ubora"
+ST_B_14 : "{0} HD-720p ubora"
+ST_B_15 : "{0} FHD-1080p ubora"
+ST_B_16 : "{0} QHD-2k ubora"
+ST_B_17 : "{0} QHD-4k ubora"
+ST_B_18 : "Washa"
+ST_B_19 : "Zima"
+ST_B_20 : "Admin"
+ST_B_21 : "Wote"
+ST_B_22 : "Orodha ya watumiaji walioidhinishwa"
+ST_B_23 : "Hali ya utafutaji"
+ST_B_24 : "Moja kwa moja"
+ST_B_25 : "Inline"
+ST_B_26 : "Amri za admin"
+ST_B_27 : "Kundi"
+ST_B_28 : "Kituo"
+ST_B_29 : "Aina ya kucheza"
+ST_B_30 : "Kusafisha amri"
+ST_B_31 : "Hali ya Mapendekezo"
+ST_B_32 : "Kucheza papo hapo"
+ST_B_33 : "Kucheza papo hapo"
+
+# Song Buttons
+SG_B_1 : "Fungua kwenye PM"
+SG_B_2 : "Sauti"
+SG_B_3 : "Video"
+
+# Stats
+SA_B_1 : "Top 10 mazungumzo"
+SA_B_2 : "Top 10 wimbo"
+SA_B_3 : "Top 10 watumiaji"
+SA_B_4 : "Top 10 hapa"
+SA_B_5 : "Takwimu za jumla"
+SA_B_6 : "Takwimu za mtumiaji"
+SA_B_7 : "Takwimu za top 10 za kimataifa"
+SA_B_8 : "Takwimu za bot"
+
+
+# Queue
+QU_B_1: "Orodha ya foleni"
+QU_B_2: "Imechezwa {1} dak kutoka {0}"
+
+# Sudo Users [ If you are translating this to some other language .. you can leave all these strings in English language]
+
+# Sudo
+sudo_1: "{0} tayari ni mtumiaji wa sudo."
+sudo_2: "✅ <b>{0}</b> imeongezwa kwenye watumiaji wa sudo."
+sudo_3: "❌ Si sehemu ya sudo ya bot."
+sudo_4: "🚫 Imeondolewa kwenye watumiaji wa sudo wa bot."
+sudo_5: "🔥 <u><b>Mmiliki:</b></u>\n"
+sudo_6: "\n🔥 <u><b>watumiaji wa sudo:</b></u>\n"
+sudo_7: "🔍 Hakuna watumiaji wa sudo waliopatikana."
+
+# Block
+block_1: "{0} tayari amezuiwa na bot."
+block_2: "🚫 <b>{0}</b> ameongezwa kwenye orodha ya kuzuia ya bot. Mtumiaji hataweza kutumia bot tena.\n\nTazama watumiaji waliozuiwa: /blockedusers"
+block_3: "🆓 Mtumiaji tayari yuko huru."
+block_4: "✅ Mtumiaji ameondolewa kwenye orodha ya kuzuia. Mtumiaji sasa anaweza kutumia bot."
+block_5: "🔍 Hakuna watumiaji waliozuiwa waliopatikana."
+block_6: "⏳ Inachukua orodha ya watumiaji waliozuiwa... subiri!"
+block_7: "<b>Watumiaji waliozuiwa:</b>\n\n"
+
+# Blacklist Chats
+black_1: "<b>Matumizi:</b>\n/blacklistchat [CHAT_ID]"
+black_2: "🚫 Mazungumzo tayari yamo kwenye orodha nyeusi."
+black_3: "✅ Mazungumzo yameongezwa kwa mafanikio kwenye orodha nyeusi."
+black_4: "<b>Matumizi:</b>\n/whitelistchat [CHAT_ID]"
+black_5: "✅ Mazungumzo tayari yamo kwenye orodha nyeupe."
+black_6: "✅ Mazungumzo yameongezwa kwa mafanikio kwenye orodha nyeupe."
+black_7: "<b>Mazungumzo yaliyoorodheshwa nyeusi:</b>\n\n"
+black_8: "🔍 Hakuna mazungumzo yaliyoorodheshwa nyeusi."
+
+# Video Limit
+vid_1: "<b>Matumizi:</b>\n/set_video_limit [idadi ya mazungumzo] au [disable]"
+vid_2: "🔢 Tumia nambari kuweka kikomo."
+vid_3: "📊 Kikomo cha juu cha simu za video kimewekwa kuwa mazungumzo {0}."
+vid_4: "🚫 Simu za video zimezimwa."
+
+# Maintenance
+maint_1: "<b>Matumizi:</b>\n/maintenance [enable|disable]"
+maint_2: "🔧 Imewashwa kwa ajili ya matengenezo."
+maint_3: "🔧 Hali ya matengenezo imezimwa."
+maint_4: "🛠️ Bot iko kwenye matengenezo. Angalia msaada kwa sababu."
+maint_5: "Hali ya matengenezo tayari imezimwa."
+maint_6: "Hali ya matengenezo tayari imewashwa."
+
+# Log
+log_1: "<b>Matumizi:</b>\n/logger [enable|disable]"
+log_2: "✅ Kusajili kumewashwa."
+log_3: "❌ Kusajili kumezimwa."
+
+# Video Mode
+vidmode_1: "<b>Matumizi:</b>\n/videomode [download|m3u8]"
+vidmode_2: "📥 Hali ya kucheza video imewekwa kuwa upakuaji. Bot sasa itapakua wimbo."
+vidmode_3: "🔗 Hali ya kucheza video imewekwa kuwa m3u8. Bot sasa inaweza kucheza wimbo moja kwa moja."
+
+# Broadcast
+broad_1: "<b>📢 Ujumbe umetangazwa kutoka bot hadi mazungumzo {0} ukiwa na pin {1}.</b>"
+broad_2: "🔊 Mtangazaji wa msaidizi ameanza..."
+broad_3: "<b>Mtangazaji wa msaidizi:</b>\n\n"
+broad_4: "🗣️ Msaidizi {0} alitangaza kwa mazungumzo {1}\n"
+broad_5: "<b>Matumizi</b>:\n/broadcast [ujumbe] au [jibu ujumbe]"
+broad_6: "❗ Toa maandishi ya kutangaza."
+broad_7: "<b>📬 Ujumbe umetangazwa kutoka bot hadi watumiaji {0} ukiwa na pin {1}.</b>"
+
+# Heroku
+heroku_1: "🔑 Hakikisha umeweka <b>Heroku API Key</b> yako, <b>App Name</b> yako kwenye Heroku ipasavyo."
+heroku_2: "📜 Kumbukumbu za programu za Heroku pekee zinaweza kuchukuliwa."
+heroku_3: "<b>Matumizi:</b>\n/get_var [Var Name]"
+heroku_4: "🚫 Hakuna var kama hiyo iliyopatikana."
+heroku_5: "❌ Faili la .env halijapatikana."
+heroku_6: "<b>Matumizi:</b>\n/del_var [Var Name]"
+heroku_7: "✅ {0} imefutwa."
+heroku_8: "<b>Matumizi:</b>\n/set_var [Var Name] [Var Value]"
+heroku_9: "✅ {0} imesasishwa kwa mafanikio."
+heroku_10: "✅ {0} imeongezwa kwa mafanikio."
+heroku_11: "🛠️ Kwa programu za Heroku pekee."
+heroku_12: "🔍 Inakagua matumizi ya Heroku... subiri!"
+heroku_13: "🔄 Inakagua sasisho zinazopatikana..."
+heroku_14: "⚠️ Kosa la amri ya Git."
+heroku_15: "❌ Hazina ya git si sahihi."
+
+# Private Bot Mode
+pbot_1: "<b>Matumizi:</b>\n/authorize [CHAT_ID]"
+pbot_2: "<b>Matumizi:</b>\n/unauthorize [CHAT_ID]"
+pbot_3: "✅ Mazungumzo yaliyotolewa yameongezwa kwenye orodha ya walioidhinishwa."
+pbot_4: "✅ Mazungumzo yaliyotolewa yameondolewa kwenye orodha ya walioidhinishwa."
+pbot_5: "🔒 Mazungumzo tayari yamo kwenye orodha ya walioidhinishwa."
+pbot_6: "🚫 Hakuna mazungumzo kama hayo kwenye orodha ya walioidhinishwa."
+pbot_7: "❌ Imeshindwa kutambua chat_id.\n\nHakikisha ni nambari na katika muundo sahihi. Usitumie jina la mtumiaji au kiungo cha mazungumzo."
+pbot_8: "⏳ Subiri... Inachukua mazungumzo yaliyoidhinishwa..."
+pbot_9: "<b>Mazungumzo yaliyochukuliwa:</b>\n\n"
+pbot_10: "🤖 Mazungumzo binafsi"
+pbot_11: "🔍 Hakuna mazungumzo yaliyoidhinishwa yaliyopatikana."
+pbot_12: "🚫 Hali ya bot binafsi imezimwa.\n\nIli kutumia bot yako kama bot binafsi, weka <b>PRIVATE_BOT_MODE</b> = <b>TRUE</b>"
+pbot_13: "\n<b>Mazungumzo ambayo hayajaidhinishwa:</b>\n\n"
+
+# Global Ban Messages
+gban_1: "🚫 Unataka kujitia ban ya kimataifa? Wewe mjinga!"
+gban_2: "🙄 Unataka nijitie ban ya kimataifa?"
+gban_3: "🤨 Unataka nijitilie ban ya kimataifa anayewahi kuwa wangu?"
+gban_4: "{0} tayari <b>gban</b> na bot."
+gban_5: "<b>🌍 Uharamu wa kimataifa unaendelea kwenye hifadhidata ya bot na timu ya Fiona</b>\n\n<b>{0} anabanwa</b>\n\n<b>Muda unaokadiriwa</b>: {1}."
+gban_6: "<b>✅ Amebanwa kwa mafanikio kwenye hifadhidata ya bot</b>\n\n<b>{0}</b> amebanwa kutoka mazungumzo <b>{1}</b>\n<b>gban na timu ya Fiona</b>"
+gban_7: "{0} si <b>gban</b>, nitaiondoaje?"
+gban_8: "<b>🔓 {0} inaondolewa marufukuni</b>\n\nMuda unaokadiriwa: {1}."
+gban_9: "<b>✅ Imeondolewa marufukuni kwa mafanikio kwenye hifadhidata ya bot</b>\n\n<b>{0}</b> ameondolewa marufukuni katika mazungumzo <b>{1}</b>\n<b>kuondolewa marufukuni na timu ya Fiona</b>"
+gban_10: "🚫 Hakuna gban."
+gban_11: "⏳ Inachukua orodha ya watumiaji walio gban..."

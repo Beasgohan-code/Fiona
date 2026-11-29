@@ -14,6 +14,16 @@ Supports:
  11. fr - 🇫🇷 Français
  12. de - 🇩🇪 Deutsch
  13. it - 🇮🇹 Italiano
+ 14. ml - 🇮🇳 മലയാളം
+ 15. ta - 🇮🇳 தமிழ்
+ 16. te - 🇮🇳 తెలుగు
+ 17. bn - 🇮🇳 বাংলা
+ 18. pa - 🇮🇳 ਪੰਜਾਬੀ
+ 19. uk - 🇺🇦 Українська
+ 20. pl - 🇵🇱 Polski
+ 21. sw - 🇹🇿 Kiswahili
+ 22. tl - 🇵🇭 Filipino
+ 23. ms - 🇲🇾 Bahasa Melayu
 """
 import json
 import os
@@ -37,6 +47,16 @@ SUPPORTED_LANGUAGES = [
     {"num": 11, "code": "fr", "name": "French", "flag": "🇫🇷", "native": "Français", "label": "🇫🇷 Français", "desc": "France & Francophone communities", "dir": "ltr"},
     {"num": 12, "code": "de", "name": "German", "flag": "🇩🇪", "native": "Deutsch", "label": "🇩🇪 Deutsch", "desc": "Germany, Austria & Switzerland", "dir": "ltr"},
     {"num": 13, "code": "it", "name": "Italian", "flag": "🇮🇹", "native": "Italiano", "label": "🇮🇹 Italiano", "desc": "Italy", "dir": "ltr"},
+    {"num": 14, "code": "ml", "name": "Malayalam", "flag": "🇮🇳", "native": "മലയാളം", "label": "🇮🇳 മലയാളം", "desc": "Kerala, India (Malayalam-speaking)", "dir": "ltr"},
+    {"num": 15, "code": "ta", "name": "Tamil", "flag": "🇮🇳", "native": "தமிழ்", "label": "🇮🇳 தமிழ்", "desc": "Tamil Nadu, Sri Lanka & diaspora", "dir": "ltr"},
+    {"num": 16, "code": "te", "name": "Telugu", "flag": "🇮🇳", "native": "తెలుగు", "label": "🇮🇳 తెలుగు", "desc": "Andhra Pradesh & Telangana, India", "dir": "ltr"},
+    {"num": 17, "code": "bn", "name": "Bengali", "flag": "🇮🇳", "native": "বাংলা", "label": "🇮🇳 বাংলা", "desc": "West Bengal & Bangladesh", "dir": "ltr"},
+    {"num": 18, "code": "pa", "name": "Punjabi", "flag": "🇮🇳", "native": "ਪੰਜਾਬੀ", "label": "🇮🇳 ਪੰਜਾਬੀ", "desc": "Punjab, India (Gurmukhi script)", "dir": "ltr"},
+    {"num": 19, "code": "uk", "name": "Ukrainian", "flag": "🇺🇦", "native": "Українська", "label": "🇺🇦 Українська", "desc": "Ukraine", "dir": "ltr"},
+    {"num": 20, "code": "pl", "name": "Polish", "flag": "🇵🇱", "native": "Polski", "label": "🇵🇱 Polski", "desc": "Poland", "dir": "ltr"},
+    {"num": 21, "code": "sw", "name": "Swahili", "flag": "🇹🇿", "native": "Kiswahili", "label": "🇹🇿 Kiswahili", "desc": "East Africa (Tanzania, Kenya, Uganda)", "dir": "ltr"},
+    {"num": 22, "code": "tl", "name": "Filipino", "flag": "🇵🇭", "native": "Filipino", "label": "🇵🇭 Filipino", "desc": "Philippines", "dir": "ltr"},
+    {"num": 23, "code": "ms", "name": "Malay", "flag": "🇲🇾", "native": "Bahasa Melayu", "label": "🇲🇾 Bahasa Melayu", "desc": "Malaysia, Brunei & Singapore", "dir": "ltr"},
 ]
 
 SUPPORTED_LANG_CODES = tuple(item["code"] for item in SUPPORTED_LANGUAGES)
