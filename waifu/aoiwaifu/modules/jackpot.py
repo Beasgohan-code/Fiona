@@ -1,15 +1,15 @@
-"""Jackpot slot — spin one animated 🎰 for a daily 2,000-coin prize.
+"""Jackpot dice — roll three dice for a daily 2,000-coin prize.
 
-Rules (matches the /jackpot card):
-  • The bot sends ONE real animated 🎰 slot message (send_dice); its 1–64
-    value IS the score.
-  • A score of 16+ wins the 2,000-coin jackpot.
-  • Otherwise the payout is 5× your score.
+Rules (matches the classic /jackpot card):
+  • Roll 3 six-sided dice.
+  • A score of 16+ (6-6-4 or better) wins the 2,000-coin jackpot.
+  • Otherwise the payout is 5× your dice score.
   • Maximum 2 plays per day (UTC), stored per user in MongoDB.
 """
 from __future__ import annotations
 
 import html
+import random
 from datetime import datetime, timedelta, timezone
 
 from pyrogram import Client, enums, filters
@@ -27,12 +27,17 @@ from aoiwaifu.unit.rich_ui import (
     reply_notice,
     reply_panel,
     rich_card,
+    sans_bold,
+    rich_quote,
 )
 
 JACKPOT_DAILY_LIMIT = 2
 JACKPOT_REWARD = 2_000
 JACKPOT_MIN_SCORE = 16
 JACKPOT_MULTIPLIER = 5
+
+_rng = random.SystemRandom()
+
 
 def _today_utc() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -45,23 +50,40 @@ def _until_midnight_utc(now: datetime) -> tuple[int, int]:
     return hours, remainder // 60
 
 
-def _result_card(first_name: str, score: int, payout: int, jackpot: bool, balance: int, plays_left: int):
+def _rules_line() -> str:
+    return (
+        f"<i>{JACKPOT_MIN_SCORE}+ (6-6-4 or better) = <b>{JACKPOT_REWARD:,} coins</b> jackpot · "
+        f"otherwise {JACKPOT_MULTIPLIER}× your dice score · max {JACKPOT_DAILY_LIMIT} plays per day</i>"
+    )
+
+
+def _result_card(first_name: str, dice: list[int], payout: int, jackpot: bool, balance: int, plays_left: int):
+    score = sum(dice)
     first = html.escape(first_name or "Collector")
-    paragraphs = []
+    dice_row = "    ".join(f"🎲 <b>{face}</b>" for face in dice)
     if jackpot:
-        paragraphs.append(f"🎉 <b>JACKPOT, {first}!</b>")
-    paragraphs.append(f"Score: <b>{score}</b> | Earned: <b>+{payout:,} Coins</b>")
-    paragraphs.append(f"💰 Balance: <code>{balance:,}</code> | Plays Left: <code>{plays_left}</code>")
-    return rich_card("Jackpot Result", "\n\n".join(paragraphs), "🏓")
+        outcome = f"🎉 <b>{first}, JACKPOT!</b>\n🏆 Payout: <code>+{payout:,} coins</code>"
+    else:
+        outcome = f"💫 <b>Nice roll, {first}!</b>\n💸 Payout: {JACKPOT_MULTIPLIER} × <code>{score}</code> = <code>+{payout:,} coins</code>"
+    body = "\n\n".join((
+        f"<i>Roll 3 jackpot dice — {JACKPOT_MIN_SCORE}+ (6-6-4) wins the {JACKPOT_REWARD:,}-coin jackpot.</i>",
+        dice_row,
+        f"<b>{sans_bold('SCORE')}</b>  <code>{score}</code>",
+        outcome,
+        f"💰 Wallet: <code>{balance:,}</code>\n🎯 Plays left today: <code>{plays_left} / {JACKPOT_DAILY_LIMIT}</code>",
+        _rules_line(),
+    ))
+    return rich_card(sans_bold("JACKPOT"), body, "🎰")
 
 
 def _limit_card(now: datetime):
     hours, minutes = _until_midnight_utc(now)
-    body = (
-        f"🕓 <b>Daily limit reached</b> · <code>{JACKPOT_DAILY_LIMIT} / {JACKPOT_DAILY_LIMIT}</code> plays used\n\n"
-        f"🔓 Next slot unlocks in <b>{hours}h {minutes}m</b> (00:00 UTC)"
-    )
-    return rich_card("Jackpot Result", body, "⏳")
+    body = "\n\n".join((
+        f"<i>Roll 3 jackpot dice — {JACKPOT_MIN_SCORE}+ (6-6-4) wins the {JACKPOT_REWARD:,}-coin jackpot.</i>",
+        rich_quote(f"🕓 Daily limit reached: <code>{JACKPOT_DAILY_LIMIT} / {JACKPOT_DAILY_LIMIT}</code> plays used.\nNext jackpot unlocks in <b>{hours}h {minutes}m</b> (00:00 UTC)."),
+        _rules_line(),
+    ))
+    return rich_card(sans_bold("JACKPOT"), body, "⏳")
 
 
 def _roll_keyboard(user_id: int, plays_left: int):
@@ -69,7 +91,7 @@ def _roll_keyboard(user_id: int, plays_left: int):
         return None
     return InlineKeyboardMarkup([[
         premium_button(
-            f"Spin again ({plays_left} left)",
+            f"Roll again ({plays_left} left)",
             emoji="DICE_LUCK",
             style="PRIMARY",
             callback_data=f"jackpot_roll:{int(user_id)}",
@@ -77,26 +99,8 @@ def _roll_keyboard(user_id: int, plays_left: int):
     ]])
 
 
-async def _send_slot(client, chat_id: int) -> int | None:
-    """Send the animated 🎰 slot and return its 1–64 value; None on failure.
-
-    The slot is sent BEFORE any play is consumed, so a Telegram-side failure
-    never eats a daily play.
-    """
-    try:
-        sent = await client.send_dice(chat_id=chat_id, emoji="🎰")
-    except Exception:
-        return None
-    dice = getattr(sent, "dice", None)
-    try:
-        value = int(getattr(dice, "value", None))
-    except (TypeError, ValueError):
-        return None
-    return value if 1 <= value <= 64 else None
-
-
-async def _attempt_roll(user_id: int, first_name: str, score: int):
-    """Advance one play atomically; returns (panel_text, plays_left, payout)."""
+async def _attempt_roll(user_id: int, first_name: str):
+    """Advance one play atomically; returns (panel_text, plays_left) or a limit panel."""
     uid = int(user_id)
     now = datetime.now(timezone.utc)
     today = _today_utc()
@@ -110,6 +114,8 @@ async def _attempt_roll(user_id: int, first_name: str, score: int):
     if plays >= JACKPOT_DAILY_LIMIT:
         return _limit_card(now), 0, None
 
+    dice = [_rng.randint(1, 6) for _ in range(3)]
+    score = sum(dice)
     jackpot = score >= JACKPOT_MIN_SCORE
     payout = JACKPOT_REWARD if jackpot else score * JACKPOT_MULTIPLIER
     new_plays = plays + 1
@@ -135,8 +141,8 @@ async def _attempt_roll(user_id: int, first_name: str, score: int):
         # Lost the race against a parallel tap/message; treat as no roll consumed.
         return (
             rich_card(
-                "Jackpot Result",
-                "⏳ <b>Hold on</b> — a roll was already recorded for you this moment.\nTry again in a second.",
+                sans_bold("JACKPOT"),
+                rich_quote("A roll was already recorded for your account this moment. Try again in a second."),
                 "⏳",
             ),
             0,
@@ -144,7 +150,7 @@ async def _attempt_roll(user_id: int, first_name: str, score: int):
         )
     balance = int(updated.get("balance", 0) or 0)
     plays_left = JACKPOT_DAILY_LIMIT - new_plays
-    return _result_card(first_name, score, payout, jackpot, balance, plays_left), plays_left, payout
+    return _result_card(first_name, dice, payout, jackpot, balance, plays_left), plays_left, payout
 
 
 @app.on_message(filters.command(["jackpot"]))
@@ -157,10 +163,7 @@ async def jackpot_command(client: Client, message: Message):
         return await reply_notice(message, tr("🚫 Your account is not eligible for economy rewards.", lang))
 
     first_name = message.from_user.first_name or "Collector"
-    score = await _send_slot(client, message.chat.id)
-    if score is None:
-        return await reply_notice(message, tr("⚠️ The jackpot slot refused to spin. Your play was not consumed — try again.", lang))
-    card, plays_left, _payout = await _attempt_roll(uid, first_name, score)
+    card, plays_left, _payout = await _attempt_roll(uid, first_name)
     await reply_panel(
         message,
         premium_text(tr_panel(card, lang)),
@@ -181,13 +184,7 @@ async def jackpot_roll_callback(client: Client, callback_query):
         return await callback_query.answer("Your account is not eligible for economy rewards.", show_alert=True)
 
     first_name = callback_query.from_user.first_name or "Collector"
-    if callback_query.message:
-        score = await _send_slot(client, callback_query.message.chat.id)
-    else:
-        score = None
-    if score is None:
-        return await callback_query.answer("The jackpot slot refused to spin — play not consumed. Try again.", show_alert=True)
-    card, plays_left, _payout = await _attempt_roll(target_uid, first_name, score)
+    card, plays_left, _payout = await _attempt_roll(target_uid, first_name)
     try:
         await edit_panel(
             callback_query.message,

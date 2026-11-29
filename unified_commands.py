@@ -26,7 +26,7 @@ PRIVATE_COMMANDS = (
     ("rarity", "Browse the complete rarity catalog"),
     ("daily", "Claim your daily coin reward"),
     ("spin", "Claim your daily coin spin"),
-    ("jackpot", "Spin the jackpot slot"),
+    ("jackpot", "Roll the jackpot dice"),
     ("sets", "Per-anime collection sets: progress, coins & badges"),
     ("achievements", "View your collector milestones"),
     ("pincharacter", "Pin a character in your collection"),
