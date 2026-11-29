@@ -82,6 +82,16 @@ async def guess(client: Client, message: Message):
 
     name_parts = last_characters[chat_id]["name"].lower().split()
     if sorted(name_parts) == sorted(guess_text.split()) or any(part == guess_text for part in name_parts):
+        # Claim the catch synchronously — another task may have won it while we
+        # were awaiting (e.g. the /summon loading flash), and re-checking here
+        # guarantees a single winner per spawn with no items consumed by losers.
+        if first_correct_guesses.get(chat_id) is not None:
+            await reply_notice(
+                message,
+                tr('Someone else caught this character first!', lang),
+                parse_mode=enums.ParseMode.HTML,
+            )
+            return
         first_correct_guesses[chat_id] = user_id
         for task in asyncio.all_tasks():
             if task.get_name() == f"expire_session_{chat_id}":
