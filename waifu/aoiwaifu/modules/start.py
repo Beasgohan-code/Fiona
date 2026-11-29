@@ -133,12 +133,12 @@ async def generate_start_message(client, message, lang: str = None):
     buttons.append(
         [
             premium_button(t("btn_help_commands", lang), emoji="HELP_SUPPORT", style="PRIMARY", callback_data="open_help"),
-            premium_button(f"{t('btn_language', lang)} ({get_lang_label(lang)})", emoji="GLOBE_LANG", callback_data="open_dm_lang"),
+            premium_button(f"{t('btn_language', lang)} ({get_lang_label(lang)})", emoji="GLOBE_LANG", style="PRIMARY", callback_data="open_dm_lang"),
         ]
     )
     if OWNER_USERNAME:
         buttons.append(
-            [premium_button(t("btn_owner", lang), emoji="CROWN_OWNER", url=f"https://t.me/{OWNER_USERNAME.lstrip('@')}")]
+            [premium_button(t("btn_owner", lang), emoji="CROWN_OWNER", style="PRIMARY", url=f"https://t.me/{OWNER_USERNAME.lstrip('@')}")]
         )
     return (caption, buttons)
 
@@ -172,11 +172,13 @@ async def generate_group_start_message(client, message=None, lang: str = None):
             premium_button(
                 t("btn_help_commands", lang),
                 emoji="HELP_SUPPORT",
+                style="PRIMARY",
                 callback_data="grouphelp:open",
             ),
             premium_button(
                 f"{t('btn_group_settings', lang)} ({get_lang_label(lang)})",
                 emoji="SETTINGS",
+                style="PRIMARY",
                 callback_data="open_group_settings",
             ),
         ]

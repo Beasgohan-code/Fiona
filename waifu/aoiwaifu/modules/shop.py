@@ -42,15 +42,44 @@ RARITY_PRICE = {
 }
 SHOP_RARITIES = [(rarity, rarity.split(maxsplit=1)[0]) for rarity in RARITY_NAMES]
 
+# Per-rarity premium icons. Glyph keys resolve against the supplied custom
+# emoji packs; everything else uses the nearest verified registry icon.
+RARITY_BUTTON_ICONS = {
+    "⚪": "⚪",
+    "🔵": "RANK_2",          # DB-only glyph — silver-medal stand-in
+    "💮": "SPARKLES",
+    "⭐": "STAR",
+    "🛸": "🛸",
+    "💝": "💝",
+    "🏖️": "TICKET_PASS",
+    "🌧️": "🌧️",
+    "🎃": "🎃",
+    "🎄": "🎄",
+    "❄️": "❄️",
+    "🎇": "FIRE_STREAK",
+    "🎍": "GIFT",
+    "🎥": "🎥",
+    "🔞": "BAN_BLOCK",
+    "🌌": "SPARKLES_AI",
+    "💎": "💎",
+    "🔮": "🔮",
+}
+
+
+def _rarity_button_icon(rarity: str) -> str:
+    glyph = str(rarity).split(maxsplit=1)[0]
+    return RARITY_BUTTON_ICONS.get(glyph, "STAR")
+
+
 def build_shop_keyboard() -> InlineKeyboardMarkup:
     """Rarity grid shown by the 'Open Shop' step (Summon-style SELECT RARITY)."""
     buttons = [
-        premium_button(rarity.split(maxsplit=1)[1], emoji='STAR', callback_data=f'xeno_{i}')
+        premium_button(rarity.split(maxsplit=1)[1], emoji=_rarity_button_icon(rarity), callback_data=f'xeno_{i}')
         for i, (rarity, _) in enumerate(SHOP_RARITIES)
     ]
     keyboard = [buttons[i:i + 3] for i in range(0, len(buttons), 3)]
     keyboard.append([
-        premium_button('Back', emoji='LEFT_CHEVRON', callback_data='shop_home'),
+        premium_button('Back', emoji='LEFT_CHEVRON', style='PRIMARY', callback_data='shop_home'),
     ])
     return InlineKeyboardMarkup(keyboard)
 
@@ -161,15 +190,15 @@ async def show_character(client, msg, user_id):
     )
     keyboard = [
         [
-            premium_button('◀', callback_data='prev_char'),
-            premium_button('▶', callback_data='next_char'),
+            premium_button('◀', emoji='LEFT_CHEVRON', style='PRIMARY', callback_data='prev_char'),
+            premium_button('▶', emoji='RIGHT_CHEVRON', style='PRIMARY', callback_data='next_char'),
         ],
         [
             premium_button(f"Buy · {price:,}", emoji='CART', style='SUCCESS', callback_data=f"claim_{data['index']}"),
         ],
         [
             premium_button('Refresh · 5k', emoji='REFRESH', callback_data='refresh_chars'),
-            premium_button('Back', emoji='LEFT_CHEVRON', callback_data='open_shop'),
+            premium_button('Back', emoji='LEFT_CHEVRON', style='PRIMARY', callback_data='open_shop'),
         ],
     ]
     image_url = char.get('vid_url') or char.get('img_url') or char.get('image') or char.get('url')
