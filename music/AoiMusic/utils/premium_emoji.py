@@ -187,6 +187,33 @@ PREMIUM_EMOJIS: Dict[str, Tuple[str, str]] = {
     "CROWN": ("6066440932490748910", "👑"),
     "LEVEL_UP": ("6068972704042591222", "📈"),
     "TOP_ICON": ("6069147178499056826", "🏆"),
+    # Fiona-supplied pack (November 2026) — semantic aliases. Glyphs that are
+    # already mapped resolve here too via the supplied-pack fallback loop.
+    "UFO": ("5319139188744936824", "🛸"),
+    "GREEN_CIRCLE": ("5188234920639632382", "🟢"),
+    "HEART_SPARKLE": ("5289944036881230584", "💖"),
+    "PUMPKIN": ("5370610867094166617", "🎃"),
+    "WHITE_FLOWER": ("5389041512359145990", "💮"),
+    "GALAXY": ("5319290706601204434", "🌌"),
+    "CIRCUS": ("4904819211416633963", "🎪"),
+    "STAR_GLOW": ("5408846830626679096", "🌟"),
+    "PURPLE_CIRCLE": ("5339128610785610228", "🟣"),
+    "CRYSTAL_BALL": ("5361837567463399422", "🔮"),
+    "FLYING_MONEY": ("5472030678633684592", "💸"),
+    "SNOWFLAKE": ("5449449325434266744", "❄️"),
+    "GOLD_TROPHY": ("5188344996356448758", "🏆"),
+    "PING_PONG": ("5269563867305879894", "🏓"),
+    "ID_CARD": ("5875335525136602241", "🆔"),
+    "MONEY": ("5375296873982604963", "💰"),
+    "LIGHTNING": ("5992366958681527437", "⚡"),
+    "GLOBE": ("5454149406930515598", "🌍"),
+    "GIFT_BOX": ("5938540495792771769", "🎁"),
+    "WHITE_CIRCLE": ("5085049546828940221", "⚪️"),
+    "RAIN_CLOUD": ("5399913388845322366", "🌧"),
+    "ART": ("5431456208487716895", "🎨"),
+    "CROWN_LITE": ("5217822164362739968", "👑"),
+    "ENVELOPE": ("5463206079913533096", "💌"),
+    "MAP": ("5415803062738504079", "🗺️"),
 }
 
 # Expose every supplied ID under a stable semantic key, while also allowing

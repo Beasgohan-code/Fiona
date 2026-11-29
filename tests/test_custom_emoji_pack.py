@@ -16,7 +16,7 @@ class CustomEmojiPackTests(unittest.TestCase):
         cls.entries = cls.pack["CUSTOM_EMOJI_ENTRIES"]
 
     def test_all_custom_ids_are_numeric_and_fallbacks_are_unicode(self):
-        self.assertEqual(len(self.entries), 507)
+        self.assertEqual(len(self.entries), 532)
         self.assertTrue(all(value.isdigit() for _, value in self.entries))
         self.assertTrue(all(key and key == self.pack["normalize_emoji"](key) for key, _ in self.entries))
 
@@ -30,6 +30,17 @@ class CustomEmojiPackTests(unittest.TestCase):
             "🎵": "5463107823946717464",
             "🔍": "5039649904264217620",
             "📂": "5341492148468465410",
+            # emoji_pack_fiona.json (user-supplied, November 2026)
+            "🛸": "5319139188744936824",
+            "💮": "5389041512359145990",
+            "🌌": "5319290706601204434",
+            "🟣": "5339128610785610228",
+            "🏆": "5188344996356448758",
+            "🏓": "5269563867305879894",
+            "🆔": "5875335525136602241",
+            "🌍": "5454149406930515598",
+            "🎨": "5431456208487716895",
+            "🗺": "5415803062738504079",
         }
         for fallback, emoji_id in expected.items():
             with self.subTest(fallback=fallback):

@@ -414,12 +414,16 @@ def rich_md(text: str) -> str:
     return esc
 
 
-_EMOJI_SORTED = sorted((_EMOJI_DB.keys()), key=len, reverse=True)
+# Scan both the curated DB and the supplied custom-emoji packs so panels
+# auto-upgrade every pack-backed glyph, not just the DB-curated ones. Keys
+# allow an optional trailing variation selector so ❄️-style spellings match.
+_EMOJI_KEYS = set(_EMOJI_DB.keys()) | set(CUSTOM_EMOJI_IDS.keys())
+_EMOJI_SORTED = sorted(_EMOJI_KEYS, key=len, reverse=True)
 _EMOJI_RE = re.compile(
-    "(" + "|".join(re.escape(k) for k in _EMOJI_SORTED if len(k) >= 2) + ")"
+    "(" + "|".join(re.escape(k) + r"\uFE0F?" for k in _EMOJI_SORTED if len(k) >= 2) + ")"
 )
 _EMOJI_SINGLE_RE = re.compile(
-    "(" + "|".join(re.escape(k) for k in _EMOJI_SORTED if len(k) == 1) + ")"
+    "(" + "|".join(re.escape(k) + r"\uFE0F?" for k in _EMOJI_SORTED if len(k) == 1) + ")"
 )
 
 
