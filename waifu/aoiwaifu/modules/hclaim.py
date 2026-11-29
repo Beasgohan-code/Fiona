@@ -340,14 +340,35 @@ async def mclaim(_, message: t_types.Message):
                 parse_mode='html',
             )
         total_claimed = int(user_data.get('daily_claim_total', 0) or 0) + len(unique_characters)
-        await user_collection.update_one(
-            {'id': user_id},
-            {
-                '$push': {'characters': {'$each': unique_characters}},
-                '$set': {'last_daily_reward': datetime.utcnow(), 'daily_claim_count': claims_today + 1},
-                '$inc': {'daily_claim_total': len(unique_characters)},
-            },
+        # Atomic claim + grant: quota gate and character push happen in ONE
+        # conditional write, so a concurrent /hclaim can never exceed the
+        # daily quota or grant characters without consuming a claim.
+        today_str = datetime.utcnow().strftime('%Y-%m-%d')
+        claim_set = {'daily_claim_date': today_str, 'last_daily_reward': datetime.utcnow()}
+        claim_push = {'$push': {'characters': {'$each': unique_characters}}}
+        # Same UTC day: increment the counter only while under the quota.
+        same_day_gate = await user_collection.update_one(
+            {'id': user_id, 'daily_claim_date': today_str, 'daily_claim_count': {'$lt': max_claims}},
+            {**claim_push, '$set': claim_set,
+             '$inc': {'daily_claim_count': 1, 'daily_claim_total': len(unique_characters)}},
         )
+        if same_day_gate.matched_count:
+            claimed_ok = True
+        else:
+            # New day / missing stamp (or explicit null): reset the counter to 1.
+            rollover_gate = await user_collection.update_one(
+                {'id': user_id, '$or': [{'daily_claim_date': {'$ne': today_str}}, {'daily_claim_date': None}]},
+                {**claim_push, '$set': {**claim_set, 'daily_claim_count': 1},
+                 '$inc': {'daily_claim_total': len(unique_characters)}},
+            )
+            claimed_ok = bool(rollover_gate.matched_count)
+        if not claimed_ok:
+            remaining_time = timedelta(days=1) - (datetime.utcnow() - datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0))
+            formatted_time = await format_time_delta(remaining_time)
+            return await reply_panel(message,
+                premium_text(rich_card('Claim already collected', f"Your next daily claim unlocks in <code>{html.escape(formatted_time)}</code>.", '⏳')),
+                parse_mode='html',
+            )
         set_line = None
         try:
             post_claim = list(user_data.get('characters') or []) + list(unique_characters)
