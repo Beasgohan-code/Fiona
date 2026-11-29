@@ -108,6 +108,20 @@ class KeepAliveTests(unittest.TestCase):
                 ("https://fiona.example.test/live", "public"),
             )
 
+    def test_self_ping_start_delay_defaults_and_parsing(self):
+        implementation = keep_alive._IMPLEMENTATION
+        with patch.dict(os.environ):
+            os.environ.pop("KEEP_ALIVE_SELF_PING_START_DELAY", None)
+            self.assertEqual(implementation._self_ping_start_delay(), 25)
+        with patch.dict(os.environ, {"KEEP_ALIVE_SELF_PING_START_DELAY": "7.5"}):
+            self.assertEqual(implementation._self_ping_start_delay(), 7.5)
+        with patch.dict(os.environ, {"KEEP_ALIVE_SELF_PING_START_DELAY": "-3"}):
+            self.assertEqual(implementation._self_ping_start_delay(), 0.0)
+        with patch.dict(os.environ, {"KEEP_ALIVE_SELF_PING_START_DELAY": "not-a-number"}):
+            self.assertEqual(implementation._self_ping_start_delay(), 25)
+        with patch.dict(os.environ, {"KEEP_ALIVE_SELF_PING_START_DELAY": "99999"}):
+            self.assertEqual(implementation._self_ping_start_delay(), 300)
+
     def test_optional_public_self_ping_records_success_and_stops_cleanly(self):
         with patch.dict(
             os.environ,

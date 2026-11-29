@@ -46,7 +46,9 @@ Tune detection with `KEEP_ALIVE_MAX_AGE` (default 120 seconds) and
 `KEEP_ALIVE_WATCHDOG_INTERVAL` (default 30 seconds). On Render, a low-rate
 public `/live` self-ping is enabled by default using `RENDER_EXTERNAL_URL`;
 `KEEP_ALIVE_SELF_PING_INTERVAL` defaults to 300 seconds and
-`KEEP_ALIVE_PING_TIMEOUT` to 10 seconds. Override the target with
+`KEEP_ALIVE_PING_TIMEOUT` to 10 seconds. The first self-ping is delayed by
+`KEEP_ALIVE_SELF_PING_START_DELAY` seconds (default 25) so a freshly booted
+instance is not pinged before Render can route to it. Override the target with
 `KEEP_ALIVE_PING_URL`, or disable it with `KEEP_ALIVE_SELF_PING=false`. This is
 best-effort only: use an always-on paid web instance for reliable bot uptime;
 a health check or self-ping cannot override the hosting provider's sleep limits.
