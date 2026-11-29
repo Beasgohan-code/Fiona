@@ -1,6 +1,9 @@
 
 #
 
+# cbgram (Pyrogram 3.x) compat: must be installed before anything imports py-tgcalls.
+from . import errors_compat as _errors_compat  # noqa: F401
+
 from AoiMusic.core.bot import AyuBot
 from AoiMusic.core.dir import dirr
 from AoiMusic.core.git import git
