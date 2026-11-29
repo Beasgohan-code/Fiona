@@ -94,11 +94,11 @@ class RichEditFallbackTests(unittest.TestCase):
     caption nor plain text. The rich lane must be attempted whenever the HTML
     carries rich tags."""
 
-    def test_rich_edit_is_attempted_regardless_of_photo_cache(self):
+    def test_rich_edit_is_gated_on_the_photo_cache(self):
         source = (ROOT / "music/AoiMusic/utils/rich_msg.py").read_text(encoding="utf-8")
-        gate = 'if not is_photo and raw_html and _RICH_TAGS_RE.search(raw_html):'
-        self.assertNotIn(gate, source)  # stale cache must not skip the rich edit
-        self.assertIn("if raw_html and _RICH_TAGS_RE.search(raw_html):", source)
+        # 7808710 behaviour restored on user confirmation: cached photo
+        # messages take the caption-edit lane; rich edits only for non-photos.
+        self.assertIn('if not is_photo and raw_html and _RICH_TAGS_RE.search(raw_html):', source)
 
     def test_harem_keyboard_has_no_refresh_button(self):
         source = (ROOT / "waifu/aoiwaifu/modules/harem.py").read_text(encoding="utf-8")

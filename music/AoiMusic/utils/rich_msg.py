@@ -448,25 +448,14 @@ def _restore_code(html: str, stash) -> str:
     return html
 
 
-_BLOCK_NL = "\x00BLOCKNL\x00"
-_BLOCK_TAGS = (
-    r"h[1-6]|p|blockquote|ul|ol|li|pre|table|thead|tbody|tfoot|tr|th|td|"
-    r"hr|aside|section|div|figure|figcaption|dl|dt|dd|img|video"
-)
-_INTER_BLOCK_NL = re.compile(
-    r"(</?(?:" + _BLOCK_TAGS + r")\b[^>]*>)[ \t]*\n[ \t]*(?=</?(?:" + _BLOCK_TAGS + r")\b)"
-)
-
-
 def _nl_fix(html: str) -> str:
-    """Turn raw newlines into structure the rich lane actually renders.
+    """Rich paragraphs collapse newlines, so split them into real <p> blocks.
 
-    Rich renderers treat a raw newline as collapsible whitespace, so every
-    newline is lossy unless it is placed by a tag. Inside <p>…</p> a newline
-    becomes a paragraph boundary. Newlines between two *block-level* tags are
-    kept (blocks separate themselves; the plain lane renders them as blank
-    lines). Every remaining newline becomes a real <br> line break.
-    <code>/<pre> blocks keep literal newlines.
+    Line breaks inside <p>…</p> become </p><p> boundaries; <code>/<pre> blocks
+    (inline or standalone) keep their internal newlines.
+
+    Restored to the 7808710 behaviour after the 2508dde <br> rewrite was
+    verified broken on the live bot.
     """
     html = html.replace("\r\n", "\n").replace("\r", "\n")
     html, stash = _protect_code(html)
@@ -475,10 +464,6 @@ def _nl_fix(html: str) -> str:
         if seg.startswith("<p"):
             seg = re.sub(r"\n", "</p><p>", seg)
             seg = seg.replace("<p></p>", "")
-        else:
-            seg = _INTER_BLOCK_NL.sub(lambda m: m.group(1) + _BLOCK_NL, seg)
-            seg = seg.replace("\n", "<br>")
-            seg = seg.replace(_BLOCK_NL, "\n")
         out.append(seg)
     return _restore_code("".join(out), stash)
 
@@ -1208,11 +1193,7 @@ async def edit_rich(chat_id: int, message_id: int, html: str, reply_markup=None)
         _MSG_IS_PHOTO[key] = False
         return True
 
-    if raw_html and _RICH_TAGS_RE.search(raw_html):
-        # The photo cache is only a send-time hint; a stale entry must not
-        # silence the rich edit for rich messages (a rich message has neither
-        # a plain caption nor plain text, so the plain fallbacks cannot save
-        # it). Try the rich edit first in every case; it fails cheap.
+    if not is_photo and raw_html and _RICH_TAGS_RE.search(raw_html):
         if await _edit_rich_message(chat_id, message_id, raw_html, caller_markup):
             _MSG_IS_PHOTO[key] = False
             return True
