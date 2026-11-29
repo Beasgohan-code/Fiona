@@ -12,6 +12,7 @@ are not copied wholesale.
 | `/start`, `/ping`, `/help`, `/menu`, `/commands` | `/start`, `/ping`, `/help`, `/menu`, `/commands` |
 | `/balance`, `/bal`, `/daily`, `/givemoney`, `/rmmoney` | `/balance`, `/bal`, `/daily` and `/dailygift`; owner-only `/givemoney <user_id> <amount>` and `/rmmoney <user_id> <amount>` adjust collector coins |
 | `/spin` | `/spin` — Fiona-sized daily coin rewards; one atomic 24-hour claim per user |
+| `/jackpot` | `/jackpot` — 3 jackpot dice; score 16+ (6-6-4 or better) wins 2,000 coins, otherwise 5× dice score; max 2 plays per UTC day (atomic, Mongo-tracked) |
 | `/collection`, `/harem`, `/claimlist` | `/harem`, `/collection`, `/claimlist`; accepts an optional case-insensitive anime-title fragment, keeps it while paging, and renders the card in Summon-bot's layout — `🎒 <b>Name's Collection</b> (Total: N)` header, per-anime `<b>Anime</b>  owned/total` groups, `◈ <code>id</code> ⌠emoji⌡ name ×copies` rows, a `<b>Page: x/y</b>` footer, and `🌐` / `🎬` inline-switch plus `⬅️`/`🚫`/`➡️` nav buttons |
 | Wishlist management | Fiona's `/wishlist` / `/wish` views or adds to a character wishlist (up to 20 catalog IDs); `/unwish <id>` removes one |
 | Duplicate selling | Fiona's `/sell <character_id>` sells one spare copy while preserving your last copy; `/sellall` first previews duplicate-sale value and only sells duplicates with `/sellall confirm` |

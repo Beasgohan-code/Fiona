@@ -26,6 +26,7 @@ PRIVATE_COMMANDS = (
     ("rarity", "Browse the complete rarity catalog"),
     ("daily", "Claim your daily coin reward"),
     ("spin", "Claim your daily coin spin"),
+    ("jackpot", "Roll the jackpot dice"),
     ("achievements", "View your collector milestones"),
     ("pincharacter", "Pin a character in your collection"),
     ("unpincharacter", "Unpin a collection character"),

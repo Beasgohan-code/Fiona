@@ -43,6 +43,7 @@ HELP_DATA = {
             "• `/dailygift` or `/daily` — Claim your daily coin reward and build a streak\n"
             "• `/streak` — View your current and longest daily reward streak\n"
             "• `/spin` — Claim one 24-hour coin spin\n"
+            "• `/jackpot` — Roll 3 jackpot dice: score 16+ (6-6-4 or better) for a 2,000-coin jackpot, otherwise win 5× your dice score (2 plays per day)\n"
             "• `/weekly` — Claim your weekly coin reward\n"
             "• `/pay <amount>` — Send coins to another user (reply or pass ID/@username)\n"
             "• `/shop` — Buy characters with coins\n"
