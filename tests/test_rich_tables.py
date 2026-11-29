@@ -86,3 +86,36 @@ class RichTableTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RichEditFallbackTests(unittest.TestCase):
+    """The 'Find collectors' caption never updated: rich edits were gated on a
+    send-time is_photo cache miss, and rich messages have neither a native
+    caption nor plain text. The rich lane must be attempted whenever the HTML
+    carries rich tags."""
+
+    def test_rich_edit_is_attempted_regardless_of_photo_cache(self):
+        source = (ROOT / "music/AoiMusic/utils/rich_msg.py").read_text(encoding="utf-8")
+        gate = 'if not is_photo and raw_html and _RICH_TAGS_RE.search(raw_html):'
+        self.assertNotIn(gate, source)  # stale cache must not skip the rich edit
+        self.assertIn("if raw_html and _RICH_TAGS_RE.search(raw_html):", source)
+
+    def test_harem_keyboard_has_no_refresh_button(self):
+        source = (ROOT / "waifu/aoiwaifu/modules/harem.py").read_text(encoding="utf-8")
+        self.assertNotIn("callback_data=f'harem_refresh:", source)
+        # stale-card handler is intentionally kept so old buttons still respond
+        self.assertIn("^harem_refresh:", source)
+
+    def test_collectors_falls_back_to_a_reply_when_edit_fails(self):
+        source = (ROOT / "waifu/aoiwaifu/modules/check.py").read_text(encoding="utf-8")
+        self.assertIn("reply_panel(callback_query.message, caption)", source)
+
+    def test_rich_lanes_forward_the_callers_reply_markup(self):
+        source = RICH_MSG.read_text(encoding="utf-8")
+        # caller keyboard captured before tg-button extraction merges tag buttons
+        self.assertEqual(source.count("caller_markup = reply_markup"), 2)
+        # both send and edit rich lanes receive it (rich messages carry keyboards)
+        self.assertIn("reply_markup=caller_markup", source)
+        self.assertIn("_edit_rich_message(chat_id, message_id, raw_html, caller_markup)", source)
+        # rich API calls only pass reply_markup when one is provided
+        self.assertEqual(source.count('kw = {"reply_markup": reply_markup} if reply_markup is not None else {}'), 2)

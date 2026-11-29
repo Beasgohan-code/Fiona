@@ -448,18 +448,37 @@ def _restore_code(html: str, stash) -> str:
     return html
 
 
-def _nl_fix(html: str) -> str:
-    """Rich paragraphs collapse newlines, so split them into real <p> blocks.
+_BLOCK_NL = "\x00BLOCKNL\x00"
+_BLOCK_TAGS = (
+    r"h[1-6]|p|blockquote|ul|ol|li|pre|table|thead|tbody|tfoot|tr|th|td|"
+    r"hr|aside|section|div|figure|figcaption|dl|dt|dd|img|video"
+)
+_INTER_BLOCK_NL = re.compile(
+    r"(</?(?:" + _BLOCK_TAGS + r")\b[^>]*>)[ \t]*\n[ \t]*(?=</?(?:" + _BLOCK_TAGS + r")\b)"
+)
 
-    Line breaks inside <p>…</p> become </p><p> boundaries; <code>/<pre> blocks
-    (inline or standalone) keep their internal newlines.
+
+def _nl_fix(html: str) -> str:
+    """Turn raw newlines into structure the rich lane actually renders.
+
+    Rich renderers treat a raw newline as collapsible whitespace, so every
+    newline is lossy unless it is placed by a tag. Inside <p>…</p> a newline
+    becomes a paragraph boundary. Newlines between two *block-level* tags are
+    kept (blocks separate themselves; the plain lane renders them as blank
+    lines). Every remaining newline becomes a real <br> line break.
+    <code>/<pre> blocks keep literal newlines.
     """
+    html = html.replace("\r\n", "\n").replace("\r", "\n")
     html, stash = _protect_code(html)
     out = []
     for seg in _P_SEG_RE.split(html):
         if seg.startswith("<p"):
             seg = re.sub(r"\n", "</p><p>", seg)
             seg = seg.replace("<p></p>", "")
+        else:
+            seg = _INTER_BLOCK_NL.sub(lambda m: m.group(1) + _BLOCK_NL, seg)
+            seg = seg.replace("\n", "<br>")
+            seg = seg.replace(_BLOCK_NL, "\n")
         out.append(seg)
     return _restore_code("".join(out), stash)
 
@@ -901,7 +920,7 @@ _RICH_TAGS_RE = re.compile(
 )
 
 
-async def _send_rich_message(chat_id: int, html: str, reply_to: int | None = None):
+async def _send_rich_message(chat_id: int, html: str, reply_to: int | None = None, reply_markup=None):
     """Send as a real Bot API 10.3 rich message (buttons stay in the message).
 
     cbgram builds InputRichMessageHTML straight from the string when
@@ -914,11 +933,13 @@ async def _send_rich_message(chat_id: int, html: str, reply_to: int | None = Non
 
     reply_parameters = ReplyParameters(message_id=int(reply_to)) if reply_to else None
     try:
+        kw = {"reply_markup": reply_markup} if reply_markup is not None else {}
         return await _client().send_rich_message(
             chat_id=chat_id,
             rich_text=html,
             parse_mode=ParseMode.HTML,
             reply_parameters=reply_parameters,
+            **kw,
         )
     except Exception as exc:  # noqa: BLE001 — rejection is a valid outcome, fall back
         log.warning(
@@ -928,16 +949,18 @@ async def _send_rich_message(chat_id: int, html: str, reply_to: int | None = Non
         return None
 
 
-async def _edit_rich_message(chat_id: int, message_id: int, html: str) -> bool:
+async def _edit_rich_message(chat_id: int, message_id: int, html: str, reply_markup=None) -> bool:
     """Edit as a real Bot API 10.3 rich message. False when Telegram rejects it."""
     from pyrogram.enums import ParseMode
 
     try:
+        kw = {"reply_markup": reply_markup} if reply_markup is not None else {}
         await _client().edit_message_text(
             chat_id=chat_id,
             message_id=int(message_id),
             rich_text=html,
             rich_text_parse_mode=ParseMode.HTML,
+            **kw,
         )
         return True
     except Exception as exc:  # noqa: BLE001
@@ -967,8 +990,9 @@ async def send_rich(
     from pyrogram.errors import ChannelPrivate, ChatWriteForbidden
     from pyrogram.types import ReplyParameters
 
-    raw_html = html
-    html, reply_markup = _extract_inline_keyboard(html, reply_markup)
+    raw_html = _nl_fix(html)
+    caller_markup = reply_markup  # rich lane renders embedded tg-button tags itself
+    html, reply_markup = _extract_inline_keyboard(raw_html, reply_markup)
     tg_html, img_url = _rich_html_to_tg_html(_drop_bad_imgs(html))
     if not tg_html and not img_url:
         return None
@@ -1003,7 +1027,9 @@ async def send_rich(
                 _mark_bad_imgs(html)
 
         if not img_url and raw_html and _RICH_TAGS_RE.search(raw_html):
-            sent = await _send_rich_message(chat_id, raw_html, reply_to=reply_to)
+            sent = await _send_rich_message(
+                chat_id, raw_html, reply_to=reply_to, reply_markup=caller_markup
+            )
             if sent is not None:
                 mid = int(sent.id)
                 _MSG_IS_PHOTO[(int(chat_id), mid)] = False
@@ -1107,8 +1133,9 @@ async def edit_rich(chat_id: int, message_id: int, html: str, reply_markup=None)
     if not message_id:
         return False
 
-    raw_html = html
-    html, reply_markup = _extract_inline_keyboard(html, reply_markup)
+    raw_html = _nl_fix(html)
+    caller_markup = reply_markup  # rich lane renders embedded tg-button tags itself
+    html, reply_markup = _extract_inline_keyboard(raw_html, reply_markup)
     tg_html, img_url = _rich_html_to_tg_html(_drop_bad_imgs(html))
     if not tg_html:
         return False
@@ -1142,8 +1169,12 @@ async def edit_rich(chat_id: int, message_id: int, html: str, reply_markup=None)
         _MSG_IS_PHOTO[key] = False
         return True
 
-    if not is_photo and raw_html and _RICH_TAGS_RE.search(raw_html):
-        if await _edit_rich_message(chat_id, message_id, raw_html):
+    if raw_html and _RICH_TAGS_RE.search(raw_html):
+        # The photo cache is only a send-time hint; a stale entry must not
+        # silence the rich edit for rich messages (a rich message has neither
+        # a plain caption nor plain text, so the plain fallbacks cannot save
+        # it). Try the rich edit first in every case; it fails cheap.
+        if await _edit_rich_message(chat_id, message_id, raw_html, caller_markup):
             _MSG_IS_PHOTO[key] = False
             return True
         log.warning(

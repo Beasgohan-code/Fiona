@@ -129,6 +129,16 @@ async def who_have_it(client, callback_query):
                 logger.warning(f'edit_inline_text failed for collectors card: {exc}')
     else:
         edited = await edit_panel(callback_query.message, caption)
+        if not edited:
+            # Rich-lane edit can fail for richly-sent cards; guarantee the
+            # collector list still reaches the user as a fresh reply.
+            try:
+                await reply_panel(callback_query.message, caption)
+            except Exception as exc:
+                logger.warning(f'collectors reply fallback failed: {exc}')
+                edited = False
+            else:
+                edited = True
 
     if edited:
         await callback_query.answer()

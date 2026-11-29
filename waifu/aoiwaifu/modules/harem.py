@@ -344,12 +344,6 @@ async def display_harem(client, message, user_id, page, filter_rarity, is_initia
                     style='SUCCESS',
                     switch_inline_query_current_chat=f'collection.{user_id}.AMV',
                 ),
-                premium_button(
-                    tr('Refresh', lang),
-                    emoji='REFRESH',
-                    style='PRIMARY',
-                    callback_data=f'harem_refresh:{page}:{user_id}:{filter_rarity or "None"}',
-                ),
             ],
         ]
         noop_callback = 'harem_page_indicator:noop'
