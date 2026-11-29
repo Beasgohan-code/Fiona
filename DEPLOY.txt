@@ -152,3 +152,17 @@ done — see docs/SUDO.md for the exact power matrix, the /seditsudo caveat
 role. /spawn needs VIP or the owner. The waifu OWNER_ID always bypasses
 every power check. The optional EXTRA_ADMIN_ID env var grants one extra
 second-admin bypass account alongside OWNER_ID.
+
+SETS BACKFILL (ONE-OFF)
+----------------------
+Users who completed an anime set before the sets feature shipped never
+received the badge or the 2,500-coin payout. From the deployed host, with
+the usual environment variables set:
+
+    python backfill_sets.py              # dry run — reports only, writes nothing
+    python backfill_sets.py --limit 25   # dry run over the first 25 users
+    python backfill_sets.py --apply      # actually pay out + add badges
+
+The script is idempotent (atomic $ne guard), so re-running it is safe —
+users already badged for a set are never paid twice. Run the dry run
+first, eyeball the counts, then apply.

@@ -66,6 +66,19 @@ def completed_titles(rows):
     return [r["anime"] for r in rows if r["complete"]]
 
 
+def pending_set_awards(characters, catalog_counts, already_completed):
+    """Pure: which complete sets still lack a badge for this user?
+
+    ``characters`` — the user's stored list; ``catalog_counts`` —
+    {anime_title: catalog_total}; ``already_completed`` — titles already in
+    the user's ``anime_sets_completed`` list. Used by the legacy backfill
+    (and unit-tested directly).
+    """
+    rows = set_progress(characters, catalog_counts)
+    done = {str(t).strip() for t in (already_completed or [])}
+    return [r["anime"] for r in rows if r["complete"] and r["anime"] not in done]
+
+
 async def fetch_catalog_counts(anime_titles):
     """Count catalog characters per anime title (exact match, like /harem)."""
     titles = list(dict.fromkeys(anime_titles))
