@@ -100,40 +100,91 @@ async def _top_collectors(blocked):
     ]).to_list(length=10)
 
 
-async def _personal_standing(user_id, blocked):
-    """(cards, global position, total ranked collectors) for one user."""
+_AMV_EXPR = {'$size': {'$filter': {'input': {'$ifNull': ['$characters', []]}, 'as': 'character', 'cond': {'$eq': ['$$character.rarity', '🎥 AMV Edition']}}}}
+_METRIC_SPECS = {
+    'characters': ({'$size': {'$ifNull': ['$characters', []]}}, '💠', 'cards'),
+    'balance': ('$balance', '💰', 'coins'),
+    'tokens': ('$tokens', '⭐', 'stars'),
+    'amv': (_AMV_EXPR, '🎥', 'AMV Editions'),
+}
+
+
+async def _personal_metric(user_id, blocked, metric):
+    """(value, global position, total ranked collectors) for one user, one metric.
+
+    Returns None on any error so the caption just omits the standing line —
+    the table itself always renders.
+    """
+    spec = _METRIC_SPECS.get(metric)
+    if not spec or not user_id:
+        return None
+    expr = spec[0]
     try:
-        me = await user_collection.aggregate([
-            {'$match': {'id': int(user_id)}},
-            {'$project': {'_id': 0, 'char_count': {'$size': {'$ifNull': ['$characters', []]}}}},
-        ]).to_list(length=1)
-        my_count = int(me[0]['char_count']) if me else 0
+        me = await user_collection.find_one(
+            {'id': int(user_id)},
+            {'characters': 1, 'balance': 1, 'tokens': 1},
+        ) or {}
+        chars = me.get('characters') or []
+        if metric == 'characters':
+            my_value = len(chars)
+        elif metric == 'balance':
+            my_value = int(me.get('balance', 0) or 0)
+        elif metric == 'tokens':
+            my_value = int(me.get('tokens', 0) or 0)
+        else:  # amv
+            my_value = sum(
+                1 for c in chars
+                if isinstance(c, dict) and c.get('rarity') == '🎥 AMV Edition'
+            )
         ahead = await user_collection.aggregate([
             {'$match': {'id': {'$nin': blocked}}},
-            _CHAR_COUNT_PROJECT,
-            {'$match': {'char_count': {'$gt': my_count}}},
+            {'$project': {'_id': 0, 'v': expr}},
+            {'$match': {'v': {'$gt': my_value}}},
             {'$count': 'n'},
         ]).to_list(length=1)
         position = (int(ahead[0]['n']) if ahead else 0) + 1
         total = await user_collection.count_documents({'id': {'$nin': blocked}})
-        return my_count, position, int(total or 0)
+        return my_value, position, int(total or 0)
     except Exception:
         return None
 
 
-def _personal_line(standing):
+def _standing_line(standing, symbol, noun):
+    """One-line personal-standing callout (top-10 celebration when relevant)."""
     if not standing:
         return ''
-    count, position, total = standing
+    value, position, total = standing
     if position <= 10:
-        return f'\n🎉 <b>You are in the top 10</b> — <code>{count:,}</code> cards to your name.\n'
-    return f'\n🎯 <b>Your rank:</b> <code>#{position:,}</code> of <code>{total:,}</code> · <code>{count:,}</code> cards\n'
+        return f'🎉 <b>You are in the top 10</b> — {symbol} <code>{value:,}</code> {noun}'
+    return (f'🎯 <b>Your rank:</b> <code>#{position:,}</code> of <code>{total:,}</code> · '
+            f'{symbol} <code>{value:,}</code> {noun}')
+
+
+def _standing_callout(standing, symbol, noun):
+    line = _standing_line(standing, symbol, noun)
+    return f'<blockquote>{line}</blockquote>\n' if line else ''
+
+
+async def _personal_standing(user_id, blocked):
+    """Back-compat wrapper: (cards, position, total) for the Collectors tab."""
+    return await _personal_metric(user_id, blocked, 'characters')
+
+
+def _personal_line(standing):
+    if not standing:
+        return '\n'
+    value, position, total = standing
+    if position <= 10:
+        return f'\n🎉 <b>You are in the top 10</b> — <code>{value:,}</code> cards to your name.\n'
+    return f'\n🎯 <b>Your rank:</b> <code>#{position:,}</code> of <code>{total:,}</code> · <code>{value:,}</code> cards\n'
 
 
 async def _collector_caption(client, highlight_id=None):
     blocked = await _blocked_ids()
     data = await _top_collectors(blocked)
     caption = leaderboard_header('GLOBAL COLLECTOR RANK', 'The top 10 Nyxa collectors')
+    standing = await _personal_metric(highlight_id, blocked, 'characters') if highlight_id else None
+    caption += _standing_callout(standing, '💠', 'cards')
     if not data:
         caption += '🌸 <i>No collectors yet. Be the first to claim the crown!</i>\n'
     else:
@@ -151,8 +202,6 @@ async def _collector_caption(client, highlight_id=None):
             for i, (user, name) in enumerate(zip(data, names, strict=False), start=1)
         ]
         caption += _rank_table(rows, 'CARDS') + '\n'
-        if highlight_id is not None:
-            caption += _personal_line(await _personal_standing(highlight_id, blocked))
     caption += '\n<i>Every character counts. Keep collecting and climb the leaderboard! ✨</i>'
     return caption
 
@@ -230,6 +279,11 @@ async def mtop_callback(client, callback_query):
     blocked_ids = await _blocked_ids()
     top_users = await user_collection.find({'id': {'$nin': blocked_ids}}).sort('balance', -1).limit(10).to_list(length=10)
     caption = leaderboard_header('COIN CHAMPIONS', 'The richest collectors')
+    highlight = callback_query.from_user.id if callback_query.from_user else None
+    caption += _standing_callout(
+        await _personal_metric(highlight, blocked_ids, 'balance') if highlight else None,
+        '💰', 'coins',
+    )
     if not top_users:
         caption += '🌸 <i>No coin rankings available yet.</i>\n'
     else:
@@ -253,6 +307,10 @@ async def dollars_callback(client, callback_query):
     top_users = await user_collection.find({'id': {'$nin': blocked_ids}}).sort('tokens', -1).limit(10).to_list(length=10)
     caption = leaderboard_header('STAR LEADERBOARD', 'Top holders of Nyxa stars')
     highlight = callback_query.from_user.id if callback_query.from_user else None
+    caption += _standing_callout(
+        await _personal_metric(highlight, blocked_ids, 'tokens') if highlight else None,
+        '⭐', 'stars',
+    )
     if not top_users:
         caption += '🌸 <i>No star rankings available yet.</i>\n'
     else:
@@ -270,6 +328,10 @@ async def amv_callback(client, callback_query):
     leaderboard_data = await cursor.to_list(length=10)
     caption = leaderboard_header('AMV COLLECTION', 'Top collectors of AMV Edition characters 🎥')
     highlight = callback_query.from_user.id if callback_query.from_user else None
+    caption += _standing_callout(
+        await _personal_metric(highlight, blocked_ids, 'amv') if highlight else None,
+        '🎥', 'AMV Editions',
+    )
     if not leaderboard_data:
         caption += '🌸 <i>No AMV Edition characters collected yet. Be the first!</i>\n'
     else:
