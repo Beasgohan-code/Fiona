@@ -46,6 +46,8 @@ HELP_DATA = {
             "• `/jackpot` — Roll 3 jackpot dice: score 16+ (6-6-4 or better) for a 2,000-coin jackpot, otherwise win 5× your dice score (2 plays per day)\n"
             "• `/sets` — Collection sets: view per-anime completion, finish a set for 2,500 coins & a permanent badge\n"
             "• `/weekly` — Claim your weekly coin reward\n"
+            "• `/bio` — Put Nyxa's @username in your Telegram bio, run `/bio`: one-time +8 ⭐ + 20,000 💰\n"
+            "• `/exchange <stars>` (alias `/exch`) — Convert Stars to coins (1 ⭐ = 1,000 💰, min 100 ⭐)\n"
             "• `/pay <amount>` — Send coins to another user (reply or pass ID/@username)\n"
             "• `/shop` — Buy characters with coins\n"
             "• `/sell <character_id>` — Sell one extra copy while keeping your last copy safe\n"
@@ -73,7 +75,7 @@ HELP_DATA = {
             "• `/trade <your_char_id> <their_char_id>` — Reply to a user to propose a trade\n"
             "• `/gift <char_id>` — Reply to a user to gift a character\n"
             "• `/redeem <code>` — Redeem a character code\n"
-            "• `/refer` — Invite friends and earn coin rewards"
+            "• `/refer` — Invite friends and earn 25 ⭐ + 1,000 💰 per referral"
         ),
     },
     "auction": {
