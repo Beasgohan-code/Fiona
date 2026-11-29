@@ -37,6 +37,14 @@ class RichMessageIntegrationTests(unittest.TestCase):
         self.assertIn("send_photo", src)  # image lane untouched
         self.assertIn("def _truncate_tg_html", src)  # caption 1024 guard
 
+    def test_send_rich_tries_rich_message_before_compact_photo_lane(self):
+        src = RICH_MSG.read_text(encoding="utf-8")
+        start = src.index("async def send_rich")
+        end = src.index("async def send_rich_draft", start)
+        block = src[start:end]
+        self.assertLess(block.index("_send_rich_message("), block.index("send_photo("))
+        self.assertIn("Phase 1", block)
+
     def test_plain_fallback_queue_keeps_keyboard(self):
         src = RICH_MSG.read_text(encoding="utf-8")
         # the photo/plain lanes must still receive the extracted markup
