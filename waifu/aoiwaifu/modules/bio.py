@@ -33,6 +33,14 @@ def _mentions_bot(bio: str, username: str) -> bool:
     )
 
 
+def bio_instructions_body(username: str) -> str:
+    """Shared 'add the bot to your bio' instructions used by /bio and the wallet card."""
+    return (
+        f"Add <code>@{username}</code> to your Telegram bio and save it, then run <code>/bio</code> again.\n\n"
+        f"🎁 <b>Reward:</b> <code>+{BIO_BONUS_STARS} ⭐ Stars</code> + <code>+{BIO_BONUS_COINS:,}</code> coins — one-time only."
+    )
+
+
 async def _get_bot_username(client) -> str:
     me = getattr(client, "me", None)
     if me and getattr(me, "username", None):
@@ -69,10 +77,7 @@ async def bio_bonus_command(client, message):
         return await reply_notice(message, tr("⚠️ Couldn't read your Telegram bio right now. Please try again in a moment.", lang))
 
     if not _mentions_bot(bio, username):
-        body = (
-            f"Add <code>@{username}</code> to your Telegram bio and save it, then run <code>/bio</code> again.\n\n"
-            f"🎁 <b>Reward:</b> <code>+{BIO_BONUS_STARS} ⭐ Stars</code> + <code>+{BIO_BONUS_COINS:,}</code> coins — one-time only."
-        )
+        body = bio_instructions_body(username)
         return await reply_panel(
             message,
             premium_text(rich_card("Bio bonus", rich_quote(tr(body, lang)), "📝")),

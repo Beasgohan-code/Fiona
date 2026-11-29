@@ -3,24 +3,31 @@
 from aoiwaifu.unit.rich_ui import (
     send_panel,
     reply_panel,
+    edit_panel,
     premium_text,
+    premium_button,
     rich_card,
     rich_quote,
     reply_notice,
 )
+from aoiwaifu.modules.bio import bio_instructions_body, _get_bot_username
 from datetime import date, datetime, timedelta
 import html
 import time
 from pymongo import ReturnDocument
 from pyrogram import Client, enums, filters
 from pyrogram.errors import PeerIdInvalid
-from pyrogram.types import Message
+from pyrogram.types import InlineKeyboardMarkup, Message
 
 from aoiwaifu import app, user_collection
 from aoiwaifu.admin.blocklist import is_user_blocklisted
 from aoiwaifu.unit.aoi_lang import get_effective_lang, t, tr, tr_panel
+import logging
+
 from aoiwaifu.unit import store_db as _store_db
 from aoiwaifu.unit import store_logic as _store_logic
+
+logger = logging.getLogger(__name__)
 
 # Stars → Coins exchange: 1 Star = 1,000 coins; minimum 100 Stars per trade.
 STARS_PER_COIN = 1000
@@ -283,6 +290,30 @@ async def weekly_gift(client: Client, message: Message):
     await reply_panel(message,premium_text(tr(card, lang)), parse_mode=enums.ParseMode.HTML)
 
 
+def _wallet_keyboard(user_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([[
+        premium_button("Exchange", emoji="COIN", callback_data=f"wallet:exchange:{user_id}"),
+        premium_button("Bio bonus", emoji="STAR", callback_data=f"wallet:bio:{user_id}"),
+    ]])
+
+
+async def _wallet_panel(user_id: int, first_name: str, lang: str):
+    user_balance, user_tokens = await get_balance(user_id)
+    user_name = html.escape(first_name or "User")
+    card = rich_card(
+        "Collector wallet",
+        rich_quote(
+            f"👤 <b>{user_name}</b>\n"
+            f"💰 Coins: <code>{user_balance:,}</code>\n"
+            f"⭐ Stars: <code>{user_tokens:,}</code>\n\n"
+            f"💱 <i>1 ⭐ = {STARS_PER_COIN:,} 💰 · /exchange (min {MIN_EXCHANGE_STARS})</i>\n"
+            f"💫 <i>/bio → +8 ⭐ + 20,000 💰</i>"
+        ),
+        "👛",
+    )
+    return card, _wallet_keyboard(user_id)
+
+
 @app.on_message(filters.command(["balance", "bal"]))
 async def balance(client: Client, message: Message):
     user_id = message.from_user.id
@@ -290,18 +321,43 @@ async def balance(client: Client, message: Message):
         return
     lock[user_id] = time.time()
     lang = await get_effective_lang(message, user_id=user_id)
-    user_balance, user_tokens = await get_balance(user_id)
-    user_name = html.escape(message.from_user.first_name or "User")
-    response = rich_card(
-        "Collector wallet",
-        rich_quote(
-            f"👤 <b>{user_name}</b>\n"
-            f"💰 Coins: <code>{user_balance:,}</code>\n"
-            f"⭐ Stars: <code>{user_tokens:,}</code>"
-        ),
-        "👛",
-    )
-    await reply_panel(message,premium_text(tr(response, lang)), parse_mode=enums.ParseMode.HTML)
+    card, keyboard = await _wallet_panel(user_id, message.from_user.first_name, lang)
+    await reply_panel(message, premium_text(tr(card, lang)), parse_mode=enums.ParseMode.HTML, reply_markup=keyboard)
+
+
+@app.on_callback_query(filters.regex(r"^wallet:(exchange|bio|back):(\d+)$"))
+async def wallet_panel_callback(client: Client, callback_query):
+    lang = await get_effective_lang(callback_query)
+    action, owner_raw = callback_query.matches[0].groups()
+    target_user_id = int(owner_raw)
+    if getattr(callback_query.from_user, "id", None) != target_user_id:
+        await callback_query.answer(tr("This wallet panel is not yours!", lang), show_alert=True)
+        return
+    if action == "back":
+        card, keyboard = await _wallet_panel(target_user_id, callback_query.from_user.first_name, lang)
+        await edit_panel(callback_query.message, premium_text(tr(card, lang)), reply_markup=keyboard)
+        await callback_query.answer()
+        return
+    back = InlineKeyboardMarkup([[
+        premium_button("Back to wallet", emoji="BACK_ARROW", callback_data=f"wallet:back:{target_user_id}"),
+    ]])
+    if action == "exchange":
+        body = (
+            "💱 <b>Stars → Coins exchange</b>\n\n"
+            "<code>/exchange &lt;stars&gt;</code> — convert Stars into coins.\n"
+            f"• <b>Rate:</b> 1 ⭐ = <code>{STARS_PER_COIN:,}</code> coins\n"
+            f"• <b>Minimum:</b> <code>{MIN_EXCHANGE_STARS}</code> ⭐ per exchange\n"
+            f"• Example: <code>/exchange {MIN_EXCHANGE_STARS}</code> → <code>{MIN_EXCHANGE_STARS * STARS_PER_COIN:,}</code> coins"
+        )
+        card = rich_card("Exchange", rich_quote(tr(body, lang)), "💱")
+    else:
+        username = await _get_bot_username(client)
+        if not username:
+            await callback_query.answer(tr("The bio bonus is unavailable right now.", lang), show_alert=True)
+            return
+        card = rich_card("Bio bonus", rich_quote(tr(bio_instructions_body(username), lang)), "📝")
+    await edit_panel(callback_query.message, premium_text(tr(card, lang)), reply_markup=back)
+    await callback_query.answer()
 
 
 @app.on_message(filters.command("pay"))
@@ -374,11 +430,25 @@ async def pay(client: Client, message: Message):
             await reply_notice(message, tr("❌ Insufficient balance.", lang))
             return
 
-        await user_collection.update_one(
-            {"id": recipient_id},
-            {"$inc": {"balance": amount}},
-            upsert=True,
-        )
+        try:
+            await user_collection.update_one(
+                {"id": recipient_id},
+                {"$inc": {"balance": amount}},
+                upsert=True,
+            )
+        except Exception as exc:
+            # The sender's debit already went through — put it back so the
+            # coins never vanish from the economy.
+            logger.exception("Pay rollback: credit to %s failed; refunding sender %s +%s: %s", recipient_id, sender_id, amount, exc)
+            try:
+                await user_collection.update_one(
+                    {"id": sender_id},
+                    {"$inc": {"balance": amount}},
+                )
+            except Exception:
+                logger.exception("Pay rollback FAILED; %s coins are missing (sender %s)", amount, sender_id)
+            await reply_notice(message, tr("❌ The payment failed — you were not charged.", lang))
+            return
         sender_name = html.escape(message.from_user.first_name or "User")
         safe_recipient = html.escape(str(recipient_name))
         payment_card = rich_card(
