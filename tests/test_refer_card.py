@@ -12,7 +12,6 @@ EXPECTED_KWARGS = {
     "ref_dollars": 25,
     "ref_coins": 1000,
     "referrals_count": 0,
-    "char_milestone_status": "🌟 0 Referrals",
     "total_dollars": 0,
     "total_coins": 0,
     "history_block": "  <i>none</i>",

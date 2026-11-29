@@ -58,7 +58,6 @@ async def build_referral_text(bot_username: str, user_id: int, referrals_count: 
     total_dollars = referrals_count * REFERRAL_DOLLARS
     total_coins = referrals_count * REFERRAL_COINS
     ref_link = f'https://t.me/{bot_username}?start=ref_{user_id}'
-    char_milestone_status = f'🌟 <code>{referrals_count} Referrals</code>'
     cursor = referrals_collection.find({'referrer_id': user_id}).sort('created_at', -1).limit(5)
     recent_refs = await cursor.to_list(length=5)
     if recent_refs:
@@ -72,7 +71,7 @@ async def build_referral_text(bot_username: str, user_id: int, referrals_count: 
         history_block = '\n'.join(history_lines)
     else:
         history_block = '  <i>No referrals yet — share your link below!</i>'
-    text = t('refer_caption', lang, ref_dollars=REFERRAL_DOLLARS, ref_coins=REFERRAL_COINS, referrals_count=referrals_count, char_milestone_status=char_milestone_status, total_dollars=total_dollars, total_coins=total_coins, history_block=history_block, ref_link=ref_link)
+    text = t('refer_caption', lang, ref_dollars=REFERRAL_DOLLARS, ref_coins=REFERRAL_COINS, referrals_count=referrals_count, total_dollars=total_dollars, total_coins=total_coins, history_block=history_block, ref_link=ref_link)
     return text
 
 def build_referral_keyboard(bot_username: str, user_id: int) -> InlineKeyboardMarkup:
