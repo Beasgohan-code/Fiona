@@ -16,11 +16,32 @@ from datetime import datetime
 from pyrogram import Client, filters, enums
 from pyrogram.types import InlineKeyboardMarkup, CallbackQuery
 from pyrogram.errors import MessageNotModified
+import logging
 from aoiwaifu import app, user_collection, db, GLOG
+logger = logging.getLogger(__name__)
 referrals_collection = db['referrals']
 REFERRAL_DOLLARS = 25
 REFERRAL_COINS = 1000
-SECOND_CHAR_REFERRALS_REQUIRED = 10
+_referral_index_ready = False
+
+async def _ensure_referral_indexes() -> None:
+    """Best-effort unique index on referred_id (partial: numbers only).
+
+    Makes the $setOnInsert claim in process_referral race-proof for new
+    referrals; legacy docs keep NULLs out of the index via the partial filter.
+    """
+    global _referral_index_ready
+    if _referral_index_ready:
+        return
+    try:
+        await referrals_collection.create_index(
+            'referred_id',
+            unique=True,
+            partialFilterExpression={'referred_id': {'$type': 'number'}},
+        )
+        _referral_index_ready = True
+    except Exception as exc:
+        logger.warning('Referral index setup skipped: %s', exc)
 
 async def _get_bot_username(client: Client) -> str:
     if getattr(client, 'me', None) and getattr(client.me, 'username', None):
@@ -82,6 +103,9 @@ async def refer_command(client: Client, message):
 @app.on_callback_query(filters.regex('^refer_refresh:(\\d+)$'))
 async def refer_refresh_callback(client: Client, callback_query: CallbackQuery):
     target_user_id = int(callback_query.matches[0].group(1))
+    if getattr(callback_query.from_user, 'id', None) != target_user_id:
+        await callback_query.answer('This referral card belongs to someone else.', show_alert=True)
+        return
     user_doc = await user_collection.find_one({'id': target_user_id})
     referrals_count = int(user_doc.get('referrals_count') or 0) if user_doc else 0
     bot_username = await _get_bot_username(client)
@@ -101,6 +125,9 @@ async def refer_refresh_callback(client: Client, callback_query: CallbackQuery):
 async def refer_list_callback(client: Client, callback_query: CallbackQuery):
     lang = await get_effective_lang(callback_query)
     target_user_id = int(callback_query.matches[0].group(1))
+    if getattr(callback_query.from_user, 'id', None) != target_user_id:
+        await callback_query.answer('This referral card belongs to someone else.', show_alert=True)
+        return
     cursor = referrals_collection.find({'referrer_id': target_user_id}).sort('created_at', -1).limit(25)
     records = await cursor.to_list(length=25)
     bot_username = await _get_bot_username(client)
@@ -153,15 +180,13 @@ async def process_referral(client: Client, new_user, ref_arg: str, is_new_start:
     new_user_id = new_user.id
     if not referrer_id or referrer_id == new_user_id:
         return
-    already_ref = await referrals_collection.find_one({'referred_id': new_user_id})
-    if already_ref:
-        return
     existing_user = await user_collection.find_one({'id': new_user_id})
     if existing_user and existing_user.get('referred_by'):
         return
     if not is_new_start and existing_user:
         if len(existing_user.get('characters', [])) > 0 or existing_user.get('balance', 0) > 100:
             return
+    await _ensure_referral_indexes()
     referrer_doc = await user_collection.find_one({'id': referrer_id})
     referrer_name = (referrer_doc.get('first_name') if referrer_doc else None) or ''
     if not referrer_name:
@@ -175,23 +200,27 @@ async def process_referral(client: Client, new_user, ref_arg: str, is_new_start:
     date_str = datetime.utcnow().strftime('%d %b %Y, %H:%M UTC')
     new_user_name = str(new_user.first_name or 'User')
     new_user_uname = str(new_user.username or '')
-    await referrals_collection.insert_one({'referrer_id': referrer_id, 'referrer_name': referrer_name, 'referred_id': new_user_id, 'referred_name': new_user_name, 'referred_username': new_user_uname, 'dollars': REFERRAL_DOLLARS, 'coins': REFERRAL_COINS, 'created_at': now, 'date_str': date_str})
+    claim = await referrals_collection.update_one(
+        {'referred_id': new_user_id},
+        {'$setOnInsert': {'referrer_id': referrer_id, 'referrer_name': referrer_name, 'referred_id': new_user_id, 'referred_name': new_user_name, 'referred_username': new_user_uname, 'dollars': REFERRAL_DOLLARS, 'coins': REFERRAL_COINS, 'created_at': now, 'date_str': date_str}},
+        upsert=True,
+    )
+    if getattr(claim, 'upserted_id', None) is None:
+        # Already referred (possibly a concurrent /start) — never double-pay.
+        return
     await user_collection.update_one({'id': new_user_id}, {'$set': {'referred_by': referrer_id, 'referred_by_name': referrer_name, 'referred_at': date_str}}, upsert=True)
     await user_collection.update_one({'id': referrer_id}, {'$inc': {'tokens': REFERRAL_DOLLARS, 'balance': REFERRAL_COINS, 'referrals_count': 1}, '$push': {'referral_history': {'user_id': new_user_id, 'name': new_user_name, 'username': new_user_uname, 'date': date_str}}}, upsert=True)
     updated_ref_doc = await user_collection.find_one({'id': referrer_id})
     new_count = int(updated_ref_doc.get('referrals_count', 1)) if updated_ref_doc else 1
     safe_new_name = html.escape(new_user_name)
     safe_ref_name = html.escape(referrer_name)
-    milestone_note = ''
-    if new_count >= SECOND_CHAR_REFERRALS_REQUIRED:
-        milestone_note = ''
     notify_referrer_text = premium_text(rich_card(
         "New referral joined",
         f'👤 <b>Invited user:</b> <a href="tg://user?id={new_user_id}"><b>{safe_new_name}</b></a> (<code>{new_user_id}</code>)\n'
         f'📅 <b>Date:</b> <code>{date_str}</code>\n\n'
         f'🎁 <b>Your referral bonus:</b>\n• ⭐ <b>+{REFERRAL_DOLLARS} Nyxa Stars</b>\n'
         f'• 💰 <b>+{REFERRAL_COINS:,} Coins</b>\n\n'
-        f'👥 <b>Total friends referred:</b> <code>{new_count} Users</code>{milestone_note}',
+        f'👥 <b>Total friends referred:</b> <code>{new_count} Users</code>',
         "🎉",
     ))
     try:
