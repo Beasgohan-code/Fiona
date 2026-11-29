@@ -17,7 +17,6 @@ from aoiwaifu.unit.media_kind import media_kind
 # Deliberately free of box art and noisy sparkle separator lines
 # (modules/admin stay test-clean). Deliberately box-art free everywhere.
 _SPARK = "✨"
-_SPARK_SOFT = "💫"
 _FLOWER = "🌸"
 
 
