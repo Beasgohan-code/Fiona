@@ -8,6 +8,7 @@ from aoiwaifu.unit.rich_ui import (
     premium_text,
     rich_card,
     rich_table,
+    _native_caption,
 )
 import html
 import re
@@ -394,7 +395,7 @@ async def profile_refresh_callback(client: Client, callback_query: CallbackQuery
             await callback_query.message.edit_media(
                 media=InputMediaPhoto(
                     media=card,
-                    caption=caption,
+                    caption=_native_caption(caption),
                     parse_mode=enums.ParseMode.HTML,
                 ),
                 reply_markup=keyboard,

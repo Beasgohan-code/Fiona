@@ -6,6 +6,7 @@ from aoiwaifu.unit.rich_ui import (
     premium_button,
     premium_text,
     rich_showcase_panel,
+    _native_caption,
 )
 from aoiwaifu.unit.aoi_lang import get_effective_lang, tr, tr_panel
 import html
@@ -120,22 +121,31 @@ def is_video(url):
 async def _edit_shop_message_media(msg, media_url: str, caption: str, reply_markup: InlineKeyboardMarkup):
     """
     Edit the existing shop message in place instead of deleting and sending a new message.
+
+    The card caption is rich HTML (``<h4>``/``<blockquote>``/``<tg-emoji>``), which
+    Telegram's Bot API rejects inside ``editMessageMedia``/``editMessageCaption``.
+    Convert it with the native-caption codec first — the same one edit_panel uses —
+    so the edit lands cleanly and the next card actually shows up.
     """
+    caption = _native_caption(premium_text(caption))
+    kind = media_kind(media_url)
+    if kind == "video":
+        media_obj = InputMediaVideo(media=media_url, caption=caption, parse_mode=ParseMode.HTML)
+    elif kind == "gif":
+        media_obj = InputMediaAnimation(media=media_url, caption=caption, parse_mode=ParseMode.HTML)
+    else:
+        media_obj = InputMediaPhoto(media=media_url, caption=caption, parse_mode=ParseMode.HTML)
     try:
-        caption = premium_text(caption)
-        kind = media_kind(media_url)
-        if kind == "video":
-            media_obj = InputMediaVideo(media=media_url, caption=caption, parse_mode=ParseMode.HTML)
-        elif kind == "gif":
-            media_obj = InputMediaAnimation(media=media_url, caption=caption, parse_mode=ParseMode.HTML)
-        else:
-            media_obj = InputMediaPhoto(media=media_url, caption=caption, parse_mode=ParseMode.HTML)
         await msg.edit_media(media=media_obj, reply_markup=reply_markup)
-    except Exception:
+        return True
+    except Exception as exc:
+        logger.warning("shop card media edit failed (%s); trying caption edit", exc)
         try:
             await msg.edit_caption(caption=caption, reply_markup=reply_markup, parse_mode=ParseMode.HTML)
-        except Exception:
-            pass
+            return True
+        except Exception as exc2:
+            logger.warning("shop card caption edit failed: %s", exc2)
+            return False
 
 @app.on_message(filters.command(['shop', 'hshop', 'hshopmenu']))
 async def shop_menu(client, message):
@@ -209,8 +219,9 @@ async def show_character(client, msg, user_id):
     image_url = char.get('vid_url') or char.get('img_url') or char.get('image') or char.get('url')
     if not image_url:
         try:
-            return await msg.edit_caption(caption=tr_panel(f'{caption}\n\n❌ <i>No valid media URL for this character.</i>', lang), reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.HTML)
-        except Exception:
+            return await msg.edit_caption(caption=_native_caption(premium_text(tr_panel(f'{caption}\n\n❌ <i>No valid media URL for this character.</i>', lang))), reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.HTML)
+        except Exception as exc:
+            logger.warning("shop card missing-media caption edit failed: %s", exc)
             return
     await _edit_shop_message_media(msg=msg, media_url=image_url, caption=caption, reply_markup=InlineKeyboardMarkup(keyboard))
 
