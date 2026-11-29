@@ -51,6 +51,32 @@ def _as_date(value):
     return None
 
 
+_STREAK_MILESTONE_NAMES = {
+    3: "✨ Spark Starter",
+    7: "🔥 Week Warrior",
+    14: "💪 Flame Keeper",
+    30: "⚡ Blaze Master",
+    60: "🌋 Inferno Legend",
+    100: "🌟 Century Star",
+}
+
+
+def _streak_badge(best_streak: int):
+    """Cosmetic milestone badge for the longest streak; None before 3 days."""
+    for threshold in sorted(_STREAK_MILESTONE_NAMES, reverse=True):
+        if int(best_streak or 0) >= threshold:
+            return _STREAK_MILESTONE_NAMES[threshold]
+    return None
+
+
+def _next_streak_milestone(current_streak: int):
+    """(days_needed, badge) of the next milestone above ``current_streak``, or None."""
+    for threshold in sorted(_STREAK_MILESTONE_NAMES):
+        if int(current_streak or 0) < threshold:
+            return threshold - int(current_streak or 0), _STREAK_MILESTONE_NAMES[threshold]
+    return None
+
+
 def _daily_streak_after_claim(last_daily, current_streak, today):
     """Return this claim's streak; a missed calendar day resets it to one."""
     previous_date = _as_date(last_daily)
@@ -224,11 +250,19 @@ async def daily_streak(client: Client, message: Message):
     stored_streak = max(0, int(user.get("daily_streak", 0) or 0))
     current_streak = stored_streak if last_daily in {today, today - timedelta(days=1)} else 0
     best_streak = max(current_streak, int(user.get("longest_daily_streak", 0) or 0))
-    body = "\n".join((
+    lines = [
         t("streak_current", lang, streak=current_streak),
         t("streak_best", lang, streak=best_streak),
-        t("streak_hint", lang),
-    ))
+    ]
+    badge = _streak_badge(best_streak)
+    if badge:
+        lines.append(f"Badge: <b>{badge}</b>")
+    nxt = _next_streak_milestone(current_streak)
+    if nxt:
+        days_left, next_badge = nxt
+        lines.append(f"Next milestone: <b>{next_badge}</b> in <b>{days_left} day{'s' if days_left != 1 else ''}</b>")
+    lines.append(t("streak_hint", lang))
+    body = "\n".join(lines)
     await reply_panel(message,
         premium_text(rich_card(t("streak_title", lang), rich_quote(body), "🔥")),
         parse_mode=enums.ParseMode.HTML,
