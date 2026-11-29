@@ -18,6 +18,8 @@ import random
 
 from aoiwaifu import app as Client
 from aoiwaifu import OWNER_ID, user_collection
+import logging
+
 from aoiwaifu.config import WAIFU_SHOP_IMAGE
 from aoiwaifu.unit.rich_ui import (
     character_info_card,
@@ -34,6 +36,8 @@ from aoiwaifu.unit.rich_ui import (
 from aoiwaifu.unit.aoi_lang import get_effective_lang, get_user_lang, tr_panel
 from aoiwaifu.admin.blocklist import is_user_blocklisted
 from aoiwaifu.unit import store_logic, store_db
+
+logger = logging.getLogger(__name__)
 
 MARKET_IMAGE_URL = WAIFU_SHOP_IMAGE
 
@@ -361,16 +365,44 @@ async def bomb_command(client, message):
         index = random.randrange(len(target_chars))
         stolen = target_chars.pop(index)
         await store_db.consume_item_unlocked(user_id, "bomb", 1)
-        await user_collection.update_one(
-            {"id": int(target_id)},
-            {"$set": {"characters": target_chars}},
-            upsert=True,
-        )
-        await user_collection.update_one(
-            {"id": int(user_id)},
-            {"$push": {"characters": stolen}},
-            upsert=True,
-        )
+        try:
+            await user_collection.update_one(
+                {"id": int(target_id)},
+                {"$set": {"characters": target_chars}},
+                upsert=True,
+            )
+        except Exception as exc:
+            logger.exception("Bomb fizzled: target debit failed (target %s); refunding bomb: %s", target_id, exc)
+            await store_db.add_item_unlocked(user_id, "bomb")
+            await reply_notice(
+                message,
+                tr_panel("❌ Your bomb fizzled — nothing was stolen, the bomb was refunded.", lang),
+                parse_mode=enums.ParseMode.HTML,
+            )
+            return
+        try:
+            await user_collection.update_one(
+                {"id": int(user_id)},
+                {"$push": {"characters": stolen}},
+                upsert=True,
+            )
+        except Exception as exc:
+            logger.exception("Bomb transfer failed at credit (attacker %s); returning character to target %s: %s", user_id, target_id, exc)
+            try:
+                await user_collection.update_one(
+                    {"id": int(target_id)},
+                    {"$push": {"characters": stolen}},
+                    upsert=True,
+                )
+            except Exception:
+                logger.exception("Bomb rollback FAILED; character %s is missing (target %s, attacker %s)", (stolen or {}).get("id") if isinstance(stolen, dict) else stolen, target_id, user_id)
+            await store_db.add_item_unlocked(user_id, "bomb")
+            await reply_notice(
+                message,
+                tr_panel("❌ Your bomb fizzled — nothing was stolen, the bomb was refunded.", lang),
+                parse_mode=enums.ParseMode.HTML,
+            )
+            return
         await store_db.set_cooldown(user_id, "bomb", store_logic.COOLDOWN_BOMB)
 
     if isinstance(stolen, dict):
@@ -469,11 +501,27 @@ async def steal_command(client, message):
                 parse_mode=enums.ParseMode.HTML,
             )
             return
-        await user_collection.update_one(
-            {"id": int(user_id)},
-            {"$inc": {"balance": stolen}},
-            upsert=True,
-        )
+        try:
+            await user_collection.update_one(
+                {"id": int(user_id)},
+                {"$inc": {"balance": stolen}},
+                upsert=True,
+            )
+        except Exception as exc:
+            logger.exception("Steal rollback: attacker credit failed (attacker %s); refunding target %s +%s: %s", user_id, target_id, stolen, exc)
+            try:
+                await user_collection.update_one(
+                    {"id": int(target_id)},
+                    {"$inc": {"balance": stolen}},
+                )
+            except Exception:
+                logger.exception("Steal rollback FAILED; %s coins are missing (target %s)", stolen, target_id)
+            await reply_notice(
+                message,
+                tr_panel("❌ Your heist failed — nobody was robbed.", lang),
+                parse_mode=enums.ParseMode.HTML,
+            )
+            return
         await store_db.set_cooldown(user_id, "steal", store_logic.COOLDOWN_STEAL)
 
     await reply_notice(
