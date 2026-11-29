@@ -868,6 +868,61 @@ def _rich_html_to_tg_html(html: str) -> tuple[str, str | None]:
     return text, img_url
 
 
+_RICH_TAGS_RE = re.compile(
+    r"</?(?:h[1-6]|table|thead|tbody|tr|th|td|details|summary|mark|sub|sup|ul|ol|li|hr|aside|footer"
+    r"|tg-button-row|tg-button|tg-math-block|tg-collage|tg-slideshow|tg-map|tg-document|tg-thinking"
+    r"|button|img)(?=[\s/>])",
+    re.I,
+)
+
+
+async def _send_rich_message(chat_id: int, html: str, reply_to: int | None = None):
+    """Send as a real Bot API 10.3 rich message (buttons stay in the message).
+
+    cbgram builds InputRichMessageHTML straight from the string when
+    parse_mode=HTML. Returns the Message, or None when Telegram rejects the
+    rich message — the caller then falls back to a plain bubble with an
+    inline keyboard (today's behaviour).
+    """
+    from pyrogram.enums import ParseMode
+    from pyrogram.types import ReplyParameters
+
+    reply_parameters = ReplyParameters(message_id=int(reply_to)) if reply_to else None
+    try:
+        return await _client().send_rich_message(
+            chat_id=chat_id,
+            rich_text=html,
+            parse_mode=ParseMode.HTML,
+            reply_parameters=reply_parameters,
+        )
+    except Exception as exc:  # noqa: BLE001 — rejection is a valid outcome, fall back
+        log.warning(
+            "send_rich_message rejected for %s: %s: %s",
+            chat_id, type(exc).__name__, str(exc)[:200],
+        )
+        return None
+
+
+async def _edit_rich_message(chat_id: int, message_id: int, html: str) -> bool:
+    """Edit as a real Bot API 10.3 rich message. False when Telegram rejects it."""
+    from pyrogram.enums import ParseMode
+
+    try:
+        await _client().edit_message_text(
+            chat_id=chat_id,
+            message_id=int(message_id),
+            rich_text=html,
+            rich_text_parse_mode=ParseMode.HTML,
+        )
+        return True
+    except Exception as exc:  # noqa: BLE001
+        log.warning(
+            "edit_message_text rich_text rejected for %s mid=%s: %s: %s",
+            chat_id, message_id, type(exc).__name__, str(exc)[:200],
+        )
+        return False
+
+
 async def send_rich(
     chat_id: int, html: str, reply_markup=None, reply_to: int | None = None
 ) -> int | None:
@@ -887,6 +942,7 @@ async def send_rich(
     from pyrogram.errors import ChannelPrivate, ChatWriteForbidden
     from pyrogram.types import ReplyParameters
 
+    raw_html = html
     html, reply_markup = _extract_inline_keyboard(html, reply_markup)
     tg_html, img_url = _rich_html_to_tg_html(_drop_bad_imgs(html))
     if not tg_html and not img_url:
@@ -921,6 +977,17 @@ async def send_rich(
                 )
                 _mark_bad_imgs(html)
 
+        if not img_url and raw_html and _RICH_TAGS_RE.search(raw_html):
+            sent = await _send_rich_message(chat_id, raw_html, reply_to=reply_to)
+            if sent is not None:
+                mid = int(sent.id)
+                _MSG_IS_PHOTO[(int(chat_id), mid)] = False
+                set_anchor(chat_id, mid)
+                return mid
+            log.warning(
+                "rich card send fell back to a plain bubble (chat=%s)", chat_id
+            )
+
         msg = await c.send_message(
             chat_id=chat_id,
             text=tg_html or "🎵",
@@ -939,6 +1006,66 @@ async def send_rich(
         return None
 
 
+_LIMIT_TAG_RE = re.compile(r"</?[a-zA-Z][^>]*>|[^<]+")
+
+def _truncate_tg_html(html: str, limit: int = 1024) -> str:
+    """Cut Telegram HTML to at most `limit` chars without splitting a tag or entity.
+
+    Telegram rejects captions over 1024 chars; raw [:1024] slicing can halve
+    a <tg-emoji> tag or an &amp; entity and the whole edit then fails with
+    MESSAGE_ENTITY_INVALID, leaving the card stuck. Tags that no longer fit
+    are dropped and any tags left open are closed. Falls back to entity-safe
+    plain text if the formatted skeleton itself overflows.
+    """
+    if len(html) <= limit:
+        return html
+    out: list[str] = []
+    used = 0
+    open_tags: list[str] = []
+    for m in _LIMIT_TAG_RE.finditer(html):
+        token = m.group(0)
+        if token.startswith("<"):
+            name_m = re.match(r"</?\s*([a-zA-Z][a-zA-Z0-9_-]*)", token)
+            name = (name_m.group(1).lower() if name_m else "")
+            if used + len(token) > limit:
+                break
+            is_close = token.startswith("</")
+            is_empty = token.endswith("/>") or name in ("br", "hr")
+            out.append(token)
+            used += len(token)
+            if is_close:
+                for i in range(len(open_tags) - 1, -1, -1):
+                    if open_tags[i] == name:
+                        del open_tags[i]
+                        break
+            elif not is_empty:
+                open_tags.append(name)
+        else:
+            room = limit - used
+            if room <= 0:
+                break
+            chunk = token[:room]
+            amp = chunk.rfind("&")
+            if amp != -1 and ";" not in chunk[amp:]:
+                chunk = chunk[:amp]
+            if not chunk:
+                break
+            out.append(chunk)
+            used += len(chunk)
+            if len(chunk) < len(token):
+                break
+    closing = "".join(f"</{name}>" for name in reversed(open_tags))
+    result = "".join(out) + closing
+    if len(result) > limit:
+        text = _ANY_TAG_RE.sub("", html)
+        cut = text[:limit]
+        amp = cut.rfind("&")
+        if amp != -1 and ";" not in cut[amp:]:
+            cut = cut[:amp]
+        return cut.strip()
+    return result
+
+
 async def edit_rich(chat_id: int, message_id: int, html: str, reply_markup=None) -> bool:
     """Edit a normal Telegram photo caption or text message cleanly."""
     try:
@@ -955,6 +1082,7 @@ async def edit_rich(chat_id: int, message_id: int, html: str, reply_markup=None)
     if not message_id:
         return False
 
+    raw_html = html
     html, reply_markup = _extract_inline_keyboard(html, reply_markup)
     tg_html, img_url = _rich_html_to_tg_html(_drop_bad_imgs(html))
     if not tg_html:
@@ -970,7 +1098,7 @@ async def edit_rich(chat_id: int, message_id: int, html: str, reply_markup=None)
         await c.edit_message_caption(
             chat_id=chat_id,
             message_id=int(message_id),
-            caption=tg_html[:1024],
+            caption=_truncate_tg_html(tg_html, 1024),
             parse_mode=ParseMode.HTML,
             reply_markup=reply_markup,
         )
@@ -988,6 +1116,15 @@ async def edit_rich(chat_id: int, message_id: int, html: str, reply_markup=None)
         )
         _MSG_IS_PHOTO[key] = False
         return True
+
+    if not is_photo and raw_html and _RICH_TAGS_RE.search(raw_html):
+        if await _edit_rich_message(chat_id, message_id, raw_html):
+            _MSG_IS_PHOTO[key] = False
+            return True
+        log.warning(
+            "rich card edit fell back to a plain edit (chat=%s mid=%s)",
+            chat_id, message_id,
+        )
 
     first, second = (_do_edit_caption, _do_edit_text) if is_photo else (_do_edit_text, _do_edit_caption)
     try:
@@ -1216,7 +1353,9 @@ async def reply_note(message, text: str, **kw) -> int | None:
     safe_kw = _normalize_reply_kwargs(kw)
     try:
         mid = await send_rich(message.chat.id, f"<p>{rich_esc(text)}</p>")
-        if not mid and safe_kw.get("reply_markup") is not None:
+        if not mid:
+            # send_rich failed silently — fall back to a plain reply so the
+            # user always sees the notice.
             await message.reply_text(text, **safe_kw)
         return mid
     except Exception:  # noqa: BLE001
