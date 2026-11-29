@@ -13,7 +13,7 @@ from pyrogram import filters, enums
 
 from aoiwaifu import app, user_collection
 from aoiwaifu.unit.aoi_lang import get_effective_lang, tr
-from aoiwaifu.unit.rich_ui import premium_text, reply_notice, reply_panel, rich_card, rich_quote, rich_section, rich_heading
+from aoiwaifu.unit.rich_ui import premium_text, reply_notice, reply_panel, rich_card, rich_quote
 
 logger = logging.getLogger(__name__)
 
@@ -34,18 +34,22 @@ def _mentions_bot(bio: str, username: str) -> bool:
 
 
 def bio_bonus_card(username: str) -> str:
-    """Shared rich card for the /bio bonus, used by /bio and the wallet button."""
+    """Shared card for the /bio bonus, used by /bio and the wallet button.
+
+    Plain Telegram HTML only — a normal <blockquote> with no escaping, so
+    the steps render exactly as written.
+    """
     steps = (
-        "1.  Open Telegram → Settings → Edit Profile → Bio\n"
-        f"2.  Add @{username} and save it\n"
-        "3.  Run /bio to claim your reward"
+        "<b>1.</b>  Open Telegram → Settings → Edit Profile → Bio\n"
+        f"<b>2.</b>  Add @{username} and save it\n"
+        "<b>3.</b>  Run /bio to claim your reward"
     )
     return (
-        f"{rich_heading('BIO BONUS', '💫')}\n"
-        "<p><i>Shout out Nyxa in your bio and grab a one-time reward.</i></p>\n"
-        f"{rich_quote(steps)}\n"
+        "<b>💫 BIO BONUS</b>\n"
+        "<i>Shout out Nyxa in your bio and grab a one-time reward.</i>\n"
+        f"<blockquote>{steps}</blockquote>\n"
         f"🎁 <b>Reward</b> — <code>+{BIO_BONUS_STARS} ⭐ Stars</code> + <code>+{BIO_BONUS_COINS:,}</code> coins\n"
-        "<p><i>One claim per account — we verify your bio automatically.</i></p>"
+        "<i>One claim per account — we verify your bio automatically.</i>"
     )
 
 

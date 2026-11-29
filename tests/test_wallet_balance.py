@@ -29,8 +29,10 @@ class WalletPanelTests(unittest.TestCase):
         start = self.src.index("def _exchange_card")
         end = self.src.index("@app.on_message", start)
         body = self.src[start:end]
-        self.assertIn("rich_table", body)
-        self.assertIn("rich_heading", body)
+        self.assertIn("<blockquote>", body)
+        self.assertIn("<b>💱 STARS → COINS</b>", body)
+        self.assertNotIn("rich_table", body)
+        self.assertNotIn("rich_heading", body)
         self.assertNotIn("&lt;stars&gt;", self.src)  # the double-escaped artefact must not return
 
     def test_wallet_keyboard_uses_valid_emoji_keys(self):
@@ -51,7 +53,13 @@ class WalletPanelTests(unittest.TestCase):
         self.assertIn("bio_bonus_card", self.src)
         bio = BIO_SRC.read_text(encoding="utf-8")
         self.assertIn("def bio_bonus_card", bio)
-        self.assertIn("rich_heading('BIO BONUS'", bio)
+        self.assertIn("<b>💫 BIO BONUS</b>", bio)
+        self.assertIn("<blockquote>{steps}</blockquote>", bio)
+        start = bio.index("def bio_bonus_card")
+        end = bio.index("async def _get_bot_username", start)
+        fn_body = bio[start:end]
+        self.assertNotIn("rich_heading", fn_body)
+        self.assertNotIn("rich_quote", fn_body)
 
 
 class PayRollbackTests(unittest.TestCase):

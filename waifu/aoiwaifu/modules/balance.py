@@ -8,9 +8,6 @@ from aoiwaifu.unit.rich_ui import (
     premium_button,
     rich_card,
     rich_quote,
-    rich_heading,
-    rich_section,
-    rich_table,
     reply_notice,
 )
 from aoiwaifu.modules.bio import bio_bonus_card, _get_bot_username
@@ -484,21 +481,19 @@ async def pay(client: Client, message: Message):
 
 
 def _exchange_card() -> str:
-    table = rich_table(
-        ("EXCHANGE", "STARS → COINS"),
-        [
-            ("💰 Rate", f"1 ⭐ = <code>{STARS_PER_COIN:,}</code> coins"),
-            ("📉 Minimum", f"<code>{MIN_EXCHANGE_STARS}</code> ⭐ per swap"),
-            ("✨ Example", f"<code>/exchange {MIN_EXCHANGE_STARS}</code> → <code>{MIN_EXCHANGE_STARS * STARS_PER_COIN:,}</code> coins"),
-        ],
+    """Plain Telegram HTML: a normal blockquote, no rich-message escaping."""
+    swap = (
+        f"<b>💰 Rate</b> — 1 ⭐ = <code>{STARS_PER_COIN:,}</code> coins\n"
+        f"<b>📉 Minimum</b> — <code>{MIN_EXCHANGE_STARS}</code> ⭐ per swap\n"
+        f"<b>✨ Example</b> — /exchange {MIN_EXCHANGE_STARS} → <code>{MIN_EXCHANGE_STARS * STARS_PER_COIN:,}</code> coins"
     )
     return (
-        f"{rich_heading('STARS → COINS', '💱')}\n"
-        "<p><i>Convert Stars into spendable coins.</i></p>\n"
-        f"{table}\n"
-        f"{rich_section('HOW TO EARN STARS', '⭐')}\n"
-        "• <code>/refer</code> — 25 ⭐ + 1,000 💰 per invite\n"
-        "• <code>/bio</code> — +8 ⭐ + 20,000 💰 (one-time)"
+        "<b>💱 STARS → COINS</b>\n"
+        "<i>Convert Stars into spendable coins.</i>\n"
+        f"<blockquote>{swap}</blockquote>\n"
+        "<b>⭐ How to earn Stars</b>\n"
+        "• /refer — 25 ⭐ + 1,000 💰 per invite\n"
+        "• /bio — +8 ⭐ + 20,000 💰 (one-time)"
     )
 
 
