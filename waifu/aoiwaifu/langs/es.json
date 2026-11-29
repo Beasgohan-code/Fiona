@@ -30,7 +30,6 @@
   "guess_invalid_chars": "No puedes usar ese tipo de símbolos en tu respuesta..❌️",
   "guess_captured_caption": "<b>🌸 𝐅𝐈𝐎𝐍𝐀 ✦ 𝐂𝐀𝐏𝐓𝐔𝐑𝐄𝐃</b>\n🎉 ¡<b><a href=\"tg://user?id={user_id}\">{first_name}</a></b> atrapó un nuevo personaje! 🎊\n\n💮 <b>Nombre:</b> <b>{char_name}</b>\n🌸 <b>Anime:</b> <b>{anime}</b>\n💎 <b>Rareza:</b> <b>{rarity}</b>\n\n⏱️ <b>Tiempo de reacción:</b> <code>{time_taken}</code>\n💰 <b>Recompensa:</b> <code>+40 monedas</code>\n⚡ <b>Energía ganada:</b> <code>+{energy_added}⚡ ({cur_energy}/{max_energy}⚡)</code>\n💳 <b>Saldo en bóveda:</b> <code>{new_balance:,} monedas</code>\n\n✨ <i>¡Añadido a tu galería de harén! Usa /harem para verlo.</i>\n",
   "guess_incorrect": "<b>🌸 𝐅𝐈𝐎𝐍𝐀</b>\n\n❌ <b>¡Respuesta incorrecta!</b> Ese no es el nombre correcto, senpai.\n¡Inténtalo de nuevo!\n",
-  "btn_view_in_harem": "🎴 Mi Harén",
   "btn_view_media_again": "🔍 Ver Foto",
   "ctime_admin_only": "⚠️ ¡Solo administradores del grupo!",
   "ctime_usage": "⚠️ Ingresa un número (ej. /ctime 80).",
@@ -560,5 +559,6 @@
   "streak_current": "Racha actual: {streak} días",
   "streak_best": "Racha más larga: {streak} días",
   "streak_hint": "Usa /daily cada día para mantener tu racha.",
-  "daily_streak_line": "Racha: {streak} días"
+  "daily_streak_line": "Racha: {streak} días",
+  "btn_see_collection": "🎴 Ver colección"
 }

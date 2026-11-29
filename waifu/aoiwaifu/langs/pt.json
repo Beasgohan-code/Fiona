@@ -30,7 +30,6 @@
   "guess_invalid_chars": "Você não pode usar esse tipo de caractere no palpite..❌️",
   "guess_captured_caption": "<b>🌸 𝐅𝐈𝐎𝐍𝐀 ✦ 𝐂𝐀𝐏𝐓𝐔𝐑𝐄𝐃</b>\n🎉 <b><a href=\"tg://user?id={user_id}\">{first_name}</a></b> capturou um novo personagem! 🎊\n\n💮 <b>Nome:</b> <b>{char_name}</b>\n🌸 <b>Anime:</b> <b>{anime}</b>\n💎 <b>Raridade:</b> <b>{rarity}</b>\n\n⏱️ <b>Tempo de reação:</b> <code>{time_taken}</code>\n💰 <b>Recompensa:</b> <code>+40 moedas</code>\n⚡ <b>Energia ganha:</b> <code>+{energy_added}⚡ ({cur_energy}/{max_energy}⚡)</code>\n💳 <b>Saldo no cofre:</b> <code>{new_balance:,} moedas</code>\n\n✨ <i>Adicionado à sua galeria de harém! Use /harem para admirar.</i>\n",
   "guess_incorrect": "<b>🌸 𝐅𝐈𝐎𝐍𝐀</b>\n\n❌ <b>Palpite incorreto!</b> Esse não é o nome certo, senpai.\nTente novamente para capturar este personagem!\n",
-  "btn_view_in_harem": "🎴 Meu Harém",
   "btn_view_media_again": "🔍 Ver Foto",
   "ctime_admin_only": "⚠️ Apenas administradores do grupo!",
   "ctime_usage": "⚠️ Informe um número (ex.: /ctime 80).",
@@ -550,5 +549,6 @@
   "streak_current": "Sequência atual: {streak} dias",
   "streak_best": "Maior sequência: {streak} dias",
   "streak_hint": "Resgate /daily todos os dias para manter sua sequência.",
-  "daily_streak_line": "Sequência: {streak} dias"
+  "daily_streak_line": "Sequência: {streak} dias",
+  "btn_see_collection": "🎴 Ver coleção"
 }

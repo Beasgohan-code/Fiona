@@ -30,7 +30,6 @@
   "guess_invalid_chars": "இல்லை, உங்கள் யூகத்தில் இந்த வகையான வார்த்தைகளைப் பயன்படுத்த முடியாது..❌️\n",
   "guess_captured_caption": "<b>🌸 𝐅𝐈𝐎𝐍𝐀 ✦ 𝐂𝐀𝐏𝐓𝐔𝐑𝐄𝐃</b>\n🎉 <b><a href=\"tg://user?id={user_id}\">{first_name}</a></b> ஒரு புதிய கதாபாத்திரத்தைப் பிடித்தார்! 🎊\n\n💮 <b>பெயர்:</b> <b>{char_name}</b>\n🌸 <b>அனிமே:</b> <b>{anime}</b>\n💎 <b>அரிதானது:</b> <b>{rarity}</b>\n\n⏱️ <b>எதிர்வினை நேரம்:</b> <code>{time_taken}</code>\n💰 <b>பெறப்பட்ட வெகுமதி:</b> <code>+40 காயின்கள்</code>\n⚡ <b>ஆற்றல் பெறப்பட்டது:</b> <code>+{energy_added}⚡ ({cur_energy}/{max_energy}⚡)</code>\n💳 <b>பெட்டக இருப்பு:</b> <code>{new_balance:,} காயின்கள்</code>\n\n✨ <i>உங்கள் தனிப்பட்ட ஹாரேம் காட்சியகத்தில் சேர்க்கப்பட்டது! ரசிக்க /harem பயன்படுத்தவும்.</i>\n\n\n",
   "guess_incorrect": "<b>🌸 𝐅𝐈𝐎𝐍𝐀</b>\n\n❌ <b>தவறான யூகம்!</b> அது சரியான பெயர் அல்ல, சென்செய்.\nமீண்டும் முயன்று இந்தக் கதாபாத்திரத்தைக் கைப்பற்றவும்!\n\n\n",
-  "btn_view_in_harem": "🎴 எனது ஹாரேம்",
   "btn_view_media_again": "🔍 ஊடகம் காண்க",
   "ctime_admin_only": "⚠️ குழு நிர்வாகிகள் மட்டும்!\n",
   "ctime_usage": "⚠️ எண் ஒன்றைக் கொடுக்கவும் (எ.கா., /ctime 80).\n",
@@ -422,5 +421,6 @@
     "label": "🇮🇳 தமிழ்",
     "desc": "Tamil Nadu, Sri Lanka & diaspora",
     "dir": "ltr"
-  }
+  },
+  "btn_see_collection": "🎴 தொகுப்பைப் பார்"
 }

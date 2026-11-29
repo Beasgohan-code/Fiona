@@ -30,7 +30,6 @@
   "guess_invalid_chars": "Ні, ви не можете використовувати такі слова у своїй відгадці..❌️\n",
   "guess_captured_caption": "<b>🌸 𝐅𝐈𝐎𝐍𝐀 ✦ 𝐂𝐀𝐏𝐓𝐔𝐑𝐄𝐃</b>\n🎉 <b><a href=\"tg://user?id={user_id}\">{first_name}</a></b> зловив нового персонажа! 🎊\n\n💮 <b>Ім'я:</b> <b>{char_name}</b>\n🌸 <b>Аніме:</b> <b>{anime}</b>\n💎 <b>Рідкість:</b> <b>{rarity}</b>\n\n⏱️ <b>Час реакції:</b> <code>{time_taken}</code>\n💰 <b>Виграно нагороду:</b> <code>+40 монет</code>\n⚡ <b>Отримано енергії:</b> <code>+{energy_added}⚡ ({cur_energy}/{max_energy}⚡)</code>\n💳 <b>Баланс сховища:</b> <code>{new_balance:,} монет</code>\n\n✨ <i>Додано до вашої особистої галереї гарему! Використайте /harem, щоб насолодитися.</i>\n\n\n",
   "guess_incorrect": "<b>🌸 𝐅𝐈𝐎𝐍𝐀</b>\n\n❌ <b>Неправильна відгадка!</b> Це не правильна назва, сенпай.\nСпробуйте ще раз і захопіть цього персонажа!\n\n\n",
-  "btn_view_in_harem": "🎴 Мій гарем",
   "btn_view_media_again": "🔍 Переглянути медіа",
   "ctime_admin_only": "⚠️ Лише для адмінів групи!\n",
   "ctime_usage": "⚠️ Вкажіть число (напр., /ctime 80).\n",
@@ -422,5 +421,6 @@
     "label": "🇺🇦 Українська",
     "desc": "Ukraine",
     "dir": "ltr"
-  }
+  },
+  "btn_see_collection": "🎴 Дивитися колекцію"
 }

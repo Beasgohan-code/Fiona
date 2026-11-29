@@ -30,7 +30,6 @@
   "guess_invalid_chars": "Bạn không thể sử dụng các ký tự đặc biệt này khi đoán..❌️",
   "guess_captured_caption": "<b>🌸 𝐅𝐈𝐎𝐍𝐀 ✦ 𝐂𝐀𝐏𝐓𝐔𝐑𝐄𝐃</b>\n🎉 <b><a href=\"tg://user?id={user_id}\">{first_name}</a></b> đã bắt được nhân vật mới! 🎊\n\n💮 <b>Tên:</b> <b>{char_name}</b>\n🌸 <b>Anime:</b> <b>{anime}</b>\n💎 <b>Độ hiếm:</b> <b>{rarity}</b>\n\n⏱️ <b>Thời gian phản xạ:</b> <code>{time_taken}</code>\n💰 <b>Tiền thưởng:</b> <code>+40 xu</code>\n⚡ <b>Năng lượng nhận:</b> <code>+{energy_added}⚡ ({cur_energy}/{max_energy}⚡)</code>\n💳 <b>Số dư kho:</b> <code>{new_balance:,} xu</code>\n\n✨ <i>Đã thêm vào bộ sưu tập harem của bạn! Dùng /harem để ngắm.</i>\n",
   "guess_incorrect": "<b>🌸 𝐅𝐈𝐎𝐍𝐀</b>\n\n❌ <b>Đoán sai rồi!</b> Đó không phải là tên đúng đâu, senpai.\nHãy thử lại để thu phục nhân vật này nhé!\n",
-  "btn_view_in_harem": "🎴 Harem",
   "btn_view_media_again": "🔍 Xem ảnh",
   "ctime_admin_only": "⚠️ Chỉ dành cho quản trị viên nhóm!",
   "ctime_usage": "⚠️ Vui lòng nhập một số (ví dụ: /ctime 80).",
@@ -544,5 +543,6 @@
   "streak_current": "Chuỗi hiện tại: {streak} ngày",
   "streak_best": "Chuỗi dài nhất: {streak} ngày",
   "streak_hint": "Dùng /daily mỗi ngày để duy trì chuỗi.",
-  "daily_streak_line": "Chuỗi: {streak} ngày"
+  "daily_streak_line": "Chuỗi: {streak} ngày",
+  "btn_see_collection": "🎴 Xem bộ sưu tập"
 }

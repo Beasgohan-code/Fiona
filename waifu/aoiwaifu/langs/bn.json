@@ -30,7 +30,6 @@
   "guess_invalid_chars": "না, আপনার অনুমানে এ ধরনের শব্দ ব্যবহার করতে পারবেন না..❌️\n",
   "guess_captured_caption": "<b>🌸 𝐅𝐈𝐎𝐍𝐀 ✦ 𝐂𝐀𝐏𝐓𝐔𝐑𝐄𝐃</b>\n🎉 <b><a href=\"tg://user?id={user_id}\">{first_name}</a></b> একটি নতুন চরিত্র ধরেছেন! 🎊\n\n💮 <b>নাম:</b> <b>{char_name}</b>\n🌸 <b>অ্যানিমে:</b> <b>{anime}</b>\n💎 <b>বিরলতা:</b> <b>{rarity}</b>\n\n⏱️ <b>প্রতিক্রিয়ার সময়:</b> <code>{time_taken}</code>\n💰 <b>বাউন্টি পাওয়া:</b> <code>+40 কয়েন</code>\n⚡ <b>এনার্জি পাওয়া:</b> <code>+{energy_added}⚡ ({cur_energy}/{max_energy}⚡)</code>\n💳 <b>ভল্ট ব্যালেন্স:</b> <code>{new_balance:,} কয়েন</code>\n\n✨ <i>আপনার ব্যক্তিগত হারেম গ্যালারিতে যোগ হয়েছে! উপভোগ করতে /harem ব্যবহার করুন।</i>\n\n\n",
   "guess_incorrect": "<b>🌸 𝐅𝐈𝐎𝐍𝐀</b>\n\n❌ <b>ভুল অনুমান!</b> এটা সঠিক নাম নয়, সেনপাই।\nআবার চেষ্টা করে এই চরিত্র দখল করুন!\n\n\n",
-  "btn_view_in_harem": "🎴 আমার হারেম",
   "btn_view_media_again": "🔍 মিডিয়া দেখুন",
   "ctime_admin_only": "⚠️ শুধু গ্রুপ অ্যাডমিন!\n",
   "ctime_usage": "⚠️ একটি নম্বর দিন (যেমন, /ctime 80).\n",
@@ -422,5 +421,6 @@
     "label": "🇮🇳 বাংলা",
     "desc": "West Bengal & Bangladesh",
     "dir": "ltr"
-  }
+  },
+  "btn_see_collection": "🎴 সংগ্রহ দেখুন"
 }

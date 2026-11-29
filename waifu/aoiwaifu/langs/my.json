@@ -30,7 +30,6 @@
   "guess_invalid_chars": "ဤသင်္ကေတများကို အသုံးပြု၍မရပါ..❌️",
   "guess_captured_caption": "<b>🌸 𝐅𝐈𝐎𝐍𝐀 ✦ 𝐂𝐀𝐏𝐓𝐔𝐑𝐄𝐃</b>\n🎉 <b><a href=\"tg://user?id={user_id}\">{first_name}</a></b> သည် ဇာတ်ကောင်အသစ် ဖမ်းမိပါပြီ! 🎊\n\n💮 <b>အမည်:</b> <b>{char_name}</b>\n🌸 <b>Anime:</b> <b>{anime}</b>\n💎 <b>ရှားပါးမှု:</b> <b>{rarity}</b>\n\n⏱️ <b>ကြာချိန်:</b> <code>{time_taken}</code>\n💰 <b>ဆုကြေး:</b> <code>+40 ဒင်္ဂါး</code>\n⚡ <b>Energy ရရှိမှု:</b> <code>+{energy_added}⚡ ({cur_energy}/{max_energy}⚡)</code>\n💳 <b>လက်ကျန်ငွေ:</b> <code>{new_balance:,} ဒင်္ဂါး</code>\n\n✨ <i>သင့် Harem သို့ ထည့်သွင်းပြီးပါပြီ! /harem ဖြင့် ကြည့်ရှုပါ။</i>\n",
   "guess_incorrect": "<b>🌸 𝐅𝐈𝐎𝐍𝐀</b>\n\n❌ <b>နာမည်မှားနေပါသည်!</b> ထိုနာမည်မဟုတ်ပါ Senpai။\nနောက်တစ်ကြိမ် ထပ်မံကြိုးစားကြည့်ပါ!\n",
-  "btn_view_in_harem": "🎴 Harem ကြည့်",
   "btn_view_media_again": "🔍 ပုံကြည့်ရန်",
   "ctime_admin_only": "⚠️ Group Admin များသာ ပြုလုပ်နိုင်သည်!",
   "ctime_usage": "⚠️ နံပါတ်တစ်ခု ထည့်ပေးပါ (ဥပမာ /ctime 80)။",
@@ -540,5 +539,6 @@
   "streak_current": "လက်ရှိဆက်တိုက်ရယူမှု: {streak} ရက်",
   "streak_best": "အရှည်ဆုံးဆက်တိုက်ရယူမှု: {streak} ရက်",
   "streak_hint": "ဆက်တိုက်ရယူမှုကို ထိန်းရန် /daily ကို နေ့တိုင်းသုံးပါ။",
-  "daily_streak_line": "ဆက်တိုက်ရယူမှု: {streak} ရက်"
+  "daily_streak_line": "ဆက်တိုက်ရယူမှု: {streak} ရက်",
+  "btn_see_collection": "🎴 စုစည်းမှု ကြည့်ရန်"
 }

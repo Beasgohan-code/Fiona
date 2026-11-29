@@ -30,7 +30,6 @@
   "guess_invalid_chars": "Nan mais on ne peut pas utiliser ce genre de mots ici..❌️",
   "guess_captured_caption": "<b>🌸 𝐅𝐈𝐎𝐍𝐀 ✦ 𝐂𝐀𝐏𝐓𝐔𝐑𝐄</b>\n🎉 <b><a href=\"tg://user?id={user_id}\">{first_name}</a></b> a capturé un nouveau personnage ! 🎊\n\n💮 <b>Nom :</b> <b>{char_name}</b>\n🌸 <b>Anime :</b> <b>{anime}</b>\n💎 <b>Rareté :</b> <b>{rarity}</b>\n\n⏱️ <b>Temps de réaction :</b> <code>{time_taken}</code>\n💰 <b>Prime gagnée :</b> <code>+40 pièces</code>\n⚡ <b>Énergie gagnée :</b> <code>+{energy_added}⚡ ({cur_energy}/{max_energy}⚡)</code>\n💳 <b>Solde du Coffre :</b> <code>{new_balance:,} pièces</code>\n\n✨ <i>Ajouté à ton harem privé ! Utilise /harem pour l'admirer.</i>\n",
   "guess_incorrect": "<b>🌸 𝐅𝐈𝐎𝐍𝐀</b>\n\n❌ <b>Mauvaise réponse !</b> Ce n'était pas le bon nom, senpai.\nRéessaie et capture ce personnage !\n",
-  "btn_view_in_harem": "🎴 Mon Harem",
   "btn_view_media_again": "🔍 Voir les médias",
   "ctime_admin_only": "⚠️ Réservé aux admins du groupe !",
   "ctime_usage": "⚠️ Merci de fournir un nombre (ex. : /ctime 80).",
@@ -560,5 +559,6 @@
     "label": "🇫🇷 Français",
     "desc": "France & Francophone communities",
     "dir": "ltr"
-  }
+  },
+  "btn_see_collection": "🎴 Voir ma collection"
 }

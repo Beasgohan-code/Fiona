@@ -30,7 +30,6 @@
   "guess_invalid_chars": "Hindi, hindi mo puwedeng gamitin ang mga salitang iyan sa iyong hula..❌️\n",
   "guess_captured_caption": "<b>🌸 𝐅𝐈𝐎𝐍𝐀 ✦ 𝐂𝐀𝐏𝐓𝐔𝐑𝐄𝐃</b>\n🎉 Si <b><a href=\"tg://user?id={user_id}\">{first_name}</a></b> ay nakahuli ng bagong character! 🎊\n\n💮 <b>Pangalan:</b> <b>{char_name}</b>\n🌸 <b>Anime:</b> <b>{anime}</b>\n💎 <b>Rarity:</b> <b>{rarity}</b>\n\n⏱️ <b>Oras ng tugon:</b> <code>{time_taken}</code>\n💰 <b>Nakuhang bounty:</b> <code>+40 coins</code>\n⚡ <b>Nakuhang enerhiya:</b> <code>+{energy_added}⚡ ({cur_energy}/{max_energy}⚡)</code>\n💳 <b>Balanse ng vault:</b> <code>{new_balance:,} coins</code>\n\n✨ <i>Nadagdag sa iyong pribadong harem gallery! Gamitin ang /harem para masiyahan.</i>\n\n\n",
   "guess_incorrect": "<b>🌸 𝐅𝐈𝐎𝐍𝐀</b>\n\n❌ <b>Maling hula!</b> Hindi iyan ang tamang pangalan, senpai.\nSubukan ulit at makuha ang character na ito!\n\n\n",
-  "btn_view_in_harem": "🎴 Aking harem",
   "btn_view_media_again": "🔍 Tingnan ang media",
   "ctime_admin_only": "⚠️ Mga admin ng grupo lang!\n",
   "ctime_usage": "⚠️ Magbigay ng numero (hal. /ctime 80).\n",
@@ -422,5 +421,6 @@
     "label": "🇵🇭 Filipino",
     "desc": "Philippines",
     "dir": "ltr"
-  }
+  },
+  "btn_see_collection": "🎴 Tingnan ang koleksyon"
 }

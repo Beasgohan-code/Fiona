@@ -30,7 +30,6 @@
   "guess_invalid_chars": "ਨਹੀਂ, ਤੁਸੀਂ ਆਪਣੇ ਅਨੁਮਾਨ ਵਿੱਚ ਅਜਿਹੇ ਸ਼ਬਦਾਂ ਦੀ ਵਰਤੋਂ ਨਹੀਂ ਕਰ ਸਕਦੇ..❌️\n",
   "guess_captured_caption": "<b>🌸 𝐅𝐈𝐎𝐍𝐀 ✦ 𝐂𝐀𝐏𝐓𝐔𝐑𝐄𝐃</b>\n🎉 <b><a href=\"tg://user?id={user_id}\">{first_name}</a></b> ਨੇ ਇੱਕ ਨਵਾਂ ਪਾਤਰ ਫੜਿਆ! 🎊\n\n💮 <b>ਨਾਮ:</b> <b>{char_name}</b>\n🌸 <b>ਐਨੀਮੇ:</b> <b>{anime}</b>\n💎 <b>ਦੁਰਲਭਤਾ:</b> <b>{rarity}</b>\n\n⏱️ <b>ਹੁੰਗਾਰੇ ਦਾ ਸਮਾਂ:</b> <code>{time_taken}</code>\n💰 <b>ਬੌਂਟੀ ਮਿਲੀ:</b> <code>+40 ਕੋਇਨ</code>\n⚡ <b>ਐਨਰਜੀ ਮਿਲੀ:</b> <code>+{energy_added}⚡ ({cur_energy}/{max_energy}⚡)</code>\n💳 <b>ਵਾਲਟ ਸੰਤੁਲਨ:</b> <code>{new_balance:,} ਕੋਇਨ</code>\n\n✨ <i>ਤੁਹਾਡੀ ਨਿੱਜੀ ਹੇਰਮ ਗੈਲਰੀ ਵਿੱਚ ਜੋੜ ਦਿੱਤਾ ਗਿਆ! ਆਨੰਦ ਲੈਣ ਲਈ /harem ਵਰਤੋ।</i>\n\n\n",
   "guess_incorrect": "<b>🌸 𝐅𝐈𝐎𝐍𝐀</b>\n\n❌ <b>ਗਲਤ ਅਨੁਮਾਨ!</b> ਇਹ ਸਹੀ ਨਾਮ ਨਹੀਂ, ਸੇਨਪਾਈ।\nਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ ਅਤੇ ਇਸ ਪਾਤਰ ਨੂੰ ਹਾਸਲ ਕਰੋ!\n\n\n",
-  "btn_view_in_harem": "🎴 ਮੇਰਾ ਹੇਰਮ",
   "btn_view_media_again": "🔍 ਮੀਡੀਆ ਵੇਖੋ",
   "ctime_admin_only": "⚠️ ਸਿਰਫ਼ ਗਰੁੱਪ ਐਡਮਿਨ!\n",
   "ctime_usage": "⚠️ ਇੱਕ ਨੰਬਰ ਦਿਓ (ਜਿਵੇਂ, /ctime 80).\n",
@@ -422,5 +421,6 @@
     "label": "🇮🇳 ਪੰਜਾਬੀ",
     "desc": "Punjab, India (Gurmukhi script)",
     "dir": "ltr"
-  }
+  },
+  "btn_see_collection": "🎴 ਸੰਗ੍ਰਹਿ ਵੇਖੋ"
 }

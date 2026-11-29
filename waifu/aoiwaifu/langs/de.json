@@ -30,7 +30,6 @@
   "guess_invalid_chars": "Nö, solche Wörter gehen gar nicht..❌️",
   "guess_captured_caption": "<b>🌸 𝐅𝐈𝐎𝐍𝐀 ✦ 𝐆𝐄𝐅𝐀𝐍𝐆𝐄𝐍</b>\n🎉 <b><a href=\"tg://user?id={user_id}\">{first_name}</a></b> hat einen neuen Charakter gefangen! 🎊\n\n💮 <b>Name:</b> <b>{char_name}</b>\n🌸 <b>Anime:</b> <b>{anime}</b>\n💎 <b>Seltenheit:</b> <b>{rarity}</b>\n\n⏱️ <b>Reaktionszeit:</b> <code>{time_taken}</code>\n💰 <b>Kopfgeld gewonnen:</b> <code>+40 Coins</code>\n⚡ <b>Energie gewonnen:</b> <code>+{energy_added}⚡ ({cur_energy}/{max_energy}⚡)</code>\n💳 <b>Tresor-Guthaben:</b> <code>{new_balance:,} Coins</code>\n\n✨ <i>Zu deinem privaten Harem hinzugefügt! Schau ihn dir mit /harem an.</i>\n",
   "guess_incorrect": "<b>🌸 𝐅𝐈𝐎𝐍𝐀</b>\n\n❌ <b>Falsche Antwort!</b> Das war nicht der richtige Name, Senpai.\nVersuche es nochmal und schnapp dir den Charakter!\n",
-  "btn_view_in_harem": "🎴 Mein Harem",
   "btn_view_media_again": "🔍 Medien ansehen",
   "ctime_admin_only": "⚠️ Nur für Gruppen-Admins!",
   "ctime_usage": "⚠️ Bitte gib eine Zahl an (z. B. /ctime 80).",
@@ -560,5 +559,6 @@
     "label": "🇩🇪 Deutsch",
     "desc": "Germany, Austria & Switzerland",
     "dir": "ltr"
-  }
+  },
+  "btn_see_collection": "🎴 Kollektion ansehen"
 }

@@ -30,7 +30,6 @@
   "guess_invalid_chars": "Kamu tidak bisa menggunakan simbol seperti itu dalam tebakanmu..❌️",
   "guess_captured_caption": "<b>🌸 𝐅𝐈𝐎𝐍𝐀 ✦ 𝐂𝐀𝐏𝐓𝐔𝐑𝐄𝐃</b>\n🎉 <b><a href=\"tg://user?id={user_id}\">{first_name}</a></b> berhasil menangkap karakter baru! 🎊\n\n💮 <b>Nama:</b> <b>{char_name}</b>\n🌸 <b>Anime:</b> <b>{anime}</b>\n💎 <b>Rarity:</b> <b>{rarity}</b>\n\n⏱️ <b>Waktu Reaksi:</b> <code>{time_taken}</code>\n💰 <b>Hadiah:</b> <code>+40 koin</code>\n⚡ <b>Energi Didapat:</b> <code>+{energy_added}⚡ ({cur_energy}/{max_energy}⚡)</code>\n💳 <b>Saldo Koin:</b> <code>{new_balance:,} koin</code>\n\n✨ <i>Ditambahkan ke galeri harem Anda! Gunakan /harem untuk melihat.</i>\n",
   "guess_incorrect": "<b>🌸 𝐅𝐈𝐎𝐍𝐀</b>\n\n❌ <b>Tebakan Salah!</b> Itu bukan nama yang tepat, senpai.\nCoba lagi dan klaim karakter ini!\n",
-  "btn_view_in_harem": "🎴 Haremmu",
   "btn_view_media_again": "🔍 Lihat Foto",
   "ctime_admin_only": "⚠️ Hanya admin grup!",
   "ctime_usage": "⚠️ Masukkan angka (contoh: /ctime 80).",
@@ -550,5 +549,6 @@
   "streak_current": "Streak saat ini: {streak} hari",
   "streak_best": "Streak terpanjang: {streak} hari",
   "streak_hint": "Klaim /daily setiap hari agar streak tetap berjalan.",
-  "daily_streak_line": "Streak: {streak} hari"
+  "daily_streak_line": "Streak: {streak} hari",
+  "btn_see_collection": "🎴 Lihat koleksi"
 }

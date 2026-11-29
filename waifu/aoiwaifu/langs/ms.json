@@ -30,7 +30,6 @@
   "guess_invalid_chars": "Tidak, anda tidak boleh menggunakan perkataan itu dalam tekaan anda..❌️\n",
   "guess_captured_caption": "<b>🌸 𝐅𝐈𝐎𝐍𝐀 ✦ 𝐂𝐀𝐏𝐓𝐔𝐑𝐄𝐃</b>\n🎉 <b><a href=\"tg://user?id={user_id}\">{first_name}</a></b> telah tangkap watak baharu! 🎊\n\n💮 <b>Nama:</b> <b>{char_name}</b>\n🌸 <b>Anime:</b> <b>{anime}</b>\n💎 <b>Rarity:</b> <b>{rarity}</b>\n\n⏱️ <b>Masa balasan:</b> <code>{time_taken}</code>\n💰 <b>Bounty diraih:</b> <code>+40 coins</code>\n⚡ <b>Tenaga diperoleh:</b> <code>+{energy_added}⚡ ({cur_energy}/{max_energy}⚡)</code>\n💳 <b>Baki vault:</b> <code>{new_balance:,} coins</code>\n\n✨ <i>Ditambah ke galeri harem peribadi anda! Guna /harem untuk lihat.</i>\n\n\n",
   "guess_incorrect": "<b>🌸 𝐅𝐈𝐎𝐍𝐀</b>\n\n❌ <b>Tekaan salah!</b> Bukan nama yang betul, senpai.\nCuba lagi dan rabut watak ini!\n\n\n",
-  "btn_view_in_harem": "🎴 Harem saya",
   "btn_view_media_again": "🔍 Lihat media",
   "ctime_admin_only": "⚠️ Hanya admin kumpulan!\n",
   "ctime_usage": "⚠️ Berikan nombor (cth. /ctime 80).\n",
@@ -422,5 +421,6 @@
     "label": "🇲🇾 Bahasa Melayu",
     "desc": "Malaysia, Brunei & Singapore",
     "dir": "ltr"
-  }
+  },
+  "btn_see_collection": "🎴 Lihat koleksi"
 }

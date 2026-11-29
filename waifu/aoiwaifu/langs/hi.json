@@ -30,7 +30,6 @@
   "guess_invalid_chars": "आप अपने अनुमान में इस तरह के शब्दों/चिह्नों का उपयोग नहीं कर सकते..❌️",
   "guess_captured_caption": "<b>🌸 𝐅𝐈𝐎𝐍𝐀 ✦ 𝐂𝐀𝐏𝐓𝐔𝐑𝐄𝐃</b>\n🎉 <b><a href=\"tg://user?id={user_id}\">{first_name}</a></b> ने एक नया कैरेक्टर पकड़ लिया! 🎊\n\n💮 <b>नाम:</b> <b>{char_name}</b>\n🌸 <b>एनीमे:</b> <b>{anime}</b>\n💎 <b>दुर्लभता:</b> <b>{rarity}</b>\n\n⏱️ <b>प्रतिक्रिया समय:</b> <code>{time_taken}</code>\n💰 <b>इनाम:</b> <code>+40 कॉइन्स</code>\n⚡ <b>एनर्जी मिली:</b> <code>+{energy_added}⚡ ({cur_energy}/{max_energy}⚡)</code>\n💳 <b>कुल बैलेंस:</b> <code>{new_balance:,} कॉइन्स</code>\n\n✨ <i>आपके हरेम में जोड़ दिया गया है! देखने के लिए /harem लिखें।</i>\n",
   "guess_incorrect": "<b>🌸 𝐅𝐈𝐎𝐍𝐀</b>\n\n❌ <b>गलत जवाब!</b> यह सही नाम नहीं है, सेनपाई।\nफिर से कोशिश करें और इस कैरेक्टर को अपना बनाएं!\n",
-  "btn_view_in_harem": "🎴 मेरा हरेम",
   "btn_view_media_again": "🔍 फोटो देखें",
   "ctime_admin_only": "⚠️ केवल ग्रुप एडमिन के लिए!",
   "ctime_usage": "⚠️ कृपया एक संख्या दें (उदाहरण: /ctime 80)।",
@@ -550,5 +549,6 @@
   "streak_current": "मौजूदा स्ट्रीक: {streak} दिन",
   "streak_best": "सबसे लंबी स्ट्रीक: {streak} दिन",
   "streak_hint": "स्ट्रीक जारी रखने के लिए हर दिन /daily लें।",
-  "daily_streak_line": "स्ट्रीक: {streak} दिन"
+  "daily_streak_line": "स्ट्रीक: {streak} दिन",
+  "btn_see_collection": "🎴 कलेक्शन देखें"
 }

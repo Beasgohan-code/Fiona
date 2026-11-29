@@ -30,7 +30,6 @@
   "guess_invalid_chars": "Нельзя использовать такие символы в ответе..❌️",
   "guess_captured_caption": "<b>🌸 𝐅𝐈𝐎𝐍𝐀 ✦ 𝐂𝐀𝐏𝐓𝐔𝐑𝐄𝐃</b>\n🎉 <b><a href=\"tg://user?id={user_id}\">{first_name}</a></b> поймал(а) нового персонажа! 🎊\n\n💮 <b>Имя:</b> <b>{char_name}</b>\n🌸 <b>Аниме:</b> <b>{anime}</b>\n💎 <b>Редкость:</b> <b>{rarity}</b>\n\n⏱️ <b>Время реакции:</b> <code>{time_taken}</code>\n💰 <b>Награда:</b> <code>+40 монет</code>\n⚡ <b>Энергия:</b> <code>+{energy_added}⚡ ({cur_energy}/{max_energy}⚡)</code>\n💳 <b>Баланс:</b> <code>{new_balance:,} монет</code>\n\n✨ <i>Добавлено в ваш гарем! Используйте /harem для просмотра.</i>\n",
   "guess_incorrect": "<b>🌸 𝐅𝐈𝐎𝐍𝐀</b>\n\n❌ <b>Неверное имя!</b> Это не тот персонаж, семпай.\nПопробуйте ещё раз!\n",
-  "btn_view_in_harem": "🎴 Гарем",
   "btn_view_media_again": "🔍 Фото",
   "ctime_admin_only": "⚠️ Только для администраторов группы!",
   "ctime_usage": "⚠️ Укажите число (например: /ctime 80).",
@@ -564,5 +563,6 @@
   "streak_current": "Текущая серия: {streak} дн.",
   "streak_best": "Лучшая серия: {streak} дн.",
   "streak_hint": "Забирайте /daily каждый день, чтобы продолжить серию.",
-  "daily_streak_line": "Серия: {streak} дн."
+  "daily_streak_line": "Серия: {streak} дн.",
+  "btn_see_collection": "🎴 Смотреть коллекцию"
 }

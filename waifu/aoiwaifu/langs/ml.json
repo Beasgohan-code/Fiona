@@ -30,7 +30,6 @@
   "guess_invalid_chars": "നഹ്, നിങ്ങൾക്ക് ഇത്തരം വാക്കുകൾ ഊഹിക്കാൻ ഉപയോഗിക്കാൻ കഴിയില്ല..❌️\n",
   "guess_captured_caption": "<b>🌸 𝐅𝐈𝐎𝐍𝐀 ✦ 𝐂𝐀𝐏𝐓𝐔𝐑𝐄𝐃</b>\n🎉 <b><a href=\"tg://user?id={user_id}\">{first_name}</a></b> ഒരു പുതിയ കഥാപാത്രത്തെ പിടിച്ചു! 🎊\n\n💮 <b>പേര്:</b> <b>{char_name}</b>\n🌸 <b>അനിമെ:</b> <b>{anime}</b>\n💎 <b>അപൂർവത:</b> <b>{rarity}</b>\n\n⏱️ <b>പ്രതികരണ സമയം:</b> <code>{time_taken}</code>\n💰 <b>ബൗണ്ടി നേടി:</b> <code>+40 കോയിൻ</code>\n⚡ <b>എനർജി ലഭിച്ചു:</b> <code>+{energy_added}⚡ ({cur_energy}/{max_energy}⚡)</code>\n💳 <b>വോൾട്ട് ബാലൻസ്:</b> <code>{new_balance:,} കോയിൻ</code>\n\n✨ <i>നിങ്ങളുടെ സ്വകാര്യ ഹാരേം ഗാലറിയിൽ ചേർത്തു! കാണാൻ /harem ഉപയോഗിക്കുക.</i>\n\n\n",
   "guess_incorrect": "<b>🌸 𝐅𝐈𝐎𝐍𝐀</b>\n\n❌ <b>തെറ്റായ ഊഹം!</b> അതല്ല ശരിയായ പേര്, സെൻപൈ.\nവീണ്ടും ശ്രമിച്ച് ഈ കഥാപാത്രത്തെ കൈവശമാക്കൂ!\n\n\n",
-  "btn_view_in_harem": "🎴 എന്റെ ഹാരേം",
   "btn_view_media_again": "🔍 മീഡിയ കാണുക",
   "ctime_admin_only": "⚠️ ഗ്രൂപ്പ് അഡ്മിന്മാർക്ക് മാത്രം!\n",
   "ctime_usage": "⚠️ ദയവായി ഒരു സംഖ്യ നൽകുക (ഉദാ., /ctime 80).\n",
@@ -422,5 +421,6 @@
     "label": "🇮🇳 മലയാളം",
     "desc": "Kerala, India (Malayalam-speaking)",
     "dir": "ltr"
-  }
+  },
+  "btn_see_collection": "🎴 ശേഖരം കാണുക"
 }

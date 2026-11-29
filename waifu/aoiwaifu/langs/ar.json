@@ -30,7 +30,6 @@
   "guess_invalid_chars": "لا يمكنك استخدام هذه الرموز في تخمينك..❌️",
   "guess_captured_caption": "<b>🌸 𝐅𝐈𝐎𝐍𝐀 ✦ 𝐂𝐀𝐏𝐓𝐔𝐑𝐄𝐃</b>\n🎉 <b><a href=\"tg://user?id={user_id}\">{first_name}</a></b> اصطاد شخصية جديدة! 🎊\n\n💮 <b>الاسم:</b> <b>{char_name}</b>\n🌸 <b>الأنمي:</b> <b>{anime}</b>\n💎 <b>الندرة:</b> <b>{rarity}</b>\n\n⏱️ <b>وقت الاستجابة:</b> <code>{time_taken}</code>\n💰 <b>المكافأة:</b> <code>+40 عملة</code>\n⚡ <b>الطاقة المكتسبة:</b> <code>+{energy_added}⚡ ({cur_energy}/{max_energy}⚡)</code>\n💳 <b>رصيد الخزنة:</b> <code>{new_balance:,} عملة</code>\n\n✨ <i>أضيفت إلى معرض الحريم الخاص بك! استخدم /harem للمشاهدة.</i>\n",
   "guess_incorrect": "<b>🌸 𝐅𝐈𝐎𝐍𝐀</b>\n\n❌ <b>تخمين خاطئ!</b> هذا ليس الاسم الصحيح يا سينباي.\nحاول مرة أخرى والتقط هذه الشخصية!\n",
-  "btn_view_in_harem": "🎴 حريمي",
   "btn_view_media_again": "🔍 عرض الصورة",
   "ctime_admin_only": "⚠️ لمشرفي المجموعة فقط!",
   "ctime_usage": "⚠️ يرجى إدخال رقم (مثال: /ctime 80).",
@@ -544,5 +543,6 @@
   "streak_current": "السلسلة الحالية: {streak} يومًا",
   "streak_best": "أطول سلسلة: {streak} يومًا",
   "streak_hint": "استخدم /daily كل يوم للحفاظ على سلسلتك.",
-  "daily_streak_line": "السلسلة: {streak} يومًا"
+  "daily_streak_line": "السلسلة: {streak} يومًا",
+  "btn_see_collection": "🎴 مشاهدة المجموعة"
 }

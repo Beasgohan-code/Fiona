@@ -30,7 +30,6 @@
   "guess_invalid_chars": "Hapana, huwezi kutumia maneno kama hayo kwenye kisio lako..❌️\n",
   "guess_captured_caption": "<b>🌸 𝐅𝐈𝐎𝐍𝐀 ✦ 𝐂𝐀𝐏𝐓𝐔𝐑𝐄𝐃</b>\n🎉 <b><a href=\"tg://user?id={user_id}\">{first_name}</a></b> amekamata mhusika mpya! 🎊\n\n💮 <b>Jina:</b> <b>{char_name}</b>\n🌸 <b>Anime:</b> <b>{anime}</b>\n💎 <b>Ubora:</b> <b>{rarity}</b>\n\n⏱️ <b>Muda wa kujibu:</b> <code>{time_taken}</code>\n💰 <b>Tuzo iliyopatikana:</b> <code>+40 sarafu</code>\n⚡ <b>Nishati iliyopatikana:</b> <code>+{energy_added}⚡ ({cur_energy}/{max_energy}⚡)</code>\n💳 <b>Salio la khazina:</b> <code>{new_balance:,} sarafu</code>\n\n✨ <i>Imeongezwa kwenye ghala lako la kibinafsi! Tumia /harem kufurahia.</i>\n\n\n",
   "guess_incorrect": "<b>🌸 𝐅𝐈𝐎𝐍𝐀</b>\n\n❌ <b>Kisio kibaya!</b> Hiyo si jina sahihi, senpai.\nJaribu tena na umshike mhusika huyu!\n\n\n",
-  "btn_view_in_harem": "🎴 Harem yangu",
   "btn_view_media_again": "🔍 Tazama media",
   "ctime_admin_only": "⚠️ Kwa admin wa kundi pekee!\n",
   "ctime_usage": "⚠️ Toa nambari (mfano, /ctime 80).\n",
@@ -422,5 +421,6 @@
     "label": "🇹🇿 Kiswahili",
     "desc": "East Africa (Tanzania, Kenya, Uganda)",
     "dir": "ltr"
-  }
+  },
+  "btn_see_collection": "🎴 Ona mkusanyiko"
 }

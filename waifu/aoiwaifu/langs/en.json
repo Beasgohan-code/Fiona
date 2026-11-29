@@ -30,7 +30,6 @@
   "guess_invalid_chars": "Nahh You Can't use This Types of words in your guess..❌️",
   "guess_captured_caption": "<b>🌸 𝐅𝐈𝐎𝐍𝐀 ✦ 𝐂𝐀𝐏𝐓𝐔𝐑𝐄𝐃</b>\n🎉 <b><a href=\"tg://user?id={user_id}\">{first_name}</a></b> caught a new character! 🎊\n\n💮 <b>Name:</b> <b>{char_name}</b>\n🌸 <b>Anime:</b> <b>{anime}</b>\n💎 <b>Rarity:</b> <b>{rarity}</b>\n\n⏱️ <b>Reaction Time:</b> <code>{time_taken}</code>\n💰 <b>Bounty Won:</b> <code>+40 coins</code>\n⚡ <b>Energy Gained:</b> <code>+{energy_added}⚡ ({cur_energy}/{max_energy}⚡)</code>\n💳 <b>Vault Balance:</b> <code>{new_balance:,} coins</code>\n\n✨ <i>Added to your private harem gallery! Use /harem to admire.</i>\n",
   "guess_incorrect": "<b>🌸 𝐅𝐈𝐎𝐍𝐀</b>\n\n❌ <b>Incorrect Guess!</b> That wasn't the right name, senpai.\nTry again and claim this character!\n",
-  "btn_view_in_harem": "🎴 My Harem",
   "btn_view_media_again": "🔍 View Media",
   "ctime_admin_only": "⚠️ Only group admins!",
   "ctime_usage": "⚠️ Please provide a number (e.g., /ctime 80).",
@@ -422,5 +421,6 @@
   "streak_current": "Current streak: {streak} days",
   "streak_best": "Longest streak: {streak} days",
   "streak_hint": "Claim /daily every day to keep your streak alive.",
-  "daily_streak_line": "Streak: {streak} days"
+  "daily_streak_line": "Streak: {streak} days",
+  "btn_see_collection": "🎴 See collection"
 }

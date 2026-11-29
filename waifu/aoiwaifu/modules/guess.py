@@ -154,7 +154,7 @@ async def guess(client: Client, message: Message):
             "🎉",
         )
         keyboard = InlineKeyboardMarkup([[
-            premium_button(t("btn_view_in_harem", lang), emoji='USERS_GROUP', switch_inline_query_current_chat=f"collection.{user_id}")
+            premium_button(t("btn_see_collection", lang), emoji='USERS_GROUP', style='PRIMARY', switch_inline_query_current_chat=f"collection.{user_id}")
         ]])
         await reply_panel(message,premium_text(tr(caption, lang)), parse_mode=enums.ParseMode.HTML, reply_markup=keyboard)
     else:

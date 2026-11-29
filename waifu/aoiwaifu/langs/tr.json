@@ -30,7 +30,6 @@
   "guess_invalid_chars": "Tahmininde bu tür semboller kullanamazsın..❌️",
   "guess_captured_caption": "<b>🌸 𝐅𝐈𝐎𝐍𝐀 ✦ 𝐂𝐀𝐏𝐓𝐔𝐑𝐄𝐃</b>\n🎉 <b><a href=\"tg://user?id={user_id}\">{first_name}</a></b> yeni bir karakter yakaladı! 🎊\n\n💮 <b>İsim:</b> <b>{char_name}</b>\n🌸 <b>Anime:</b> <b>{anime}</b>\n💎 <b>Nadirlik:</b> <b>{rarity}</b>\n\n⏱️ <b>Tepki Süresi:</b> <code>{time_taken}</code>\n💰 <b>Ödül:</b> <code>+40 altın</code>\n⚡ <b>Kazanılan Enerji:</b> <code>+{energy_added}⚡ ({cur_energy}/{max_energy}⚡)</code>\n💳 <b>Kasa Bakiyesi:</b> <code>{new_balance:,} altın</code>\n\n✨ <i>Özel harem galerine eklendi! Görmek için /harem kullan.</i>\n",
   "guess_incorrect": "<b>🌸 𝐅𝐈𝐎𝐍𝐀</b>\n\n❌ <b>Yanlış Tahmin!</b> Doğru isim bu değildi senpai.\nTekrar dene ve bu karakteri kap!\n",
-  "btn_view_in_harem": "🎴 Haremim",
   "btn_view_media_again": "🔍 Medyayı Gör",
   "ctime_admin_only": "⚠️ Sadece grup yöneticileri!",
   "ctime_usage": "⚠️ Lütfen bir sayı girin (ör. /ctime 80).",
@@ -544,5 +543,6 @@
   "streak_current": "Mevcut seri: {streak} gün",
   "streak_best": "En uzun seri: {streak} gün",
   "streak_hint": "Serini korumak için her gün /daily kullan.",
-  "daily_streak_line": "Seri: {streak} gün"
+  "daily_streak_line": "Seri: {streak} gün",
+  "btn_see_collection": "🎴 Koleksiyonu gör"
 }
