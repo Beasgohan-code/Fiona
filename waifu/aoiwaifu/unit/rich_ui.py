@@ -13,20 +13,14 @@ from AoiMusic.utils.rich_msg import edit_rich, premiumize_html, rich_esc
 
 from aoiwaifu.unit.media_kind import media_kind
 
-# Fiona Nova card system (sparkle-delimited, no box rules)
-# Flashy, anime-flavoured dividers built from premium-emoji-backed glyphs
-# (✨ 💫 ⭐ 💎 are all in the premium emoji DB), joined by halfwidth middle
-# dots; bloom glyphs 🌸 stay plain. Deliberately box-art free everywhere (modules/admin stay test-clean).
+# Fiona Nova card system — heading + body only, no divider rules.
+# Deliberately free of box art and noisy sparkle separator lines
+# (modules/admin stay test-clean). Deliberately box-art free everywhere.
 _SPARK = "✨"
 _SPARK_SOFT = "💫"
 _DIAMOND = "💎"
 _FLOWER = "🌸"
-_STAR = "⭐"
 _DOT = "・"
-
-_CARD_RULE = _DOT.join([_SPARK, _STAR, _SPARK_SOFT, _STAR, _SPARK, _STAR, _SPARK_SOFT, _STAR, _SPARK])  # ✨・⭐・💫・⭐・✨・⭐・💫・⭐・✨
-_LIGHT_RULE = _DOT.join([_SPARK_SOFT, _SPARK, _SPARK_SOFT])  # 💫・✨・💫
-_CARD_RULE_WIDE = _DOT.join([_DIAMOND, _SPARK, _STAR, _SPARK, _DIAMOND, _SPARK, _STAR, _SPARK, _DIAMOND])  # 💎・✨・⭐・✨・💎・✨・⭐・✨・💎
 
 
 def rich_divider(char: str = _SPARK, width: int = 18) -> str:
@@ -40,11 +34,6 @@ def rich_divider(char: str = _SPARK, width: int = 18) -> str:
     out = (cycle * ((width // len(cycle)) + 1))[:width]
     stripped = out.rstrip(_DOT).rstrip(_SPARK_SOFT).rstrip(_DOT)
     return stripped or glyph * 3
-
-
-def rich_flourish() -> str:
-    """Short ornate footer rule used to close a panel."""
-    return _LIGHT_RULE
 
 
 def rich_section(title: str, emoji: str = _FLOWER) -> str:
@@ -70,7 +59,7 @@ def premium_button(text: str, emoji: str = None, **kwargs):
 
 def rich_heading(title: str, emoji: str = "✨") -> str:
     """Render a parse-mode-safe sparkling heading with safely escaped title text."""
-    return f"<b>{_SPARK} {emoji} {rich_esc(title)} {emoji} {_SPARK}</b>\n{_CARD_RULE}"
+    return f"<b>{_SPARK} {emoji} {rich_esc(title)} {emoji} {_SPARK}</b>"
 
 
 def rich_quote(text: str) -> str:
@@ -110,7 +99,7 @@ def rich_table(headers, rows) -> str:
     Cell values may contain trusted HTML such as <code> or <b> tags.
     """
     header = f" {_DIAMOND} ".join(str(cell) for cell in headers)
-    lines = [f"<b>{_DIAMOND} {header} {_DIAMOND}</b>", _CARD_RULE_WIDE]
+    lines = [f"<b>{_DIAMOND} {header} {_DIAMOND}</b>"]
     for row in rows:
         lines.append(f" {_SPARK_SOFT} ".join(str(cell) for cell in row))
     return "\n".join(lines)
@@ -122,7 +111,7 @@ def rich_card(title: str, body: str, emoji: str = "✨") -> str:
     if not body:
         return f"<b>{_SPARK} {emoji} {rich_esc(str(title or 'Fiona'))} {emoji} {_SPARK}</b>"
     heading = rich_heading(str(title or "Fiona"), emoji)
-    return "\n".join((heading, body, _LIGHT_RULE))
+    return "\n".join((heading, body))
 
 
 def rich_showcase_panel(title: str, body: str, emoji: str = "✨") -> str:
@@ -134,8 +123,8 @@ def rich_showcase_panel(title: str, body: str, emoji: str = "✨") -> str:
     body = str(body or "").strip()
     heading = f"<h4>{emoji} {rich_esc(str(title or 'Fiona'))} {emoji}</h4>"
     if not body:
-        return f"{heading}\n{_CARD_RULE}"
-    return f"{heading}\n{_CARD_RULE}\n{body}\n{_LIGHT_RULE}"
+        return heading
+    return f"{heading}\n{body}"
 
 
 def richgram_notice_card(
@@ -143,17 +132,9 @@ def richgram_notice_card(
     emoji: str | None = None,
     title: str = "Fiona",
 ) -> str:
-    """Compose an enhanced Richgram heading and callout for Bot API 10.3 clients."""
+    """Render a borderless notice; ``emoji``/``title`` are accepted for compatibility but no longer shown."""
     raw = str(text or "").strip()
-    if emoji is None:
-        emoji = next(
-            (mark for mark in ("🚫", "❌", "⚠️", "⏰", "⏳", "🔄", "✅", "🎉", "📌", "🌸") if raw.startswith(mark)),
-            "ℹ️",
-        )
-    body = raw[len(emoji):].lstrip() if raw.startswith(emoji) else raw
-    return premium_text(
-        f"<h4>{emoji} {rich_esc(title)} {emoji}</h4>\n{_CARD_RULE}\n<blockquote>{rich_esc(body)}</blockquote>\n{_LIGHT_RULE}"
-    )
+    return premium_text(f"<blockquote>{rich_esc(raw)}</blockquote>")
 
 
 def notice_card(
@@ -161,23 +142,14 @@ def notice_card(
     emoji: str | None = None,
     title: str = "Fiona",
 ) -> str:
-    """Turn plain user-facing text into a safe, borderless Richgram notice."""
+    """Turn plain user-facing text into a safe, borderless Richgram notice.
+
+    ``emoji``/``title`` are accepted for backwards compatibility with existing
+    call sites but are no longer rendered — the card is just the message.
+    """
     raw = str(text or "").strip()
-    if emoji is None:
-        emoji = next(
-            (
-                mark
-                for mark in (
-                    "🚫", "❌", "⚠️", "⏰", "⏳", "🔄", "✅", "🎉", "📌", "🌸"
-                )
-                if raw.startswith(mark)
-            ),
-            "ℹ️",
-        )
-    body = raw[len(emoji):].lstrip() if raw.startswith(emoji) else raw
-    return premium_text(
-        f"<b>{_SPARK} {emoji} {rich_esc(title)} {emoji} {_SPARK}</b>\n{_CARD_RULE}\n<blockquote>{rich_esc(body)}</blockquote>\n{_LIGHT_RULE}"
-    )
+    body = raw  # notice body, escaped for safety
+    return premium_text(f"<blockquote>{rich_esc(body)}</blockquote>")
 
 
 import re as _re
