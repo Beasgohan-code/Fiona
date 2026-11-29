@@ -10,6 +10,7 @@ from aoiwaifu.unit.rich_ui import (
     rich_card,
 )
 import asyncio
+import logging
 from datetime import datetime
 from html import escape
 import time
@@ -30,9 +31,12 @@ from aoiwaifu import (
 )
 from aoiwaifu.unit.aoi_lang import get_effective_lang, t, tr, tr_panel
 from aoiwaifu.unit.aoi_send_img import spawn_hint_answer
+from aoiwaifu.unit.anime_sets import apply_set_completion
 from aoiwaifu.unit.loading import loading_sequence
 from aoiwaifu.unit import store_db as _store_db
 from aoiwaifu.unit import store_logic as _store_logic
+
+logger = logging.getLogger(__name__)
 
 
 @app.on_message(filters.command(["guess", "protecc", "collect", "grab", "hunt", "summon"]))
@@ -130,6 +134,15 @@ async def guess(client: Client, message: Message):
                     }
                 )
 
+        # One-time per-anime completion payout (atomic $addToSet; safe under races).
+        set_line = None
+        try:
+            after_catch = ((user or {}).get("characters") or []) + spawn_snapshots
+            caught_anime = spawn_snapshots[0].get("anime") if spawn_snapshots else ""
+            set_line = await apply_set_completion(user_id, after_catch, caught_anime)
+        except Exception as exc:
+            logger.warning("set completion check failed: %s", exc)
+
         if message.chat.type in (enums.ChatType.GROUP, enums.ChatType.SUPERGROUP):
             group_name = message.chat.title or f"Group_{chat_id}"
             await top_global_groups_collection.update_one(
@@ -154,6 +167,7 @@ async def guess(client: Client, message: Message):
             extra_lines=[
                 f"⏱ <b>Time</b> · {escape(time_taken_str)}",
                 f"💰 <b>Reward</b> · +{reward} coins{' (' + ' · '.join(boost_notes) + ')' if boost_notes else ''} (Total: {new_balance:,})",
+                *([set_line] if set_line else []),
             ],
             footer=f"<i><a href='tg://user?id={user_id}'>{escape(first_name)}</a> caught a character!</i>",
         )

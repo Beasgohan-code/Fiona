@@ -27,6 +27,7 @@ PRIVATE_COMMANDS = (
     ("daily", "Claim your daily coin reward"),
     ("spin", "Claim your daily coin spin"),
     ("jackpot", "Spin the jackpot slot"),
+    ("sets", "Per-anime collection sets: progress, coins & badges"),
     ("achievements", "View your collector milestones"),
     ("pincharacter", "Pin a character in your collection"),
     ("unpincharacter", "Unpin a collection character"),

@@ -1,3 +1,5 @@
+import logging
+
 from aoiwaifu.unit.rich_ui import (
     character_info_card,
     reply_photo_panel,
@@ -16,6 +18,9 @@ from aoiwaifu import *
 from pymongo import ReturnDocument
 from aoiwaifu.unit.aoi_rarity import RARITY_NAMES
 from aoiwaifu.unit.media_kind import media_kind
+from aoiwaifu.unit.anime_sets import apply_set_completion
+
+logger = logging.getLogger(__name__)
 user_shop_state = {}
 shop_claim_locks = set()
 SHOP_IMAGE_URL = WAIFU_SHOP_IMAGE
@@ -299,6 +304,11 @@ async def claim_character(client, callback_query):
         updated_user = await user_collection.find_one_and_update({'id': user_id, 'balance': {'$gte': price}}, {'$inc': {'balance': -price}, '$push': {'characters': ({'_id': ObjectId(), 'img_url': char.get('img_url'), 'name': char.get('name'), 'anime': char.get('anime'), 'rarity': char.get('rarity'), 'id': char.get('id')} | ({'vid_url': char.get('vid_url')} if char.get('vid_url') else {}))}}, return_document=ReturnDocument.AFTER)
         if not updated_user:
             return await callback_query.answer(tr('❌ Not enough coins or not registered!', lang), show_alert=True)
+        set_line = None
+        try:
+            set_line = await apply_set_completion(int(user_id), updated_user.get('characters') or [], char.get('anime'))
+        except Exception as exc:
+            logger.warning('set completion check failed: %s', exc)
         new_balance = int(updated_user.get('balance', 0) or 0)
         buyer_name = html.escape(str(callback_query.from_user.first_name or 'Collector'))
         success_caption = character_info_card(
@@ -312,6 +322,7 @@ async def claim_character(client, callback_query):
                 f"👑 <b>Buyer</b> · <a href='tg://user?id={int(user_id)}'>{buyer_name}</a>",
                 f"💰 <b>Spent</b> · <code>{price:,}</code> coins",
                 f"👛 <b>New wallet</b> · <code>{new_balance:,}</code> coins",
+                *([set_line] if set_line else []),
             ],
         )
         success_keyboard = InlineKeyboardMarkup([[

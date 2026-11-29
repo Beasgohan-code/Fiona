@@ -146,6 +146,7 @@ async def get_user_stats(user_id: int, username: str = "", first_name: str = "Co
     stored_streak = max(0, int(user_doc.get("daily_streak", 0) or 0))
     daily_streak = stored_streak if last_daily in {date.today(), date.today() - timedelta(days=1)} else 0
     best_daily_streak = max(daily_streak, int(user_doc.get("longest_daily_streak", 0) or 0))
+    sets_completed = len(user_doc.get("anime_sets_completed") or [])
 
     blocked_ids = await get_blocklisted_id_variants()
     user_is_blocklisted = await is_user_blocklisted(user_id)
@@ -215,6 +216,7 @@ async def get_user_stats(user_id: int, username: str = "", first_name: str = "Co
             "progress_bar": progress_bar,
             "daily_streak": daily_streak,
             "best_daily_streak": best_daily_streak,
+            "sets_completed": sets_completed,
             "rank": rank,
             "total_users": total_users,
             "rarity_counts": rarity_counts,
@@ -247,6 +249,7 @@ def _build_profile_view(stats: dict, lang: str = "en") -> tuple[str, InlineKeybo
             f"🌍 <b>Harem:</b> <code>{stats['unique_character_count']:,} / {stats['total_characters']:,}</code> ({stats['progress_percentage']:.1f}%)",
             f"🎁 <b>Progress:</b> <code>{stats['progress_bar']}</code> {stats['progress_percentage']:.1f}%",
             f"🔥 <b>Streak:</b> <code>{stats.get('daily_streak', 0)}</code> days · Best <code>{stats.get('best_daily_streak', 0)}</code>",
+            f"🏅 <b>Sets:</b> <code>{stats.get('sets_completed', 0)}</code> completed — /sets",
         )),
         "🏆",
     )

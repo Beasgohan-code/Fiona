@@ -44,6 +44,7 @@ HELP_DATA = {
             "• `/streak` — View your current and longest daily reward streak\n"
             "• `/spin` — Claim one 24-hour coin spin\n"
             "• `/jackpot` — Spin the jackpot slot: score 16+ (slot value 1–64) for a 2,000-coin jackpot, otherwise win 5× your score (2 plays per day)\n"
+            "• `/sets` — Collection sets: view per-anime completion, finish a set for 2,500 coins & a permanent badge\n"
             "• `/weekly` — Claim your weekly coin reward\n"
             "• `/pay <amount>` — Send coins to another user (reply or pass ID/@username)\n"
             "• `/shop` — Buy characters with coins\n"

@@ -34,6 +34,7 @@ from aoiwaifu.unit import store_db as _store_db
 from aoiwaifu.unit import claim_settings as _claim_settings
 from aoiwaifu.unit.store_logic import is_high_rarity, PREMIUM_CLAIM_MAX, PREMIUM_CLAIM_BOOST
 from aoiwaifu import OWNER_ID, user_collection, collection, user_guess_progress, SUPPORT_CHAT_ID, SUPPORT_CHAT, db, rarity_map
+from aoiwaifu.unit.anime_sets import apply_set_completion
 
 
 logger = logging.getLogger(__name__)
@@ -347,6 +348,13 @@ async def mclaim(_, message: t_types.Message):
                 '$inc': {'daily_claim_total': len(unique_characters)},
             },
         )
+        set_line = None
+        try:
+            post_claim = list(user_data.get('characters') or []) + list(unique_characters)
+            claimed_anime = unique_characters[0].get('anime') if unique_characters else ''
+            set_line = await apply_set_completion(int(user_id), post_claim, claimed_anime)
+        except Exception as exc:
+            logger.warning('set completion check failed: %s', exc)
         for character in unique_characters:
             tier = '👑 Premium' if premium else '⭐ Free'
             next_line = ('Your next claim unlocks tomorrow.'
@@ -361,6 +369,7 @@ async def mclaim(_, message: t_types.Message):
                 heading_icon='🎁',
                 extra_lines=[
                     f"{tier} · <b>Claims today</b> <code>{claims_today + 1}/{max_claims}</code> · ❖ <b>Total claimed</b> <code>{total_claimed}</code>",
+                    *([set_line] if set_line else []),
                 ],
                 footer=f"<i>Congratulations, {mention}! {next_line}</i>",
             ))
