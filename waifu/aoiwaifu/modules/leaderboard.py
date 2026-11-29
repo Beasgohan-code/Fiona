@@ -13,6 +13,7 @@ from pyrogram.types import Message
 
 from aoiwaifu import (
     PHOTO_URL,
+    WAIFU_LEADERBOARD_IMAGE,
     app,
     group_user_totals_collection,
     top_global_groups_collection,
@@ -23,6 +24,8 @@ from aoiwaifu.unit.aoi_lang import get_effective_lang, tr, tr_panel
 
 
 def _photo_url():
+    if WAIFU_LEADERBOARD_IMAGE:
+        return WAIFU_LEADERBOARD_IMAGE
     return PHOTO_URL[0] if PHOTO_URL else None
 
 

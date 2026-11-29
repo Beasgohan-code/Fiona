@@ -15,7 +15,7 @@ from pyrogram.errors import MessageNotModified
 import asyncio
 import html
 from aoiwaifu import app as Client
-from aoiwaifu import PHOTO_URL, user_collection, top_global_groups_collection
+from aoiwaifu import PHOTO_URL, WAIFU_LEADERBOARD_IMAGE, user_collection, top_global_groups_collection
 from aoiwaifu.admin.blocklist import get_blocklisted_id_variants
 
 
@@ -163,7 +163,7 @@ async def rank(client, message):
 
     # Send the visual response immediately; update this same message after DB work.
     loading_caption = premium_text(leaderboard_header('GLOBAL COLLECTOR RANK', 'Syncing the leaderboard…') + '⏳ <b>Loading rankings...</b>\n\n<i>Fetching the top collectors. Please wait.</i>')
-    photo = PHOTO_URL[0] if PHOTO_URL else None
+    photo = WAIFU_LEADERBOARD_IMAGE if WAIFU_LEADERBOARD_IMAGE else (PHOTO_URL[0] if PHOTO_URL else None)
     if photo:
         progress = await reply_photo_panel(message,
             photo=photo,

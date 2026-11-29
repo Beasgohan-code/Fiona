@@ -67,8 +67,10 @@ IMGBB_API_KEYS: list[str] = [
 
 # --- Local branded artwork (environment URLs remain supported as overrides) ---
 _ASSET_ROOT = Path(__file__).resolve().parents[2] / "waifu" / "assets"
-WAIFU_START_IMAGE = os.getenv("WAIFU_START_IMAGE", "").strip() or str(_ASSET_ROOT / "fiona_start_ping.jpg")
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+WAIFU_START_IMAGE = os.getenv("WAIFU_START_IMAGE", "").strip() or str(_REPO_ROOT / "music" / "assets" / "fiona_start_ping.jpg")
 WAIFU_COLLECTION_IMAGE = os.getenv("WAIFU_COLLECTION_IMAGE", "").strip() or str(_ASSET_ROOT / "fiona_collection.jpg")
+WAIFU_LEADERBOARD_IMAGE = os.getenv("WAIFU_LEADERBOARD_IMAGE", "").strip() or str(_ASSET_ROOT / "fiona_leaderboard.jpg")
 WAIFU_SHOP_IMAGE = os.getenv("WAIFU_SHOP_IMAGE", "").strip() or str(_ASSET_ROOT / "fiona_shop.jpg")
 
 # START_MEDIA accepts a comma-separated rotation; default start screens alternate

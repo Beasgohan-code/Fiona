@@ -65,6 +65,7 @@ from aoiwaifu.config import (
     STATS_IMG,
     WAIFU_START_IMAGE,
     WAIFU_COLLECTION_IMAGE,
+    WAIFU_LEADERBOARD_IMAGE,
     WAIFU_SHOP_IMAGE,
 )
 
