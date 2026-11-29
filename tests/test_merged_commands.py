@@ -244,11 +244,11 @@ class MergedCommandTests(unittest.TestCase):
         self.assertIn("filters.regex('^remove_anime_filter:')", harem)
         self.assertIn("owned_in_anime", harem)
         self.assertIn("{total_items:,}", harem)
-        self.assertIn("unique_total", harem)
-        self.assertIn("total_pages}</b>", harem)
-        self.assertNotIn("⌠", harem)
+        self.assertIn("harem_refresh", harem)          # Refresh button must stay
+        self.assertIn("harem_refresh_callback", harem)
         self.assertIn("harem_page_indicator", harem)
         self.assertIn("×{count}", harem)
+        self.assertIn("Page: {page + 1}/{total_pages}", harem)
         self.assertNotIn("rich_table(('ID', 'RARITY', 'CHARACTER', 'OWNED'), rows)", harem)
         self.assertIn("rich_table(\n            ('RARITY', 'CHARACTERS')", profile)
 
