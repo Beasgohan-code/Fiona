@@ -32,7 +32,7 @@ def leaderboard_buttons(active_button=None):
         ('top', 'Collectors', 'TOP_PODIUM'),
         ('top_group', 'Groups', 'USERS_GROUP'),
         ('mtop', 'Coins', 'COIN'),
-        ('dollars', 'Dollars', 'WALLET'),
+        ('dollars', 'Stars', 'STAR'),
         ('amv', 'AMV', 'STAR'),
     ]
     buttons = [
@@ -243,7 +243,7 @@ async def mtop_callback(client, callback_query):
 
 @Client.on_callback_query(filters.regex('^tokens$'))
 async def tokens_callback_legacy(client, callback_query):
-    """Old 'Tokens' button from pre-rename panels — forward to the Dollars tab."""
+    """Old 'Tokens' button from pre-rename panels — forward to the Stars tab."""
     await dollars_callback(client, callback_query)
 
 
@@ -251,15 +251,15 @@ async def tokens_callback_legacy(client, callback_query):
 async def dollars_callback(client, callback_query):
     blocked_ids = await _blocked_ids()
     top_users = await user_collection.find({'id': {'$nin': blocked_ids}}).sort('tokens', -1).limit(10).to_list(length=10)
-    caption = leaderboard_header('DOLLAR LEADERBOARD', 'Top holders of waifu dollars')
+    caption = leaderboard_header('STAR LEADERBOARD', 'Top holders of Fiona stars')
     highlight = callback_query.from_user.id if callback_query.from_user else None
     if not top_users:
-        caption += '🌸 <i>No dollar rankings available yet.</i>\n'
+        caption += '🌸 <i>No star rankings available yet.</i>\n'
     else:
         resolved_names = await asyncio.gather(*[resolve_user_display_name(client, u.get('id'), u.get('first_name'), u.get('username')) for u in top_users])
-        rows = [rank_row(rank, name, f"💵 ${int(user.get('tokens', 0) or 0):,}", you=(highlight is not None and int(user.get('id') or 0) == int(highlight))) for rank, (user, name) in enumerate(zip(top_users, resolved_names), start=1)]
-        caption += _rank_table(rows, 'DOLLARS')
-    caption += '\n<i>Your dollar balance is stored safely in your wallet 💎</i>'
+        rows = [rank_row(rank, name, f"⭐ {int(user.get('tokens', 0) or 0):,}", you=(highlight is not None and int(user.get('id') or 0) == int(highlight))) for rank, (user, name) in enumerate(zip(top_users, resolved_names), start=1)]
+        caption += _rank_table(rows, 'STARS')
+    caption += '\n<i>Your star balance is stored safely in your wallet 💎</i>'
     await update_caption(callback_query, caption, 'dollars')
 
 

@@ -133,7 +133,7 @@ async def admin_add_usage_hint(client: Client, message: Message):
         tr(
             "⚡ <b>/add</b>\n\n"
             "• <code>/add c &lt;value&gt; [target]</code> — credit Coins\n"
-            "• <code>/add b &lt;value&gt; [target]</code> — credit Dollars\n"
+            "• <code>/add b &lt;value&gt; [target]</code> — credit Stars\n"
             "• <code>/add &lt;name&gt; &lt;anime&gt; &lt;rarity-id&gt; &lt;url&gt;</code> — add a character "
             "(add_character power)",
             lang,
@@ -155,7 +155,7 @@ async def admin_add_currency_handler(client: Client, message: Message):
     """
     Usage:
       /add c <value> [user_id/@username]  -> Adds Coins (balance)
-      /add b <value> [user_id/@username]  -> Adds Dollars (tokens field)
+      /add b <value> [user_id/@username]  -> Adds Stars (tokens field)
     """
     lang = await get_effective_lang(message)
     args = message.command or []
@@ -165,7 +165,7 @@ async def admin_add_currency_handler(client: Client, message: Message):
                 "⚡ <b>Admin Currency Command</b>\n\n"
                 "<b>Usage:</b>\n"
                 "• <code>/add c 10000</code> — Add <b>Coins (💰)</b>\n"
-                "• <code>/add b 5000</code> — Add <b>Dollars (💵)</b>\n\n"
+                "• <code>/add b 5000</code> — Add <b>Stars (⭐)</b>\n\n"
                 "<i>Tip: Reply to a user or pass their User ID / @username as a 3rd argument.</i>",
                 lang,
             ),
@@ -207,17 +207,17 @@ async def admin_add_currency_handler(client: Client, message: Message):
     if kind in ("c", "coin", "coins"):
         await user_collection.update_one({"id": target_id}, {"$inc": {"balance": amount}}, upsert=True)
         added_label = f"💰 +{amount:,} Coins" if amount > 0 else f"💰 {amount:,} Coins"
-    elif kind in ("b", "d", "$", "dollar", "dollars", "token", "tokens", "balance", "bank"):
+    elif kind in ("b", "d", "$", "dollar", "dollars", "star", "stars", "token", "tokens", "balance", "bank"):
         await user_collection.update_one({"id": target_id}, {"$inc": {"tokens": amount}}, upsert=True)
-        added_label = f"💵 +{amount:,} Dollars" if amount > 0 else f"💵 {amount:,} Dollars"
+        added_label = f"⭐ +{amount:,} Stars" if amount > 0 else f"⭐ {amount:,} Stars"
     elif kind in ("both", "all"):
         await user_collection.update_one(
             {"id": target_id}, {"$inc": {"balance": amount, "tokens": amount}}, upsert=True
         )
-        added_label = f"💰 +{amount:,} Coins & 💵 +{amount:,} Dollars"
+        added_label = f"💰 +{amount:,} Coins & ⭐ +{amount:,} Stars"
     else:
         await reply_notice(message,
-            tr("❌ Unknown type! Use <code>c</code> for Coins or <code>b</code> for Dollars.", lang),
+            tr("❌ Unknown type! Use <code>c</code> for Coins or <code>b</code> for Stars.", lang),
             parse_mode=enums.ParseMode.HTML,
         )
         return
@@ -228,7 +228,7 @@ async def admin_add_currency_handler(client: Client, message: Message):
         f"👤 <b>Target:</b> {safe_target} (<code>{target_id}</code>)",
         f"✨ <b>Updated:</b> {added_label}",
         f"💰 <b>Coins:</b> <code>{new_coins:,}</code>",
-        f"💵 <b>Dollars:</b> <code>${new_tokens:,}</code>",
+        f"⭐ <b>Stars:</b> <code>{new_tokens:,}</code>",
     ))
     await reply_notice(message,
         tr_panel(rich_card("Admin credit", body, "⚡"), lang),

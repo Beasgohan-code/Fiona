@@ -65,7 +65,7 @@ async def credit_user_currency(
     payout_key: str | None = None,
     session=None,
 ) -> dict:
-    """Safely credit Coins (balance) and Dollars (tokens) to a user."""
+    """Safely credit Coins (balance) and Stars (tokens) to a user."""
     uid = int(user_id)
     coins_delta = int(coins or 0)
     dollars_delta = int(dollars or 0)
@@ -240,7 +240,7 @@ async def balance(client: Client, message: Message):
         rich_quote(
             f"👤 <b>{user_name}</b>\n"
             f"💰 Coins: <code>{user_balance:,}</code>\n"
-            f"💵 Dollars: <code>${user_tokens:,}</code>"
+            f"⭐ Stars: <code>{user_tokens:,}</code>"
         ),
         "👛",
     )

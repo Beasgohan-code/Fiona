@@ -39,7 +39,7 @@ HELP_DATA = {
         "HELP_NAME": "Economy",
         "HELP": (
             "Manage your coins and rewards:\n\n"
-            "• `/balance` or `/bal` — Check your Coins & Dollars\n"
+            "• `/balance` or `/bal` — Check your Coins & Stars\n"
             "• `/dailygift` or `/daily` — Claim your daily coin reward and build a streak\n"
             "• `/streak` — View your current and longest daily reward streak\n"
             "• `/spin` — Claim one 24-hour coin spin\n"

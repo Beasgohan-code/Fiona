@@ -117,7 +117,7 @@ async def refer_list_callback(client: Client, callback_query: CallbackQuery):
             r_date = html.escape(str(r.get('date_str') or ''))
             lines.append(
                 f'{idx}. <a href=\"tg://user?id={r_uid}\"><b>{r_name}</b></a>{uname_str} — <code>{r_uid}</code>\n'
-                f'📅 <i>{r_date}</i>  •  🎁 <code>+${REFERRAL_DOLLARS} &amp; +{REFERRAL_COINS:,} coins</code>'
+                f'📅 <i>{r_date}</i>  •  🎁 <code>+{REFERRAL_DOLLARS} ⭐ &amp; +{REFERRAL_COINS:,} coins</code>'
             )
         rec_text = "\n".join(lines)
     text = rich_card(
@@ -139,7 +139,7 @@ async def process_referral(client: Client, new_user, ref_arg: str, is_new_start:
     """
     Process referral reward when a user starts the bot via:
     /start ref_<user_id>, /start ref=<user_id>, /start start=ref=<user_id>, or /start <user_id>.
-    Gives referrer $25 waifu dollars and 1,000 coins and records full history.
+    Gives referrer 25 Fiona stars and 1,000 coins and records full history.
     """
     if not ref_arg or not new_user:
         return
@@ -189,7 +189,7 @@ async def process_referral(client: Client, new_user, ref_arg: str, is_new_start:
         "New referral joined",
         f'👤 <b>Invited user:</b> <a href="tg://user?id={new_user_id}"><b>{safe_new_name}</b></a> (<code>{new_user_id}</code>)\n'
         f'📅 <b>Date:</b> <code>{date_str}</code>\n\n'
-        f'🎁 <b>Your referral bonus:</b>\n• 💵 <b>+${REFERRAL_DOLLARS} Waifu Dollars</b>\n'
+        f'🎁 <b>Your referral bonus:</b>\n• ⭐ <b>+{REFERRAL_DOLLARS} Fiona Stars</b>\n'
         f'• 💰 <b>+{REFERRAL_COINS:,} Coins</b>\n\n'
         f'👥 <b>Total friends referred:</b> <code>{new_count} Users</code>{milestone_note}',
         "🎉",
@@ -207,7 +207,7 @@ async def process_referral(client: Client, new_user, ref_arg: str, is_new_start:
         await send_panel(client,chat_id=new_user_id, text=notify_new_user_text, parse_mode=enums.ParseMode.HTML)
     except Exception:
         pass
-    log_text = f'🔗 <b>#NEW_REFERRAL_LOG</b>\n\n• 👤 <b>Referrer:</b> <a href="tg://user?id={referrer_id}"><b>{safe_ref_name}</b></a> (<code>{referrer_id}</code>)\n• 🆕 <b>Referred User:</b> <a href="tg://user?id={new_user_id}"><b>{safe_new_name}</b></a> (<code>{new_user_id}</code>)\n• 🎁 <b>Reward Given:</b> <code>+${REFERRAL_DOLLARS} &amp; +{REFERRAL_COINS:,} coins</code>\n• 📊 <b>Referrer Total Invites:</b> <code>{new_count}</code>'
+    log_text = f'🔗 <b>#NEW_REFERRAL_LOG</b>\n\n• 👤 <b>Referrer:</b> <a href="tg://user?id={referrer_id}"><b>{safe_ref_name}</b></a> (<code>{referrer_id}</code>)\n• 🆕 <b>Referred User:</b> <a href="tg://user?id={new_user_id}"><b>{safe_new_name}</b></a> (<code>{new_user_id}</code>)\n• 🎁 <b>Reward Given:</b> <code>+{REFERRAL_DOLLARS} ⭐ &amp; +{REFERRAL_COINS:,} coins</code>\n• 📊 <b>Referrer Total Invites:</b> <code>{new_count}</code>'
     try:
         await send_panel(client,chat_id=GLOG, text=log_text, parse_mode=enums.ParseMode.HTML)
     except Exception:
