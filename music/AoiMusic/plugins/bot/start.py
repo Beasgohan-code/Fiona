@@ -19,7 +19,7 @@ from config.config import OWNER_ID
 from strings import command, get_string
 from AoiMusic import LOGGER, Platform, app
 from AoiMusic.misc import SUDOERS, _boot_
-from AoiMusic.plugins.bot.help import paginate_modules
+from AoiMusic.plugins.bot.help import build_help_view
 from AoiMusic.plugins.play.playlist import del_plist_msg
 from AoiMusic.plugins.sudo.sudoers import sudoers_list
 from AoiMusic.utils.database import (
@@ -119,10 +119,7 @@ async def start_comm(client, message: Message, _):
 
             return await start_private_command(client, message)
         if name[0:4] == "help":
-            body = rich_img(START_IMG_URL) if config.START_IMG_URL else ""
-            body += f"<p>{rich_esc(_['help_1'])}</p>"
-            body += await paginate_modules(0, chat_id, close=True)
-            return await send_rich(chat_id, body)
+            return await send_rich(chat_id, await build_help_view(0, chat_id, _, close=True))
         if name[0:4] == "song":
             await send_rich(chat_id, f"<p>{rich_esc(_['song_2'])}</p>")
             return

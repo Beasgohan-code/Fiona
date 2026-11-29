@@ -88,7 +88,7 @@ async def _build_spawn_status(chat_id, chat_title, lang):
         f"<b>Until next trigger</b> · <code>{remaining}</code> messages\n"
         f"<b>Progress</b> · {progress} <code>{percent}%</code>\n"
         f"<b>Catch round</b> · {escape(round_state)}"
-        "</blockquote>"
+        "</blockquote>\n"
         "<p><i>Tap refresh to read the latest in-memory counter. It resets after a spawn trigger or bot restart.</i></p>"
     )
     return premium_text(tr_panel(rich_showcase_panel("GROUP SPAWN STATUS", body, "📊"), lang))

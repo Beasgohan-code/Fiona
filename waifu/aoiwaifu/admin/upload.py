@@ -159,6 +159,19 @@ def upload_to_imgbb(file_path: str) -> str:
 CHARACTER_IMAGE_HOSTS = {"files.catbox.moe", "i.ibb.co", "endtrz.vercel.app"}
 
 
+def _is_video_reply(reply) -> bool:
+    """True when the replied message carries a video/GIF rather than a still image."""
+    if not reply:
+        return False
+    if getattr(reply, "video", None) or getattr(reply, "animation", None):
+        return True
+    document = getattr(reply, "document", None)
+    if document:
+        mime = (getattr(document, "mime_type", "") or "").lower()
+        return mime.startswith("video/")
+    return False
+
+
 def require_character_image_url(image_url: str) -> str:
     """Accept only direct HTTPS image URLs from the supported Catbox/ImgBB hosts."""
     value = str(image_url or "").strip()
@@ -323,14 +336,14 @@ async def _finish_upload(client, status_message, pending, provider: str, lang: s
     try:
         await edit_notice(
             status_message,
-            f"Downloading image, then uploading to {provider_name}…",
+            f"Downloading media, then uploading to {provider_name}…",
             emoji="⏳",
             title="Character upload",
             reply_markup=None,
         )
         path = await pending["source_message"].download()
         if not path:
-            raise RuntimeError("Telegram did not return a local image file.")
+            raise RuntimeError("Telegram did not return a local media file.")
 
         upload_func = upload_to_imgbb if provider == "imgbb" else upload_to_catbox
         file_url = await asyncio.to_thread(upload_func, path)
@@ -390,14 +403,14 @@ async def _finish_upload(client, status_message, pending, provider: str, lang: s
 async def ul_main(client, message):
     lang = await get_effective_lang(message)
     reply = message.reply_to_message
-    if not reply or not (reply.photo or reply.document):
-        await reply_notice(message, tr("Please reply to a photo or image document.", lang))
+    if not reply or not (reply.photo or reply.video or reply.animation or reply.document):
+        await reply_notice(message, tr("Please reply to a photo, GIF, or video.", lang))
         return
 
     if reply.document:
         mime = getattr(reply.document, "mime_type", "") or ""
-        if not mime.startswith("image/"):
-            await reply_notice(message, tr("Only image files are supported for character uploads.", lang))
+        if not (mime.startswith("image/") or mime.startswith("video/")):
+            await reply_notice(message, tr("Only image and video files are supported for character uploads.", lang))
             return
 
     args = (message.text or "").split()
@@ -465,6 +478,10 @@ async def choose_upload_provider(client, callback_query):
         return
     if callback_query.from_user.id != pending["user_id"]:
         await callback_query.answer("Only the admin who started this upload can choose its host.", show_alert=True)
+        return
+
+    if provider == "imgbb" and _is_video_reply(pending.get("source_message")):
+        await callback_query.answer("Videos can only go to Catbox — ImgBB accepts images only. Pick Catbox instead.", show_alert=True)
         return
 
     if provider == "cancel":

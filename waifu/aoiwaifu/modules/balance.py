@@ -19,6 +19,8 @@ from pyrogram.types import Message
 from aoiwaifu import app, user_collection
 from aoiwaifu.admin.blocklist import is_user_blocklisted
 from aoiwaifu.unit.aoi_lang import get_effective_lang, t, tr, tr_panel
+from aoiwaifu.unit import store_db as _store_db
+from aoiwaifu.unit import store_logic as _store_logic
 
 pay_in_flight = set()
 lock = {}
@@ -63,7 +65,7 @@ async def credit_user_currency(
     payout_key: str | None = None,
     session=None,
 ) -> dict:
-    """Safely credit Coins (balance) and Tokens (tokens) to a user."""
+    """Safely credit Coins (balance) and Dollars (tokens) to a user."""
     uid = int(user_id)
     coins_delta = int(coins or 0)
     dollars_delta = int(dollars or 0)
@@ -121,6 +123,11 @@ async def daily_gift(client: Client, message: Message):
         return
 
     daily_amount = 100
+    magnet_taken, _ = await _store_db.consume_item(user_id, "magnet", 1)
+    magnet_note = ""
+    if magnet_taken:
+        daily_amount += _store_logic.MAGNET_BONUS
+        magnet_note = f"🧲 Coin Magnet: +{_store_logic.MAGNET_BONUS:,} coins\n"
     streak = _daily_streak_after_claim(
         user_data.get("last_daily"), user_data.get("daily_streak", 0), today
     )
@@ -142,6 +149,7 @@ async def daily_gift(client: Client, message: Message):
         t("daily_reward_title", lang),
         rich_quote(
             f"🎁 {t('daily_reward_line', lang, amount=f'{daily_amount:,}')}\n"
+            f"{magnet_note}"
             f"🔥 {t('daily_streak_line', lang, streak=streak)}\n"
             f"💰 {t('wallet_balance_line', lang, balance=f'{new_balance:,}')}"
         ),
@@ -232,7 +240,7 @@ async def balance(client: Client, message: Message):
         rich_quote(
             f"👤 <b>{user_name}</b>\n"
             f"💰 Coins: <code>{user_balance:,}</code>\n"
-            f"🪙 Tokens: <code>{user_tokens:,}</code>"
+            f"💵 Dollars: <code>${user_tokens:,}</code>"
         ),
         "👛",
     )

@@ -1,6 +1,7 @@
 import logging
 from aoiwaifu.unit.rich_ui import (
     reply_photo_panel,
+    reply_video_panel,
     reply_panel,
     premium_button,
     premium_text,
@@ -95,7 +96,14 @@ async def gift(client, message):
         "Confirm to transfer one copy from your collection. This request expires in one hour.",
         '🎁',
     )
-    if character.get('img_url'):
+    if character.get('vid_url'):
+        await reply_video_panel(message,
+            video=character['vid_url'],
+            caption=premium_text(tr(caption, lang)),
+            parse_mode=ParseMode.HTML,
+            reply_markup=keyboard,
+        )
+    elif character.get('img_url'):
         await reply_photo_panel(message,
             photo=character['img_url'],
             caption=premium_text(tr(caption, lang)),

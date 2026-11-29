@@ -7,13 +7,14 @@ from aoiwaifu.unit.rich_ui import (
 from aoiwaifu.unit.aoi_lang import get_effective_lang, tr, tr_panel
 import html
 import random
-from pyrogram.types import InlineKeyboardMarkup, InputMediaPhoto, InputMediaVideo
+from pyrogram.types import InlineKeyboardMarkup, InputMediaPhoto, InputMediaVideo, InputMediaAnimation
 from bson import ObjectId
 from pyrogram import filters
 from pyrogram.enums import ParseMode
 from aoiwaifu import *
 from pymongo import ReturnDocument
 from aoiwaifu.unit.aoi_rarity import RARITY_NAMES
+from aoiwaifu.unit.media_kind import media_kind
 user_shop_state = {}
 shop_claim_locks = set()
 SHOP_IMAGE_URL = WAIFU_SHOP_IMAGE
@@ -79,7 +80,7 @@ def safe_split(data, sep='_', expected=2):
     return parts[:expected]
 
 def is_video(url):
-    return any((url.lower().endswith(ext) for ext in ['.mp4', '.mov', '.webm']))
+    return media_kind(url) in ("video", "gif")
 
 async def _edit_shop_message_media(msg, media_url: str, caption: str, reply_markup: InlineKeyboardMarkup):
     """
@@ -87,8 +88,11 @@ async def _edit_shop_message_media(msg, media_url: str, caption: str, reply_mark
     """
     try:
         caption = premium_text(caption)
-        if is_video(media_url):
+        kind = media_kind(media_url)
+        if kind == "video":
             media_obj = InputMediaVideo(media=media_url, caption=caption, parse_mode=ParseMode.HTML)
+        elif kind == "gif":
+            media_obj = InputMediaAnimation(media=media_url, caption=caption, parse_mode=ParseMode.HTML)
         else:
             media_obj = InputMediaPhoto(media=media_url, caption=caption, parse_mode=ParseMode.HTML)
         await msg.edit_media(media=media_obj, reply_markup=reply_markup)
@@ -150,7 +154,7 @@ async def show_character(client, msg, user_id):
             f"💰 <b>Price:</b> <code>{price:,}</code> coins",
             f"👛 <b>Your wallet:</b> <code>{balance:,}</code> coins",
             f"📦 <b>Already owned:</b> <code>{owned}</code>",
-        )) + "</blockquote>"
+        )) + "</blockquote>\n"
         f"<p><i>{html.escape(purchase_hint)}</i></p>",
         "🛍️",
     )
@@ -167,7 +171,7 @@ async def show_character(client, msg, user_id):
             premium_button('Back', emoji='LEFT_CHEVRON', callback_data='open_shop'),
         ],
     ]
-    image_url = char.get('img_url') or char.get('image') or char.get('url')
+    image_url = char.get('vid_url') or char.get('img_url') or char.get('image') or char.get('url')
     if not image_url:
         try:
             return await msg.edit_caption(caption=tr_panel(f'{caption}\n\n❌ <i>No valid media URL for this character.</i>', lang), reply_markup=InlineKeyboardMarkup(keyboard), parse_mode=ParseMode.HTML)
@@ -262,7 +266,7 @@ async def claim_character(client, callback_query):
             return await callback_query.answer(tr('Invalid character selection!', lang), show_alert=True)
         char = state['characters'][idx]
         price = RARITY_PRICE.get(char.get('rarity'), 1000)
-        updated_user = await user_collection.find_one_and_update({'id': user_id, 'balance': {'$gte': price}}, {'$inc': {'balance': -price}, '$push': {'characters': {'_id': ObjectId(), 'img_url': char.get('img_url'), 'name': char.get('name'), 'anime': char.get('anime'), 'rarity': char.get('rarity'), 'id': char.get('id')}}}, return_document=ReturnDocument.AFTER)
+        updated_user = await user_collection.find_one_and_update({'id': user_id, 'balance': {'$gte': price}}, {'$inc': {'balance': -price}, '$push': {'characters': ({'_id': ObjectId(), 'img_url': char.get('img_url'), 'name': char.get('name'), 'anime': char.get('anime'), 'rarity': char.get('rarity'), 'id': char.get('id')} | ({'vid_url': char.get('vid_url')} if char.get('vid_url') else {}))}}, return_document=ReturnDocument.AFTER)
         if not updated_user:
             return await callback_query.answer(tr('❌ Not enough coins or not registered!', lang), show_alert=True)
         new_balance = int(updated_user.get('balance', 0) or 0)
@@ -284,7 +288,7 @@ async def claim_character(client, callback_query):
         ]])
         await _edit_shop_message_media(
             msg=callback_query.message,
-            media_url=char.get('img_url') or char.get('image') or char.get('url') or SHOP_IMAGE_URL,
+            media_url=char.get('vid_url') or char.get('img_url') or char.get('image') or char.get('url') or SHOP_IMAGE_URL,
             caption=success_caption,
             reply_markup=success_keyboard,
         )

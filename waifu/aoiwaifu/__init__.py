@@ -150,6 +150,11 @@ group_user_totals_collection = db["group_user_totalsssssss"]
 top_global_groups_collection = db["top_global_groups"]
 pm_users = db["total_pm_users"]
 discounts_collection = db["discounts"]
+# Store (Summon-bot port) collections — dedicated, unlike the embedded fields
+# used by earlier builds; legacy embedded docs are migrated lazily on first use.
+user_inventory_collection = db["user_inventory"]
+premium_users_collection = db["premium"]
+store_cooldowns_collection = db["cooldowns"]
 
 # --- Runtime State ---
 locks = {}

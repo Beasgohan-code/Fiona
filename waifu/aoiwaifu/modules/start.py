@@ -8,7 +8,9 @@ from aoiwaifu.unit.rich_ui import (
     premium_button,
     premium_text,
     rich_card,
+    rich_divider,
 )
+from AoiMusic.utils.premium_emoji import pe
 import asyncio
 import html
 import logging
@@ -360,6 +362,7 @@ HELP_MODULE_EMOJIS = {
     "harem": "USERS_GROUP",
     "profile": "USER",
     "balance": "WALLET",
+    "store": "CART",
     "trade": "GIFT",
     "auction": "COIN",
     "search": "SEARCH",
@@ -401,12 +404,18 @@ async def show_help(client, query: CallbackQuery):
     module_name = query.data.split(":", 1)[1]
     try:
         module_data = HELP_DATA.get(module_name, {})
-        help_text = module_data.get(f"HELP_{lang.upper()}") or module_data.get("HELP", t("help_not_found", lang))
+        raw_help = module_data.get(f"HELP_{lang.upper()}") or module_data.get("HELP")
+        # HELP bodies carry raw placeholders like `/guess <name>` — escaping
+        # keeps them from corrupting the rich-HTML parse; backticks are then
+        # upgraded to <code> chips by premiumize_html inside edit_panel.
+        help_text = html.escape(raw_help) if raw_help else t("help_not_found", lang)
+        module_label = html.escape(tr(module_data.get("HELP_NAME", module_name.upper()), lang))
+        emoji_key = HELP_MODULE_EMOJIS.get(module_name, "INFO")
         buttons = [[premium_button(t("btn_back", lang), emoji="BACK_ARROW", callback_data="open_help")]]
-        full_text = t("help_module_header", lang, module_name=module_name.upper(), help_text=help_text)
+        full_text = f"<b>{pe(emoji_key)} {module_label}</b>\n{rich_divider()}\n{help_text}"
         await edit_panel(
             query.message,
-            tr(full_text, lang),
+            full_text,
             reply_markup=InlineKeyboardMarkup(buttons),
         )
         await query.answer()

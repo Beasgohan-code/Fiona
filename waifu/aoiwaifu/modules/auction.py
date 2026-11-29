@@ -628,7 +628,7 @@ async def _send_auction_detail(message, auction: dict, lang: str) -> None:
         "🔨",
     ))
     keyboard = _bid_keyboard(str(auction.get("auction_id")))
-    image_url = (character.get("img_url") or character.get("image") or character.get("url") or "").strip()
+    image_url = (character.get("vid_url") or character.get("img_url") or character.get("image") or character.get("url") or "").strip()
     if image_url:
         await reply_photo_panel(message, photo=image_url, caption=caption, reply_markup=keyboard, parse_mode=enums.ParseMode.HTML)
     else:
@@ -747,7 +747,7 @@ async def create_auction(client, message):
 
     caption = premium_text(rich_card("Auction listed", rich_quote(tr(_auction_body(auction), lang)), "🏺"))
     keyboard = _bid_keyboard(auction_id)
-    image_url = (escrow_character.get("img_url") or escrow_character.get("image") or escrow_character.get("url") or "").strip()
+    image_url = (escrow_character.get("vid_url") or escrow_character.get("img_url") or escrow_character.get("image") or escrow_character.get("url") or "").strip()
     try:
         if image_url:
             sent = await reply_photo_panel(message, photo=image_url, caption=caption, reply_markup=keyboard, parse_mode=enums.ParseMode.HTML)

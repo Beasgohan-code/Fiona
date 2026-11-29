@@ -53,7 +53,7 @@ async def check_character(client, message):
         f"👤 <b>Name</b> · {escape(str(character.get('name', 'Unknown')))}\n"
         f"🎌 <b>Anime</b> · {escape(str(character.get('anime', 'Unknown')))}\n"
         f"✨ <b>Rarity</b> · {escape(str(character.get('rarity', 'Unknown')))}"
-        "</blockquote>"
+        "</blockquote>\n"
         "<p><i>Tap the button below to find collectors who own this character.</i></p>",
         '🪪',
     )
@@ -87,7 +87,7 @@ async def who_have_it(client, callback_query):
         owner_lines.append(f"{i}. <a href='tg://user?id={user['id']}'>{user_name}</a> · x{count}")
     owner_text = rich_showcase_panel(
         'COLLECTOR OWNERS',
-        "<blockquote>" + "\n".join(owner_lines) + "</blockquote>"
+        "<blockquote>" + "\n".join(owner_lines) + "</blockquote>\n"
         "<p><i>Showing up to 10 collectors for this character.</i></p>",
         '🏆',
     )

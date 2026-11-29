@@ -24,11 +24,19 @@ are not copied wholesale.
 | `/summon`, `/guess` | `/summon`, `/guess` and related Fiona catch aliases (`/hunt`, `/protecc`, `/collect`, `/grab`). Auto- and manual-spawn cards carry a premium Hint button that answers ephemerally with a masked-name clue (e.g. Goku → G__u); stale or already-caught spawns reject the hint |
 | `/fav`, `/pay`, `/shop`, `/gift`, `/hmode` | Same Fiona commands |
 | `/top`, `/rank` | `/top`, `/rank` |
+| `/market` | Fiona-native coin store (`/market`) selling Summon-parity gear: Bomb, Lucky Ticket, Skip Ticket, Coin Magnet, Steal Shield, Bomb Shield and XP Boost — per-purchase uses, 24h expiry, per-item caps, premium users pay nothing; items live in the dedicated `user_inventory` collection, cooldowns in `cooldowns`, legacy embedded documents are migrated lazily on first use |
+| `/inv`, `/inventory` | `/inv` and `/inventory` — bag contents with uses + hours left, premium status, and collection totals; back button returns to the market |
+| `/bomb` | `/bomb <reply/ID/@username>` — hijack one random character copy from another collector's harem (24h cooldown; a target's Bomb Shield blocks and both items are consumed) |
+| `/steal` | `/steal <reply/ID/@username>` — heist coins with balance-tiered ranges (20–70% under 1k, 10–30% under 100k, 5–20% under 1M, flat 1k–50k above; 1h cooldown; Steal Shield blocks and is consumed) |
+| `/skip` | `/skipticket <1\|2\|3>` (renamed — the music side already owns `/skip`): 1 resets the `/daily` cooldown, 2 loads a Bomb Shield, 3 loads a Steal Shield; consumes a Skip Ticket |
+| `/premium`, `/unpremium` | Owner-only `/premium <h/d/w> [target]` (reply, ID or @username) grants/extends premium stored in the dedicated `premium` collection; `/unpremium [target]` revokes it |
+| `/pinfo` | `/pinfo` — premium status card with time remaining and expiry (owners may pass a target) |
+| Item effects | `/daily` consumes a Coin Magnet for +2,000 coins; `/guess` & co. consume XP Boost (2× catch coins) and Lucky Ticket (double the caught copy, +50 coins); premium members also get 2 claims per day in `/hclaim` (`daily_claim_count`) and a 3× weight boost for high rarities (Legendary/Mythic/Special Edition/Celestial/Luxury/Limited) in the claim picker |
 | `/stats`, `/server` | `/server` or `/st` for community totals; `/stats` remains the music statistics command |
 | `/profile`, `/hstats`, `/me` | `/profile`, `/hstats`, `/me` |
 | `/achievements`, `/ach`, `/badges` | `/achievements` and aliases; milestones are derived from Fiona's Mongo user data |
 | Rarity catalog | Fiona's canonical upload/shop/spawn/filter options follow Summon-bot's rarity order and names, with rarity 15 customized to `🔞 Ecchi` at the user's request; `/rarity` and `/rarities` show the configured options plus a grouped legacy count, without deleting catalog characters or user collection entries |
-| `/claim`, `/hclaim`, `/redeem`, `/setclaim` | Fiona's `/claim`, `/hclaim`, `/redeem`; owner-only `/setclaim <rarity_id> <weight>` persists daily-claim weights (0–1,000,000), shown with configured odds in `/claimweights` (rarities unavailable for a particular draw are excluded; Fiona keeps `/claimlist` for a user's collected characters) |
+| `/claim`, `/hclaim`, `/redeem`, `/setclaim` | Fiona's `/claim`, `/hclaim`, `/redeem`; AMV Edition characters are video files (`vid_url`); claims, the shop, auctions, gifts, favourites and `/check` now auto-detect `.mp4`/`.webm`/`.mov`/`.mkv`/`.m4v`/`.gif` URLs and send them as video/animation instead of a broken photo, video and GIF submissions are accepted by `/addchar` and `/gupload` (videos go to Catbox — ImgBB is image-only), and shop purchases keep `vid_url`. `/hclaim` is gated to a single owner-configured group set with `/allowclaim` (in-group use registers it; `/allowclaim off` clears; falls back to legacy `SUPPORT_CHAT_ID` when unset). The claim card shows today's quota (1/day, 2 for premium) and a lifetime claim counter; owner-only `/setclaim <rarity_id> <weight>` persists daily-claim weights as percentages (0.1–100; 0 disables a rarity; rarity 14 🎥 AMV Edition defaults to 0.5%, Winter Edition 0.1%; legacy Summon-scale stored weights above 100 are clamped to 100 with a warning — re-run /setclaim to tune), shown with configured odds in `/claimweights` (rarities unavailable for a particular draw are excluded; Fiona keeps `/claimlist` for a user's collected characters) |
 | `/transfer`, `/addchar`, `/give` | Fiona's `/transfer`, `/addchar`; owner-only `/give <character_id>` replies to a user and grants the catalog character |
 | `/removeall` | Owner-only `/removeall <user_id>` clears only the target's character copies after a one-use confirmation; economy and profile data are preserved |
 | `/add`, `/update`, `/deletechar` | Fiona's `/add`, `/update`, `/deletechar`, with existing aliases `/gupload`, `/gupdate`, and `/gdelete` retained |
@@ -52,15 +60,14 @@ These features need Summon-bot's SQL tables, market state, callback workflows,
 or semantics that Fiona does not currently have. They are not safe to attach as
 thin aliases to unrelated Fiona commands:
 
-- `/market`, `/inv`, `/inventory`, `/bomb`,
-  `/steal`, and `/pinfo` (no equivalent marketplace/inventory model). Fiona does have
-  direct duplicate sales via `/sell` and `/sellall confirm`, plus live character auctions
-  with escrowed bids; it does not have Summon-bot's player-to-player item marketplace.
+- Summon-bot's player-to-player *item* marketplace is not copied; Fiona has the
+  coin-priced `/market` store above, direct duplicate sales via `/sell` and
+  `/sellall confirm`, and live character auctions with escrowed bids.
 - Streak-dependent reward bonuses/achievements are not copied. Fiona now tracks
   a daily-reward streak and longest streak with `/streak`, while retaining its
   existing fixed daily payout and achievement model.
 - Claim-code administration beyond Fiona's existing `/cgen` and `/redeem` flows.
-- `/font`/`/style`, `/premium`/`/unpremium`, `/nguess`, `/restart`, and
+- `/font`/`/style`, `/nguess`, `/restart`, and
   database-specific `/savegroup` tooling.
 
 ## ShizuMusic YouTube downloader/playback adaptation

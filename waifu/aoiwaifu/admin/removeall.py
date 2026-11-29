@@ -67,7 +67,7 @@ async def request_remove_all(client, message):
             "Confirm collection reset",
             f"<b>Collector:</b> {name} (<code>{target_id}</code>)\n"
             f"<b>Copies to remove:</b> <code>{character_count}</code>\n\n"
-            "This only clears their character collection; coins, tokens, profile, and daily history stay intact."
+            "This only clears their character collection; coins, dollars, profile, and daily history stay intact."
             " This confirmation expires in five minutes.",
             "⚠️",
         ),
@@ -116,7 +116,7 @@ async def resolve_remove_all(client, callback_query):
         rich_card(
             "Collection cleared",
             f"Removed <code>{removed}</code> character copies from collector <code>{target_id}</code>.\n"
-            "Their coins, tokens, profile, and daily history were preserved.",
+            "Their coins, dollars, profile, and daily history were preserved.",
             "🗑️",
         ),
         reply_markup=None,

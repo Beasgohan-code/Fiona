@@ -75,8 +75,8 @@ admin_34 : "❌➻ Failed to seek the current stream."
 # Bot
 
 # Start
-start_1 : "<blockquote><tg-emoji emoji-id=\"6066656509784237873\">✨</tg-emoji> <b>ʜᴇʏ! ɪ'ᴍ {0}</b> <tg-emoji emoji-id=\"6068908631720468739\">✅</tg-emoji>\n\n<tg-emoji emoji-id=\"6066698115132434387\">🎤</tg-emoji> ᴘʟᴀʏ ʜᴅ ᴀᴜᴅɪᴏ &amp; <tg-emoji emoji-id=\"6066909517717709517\">🎬</tg-emoji> ᴠɪᴅᴇᴏ ɪɴ ᴠᴏɪᴄᴇ ᴄʜᴀᴛ\n<tg-emoji emoji-id=\"6069034461377341161\">🛡️</tg-emoji> ғᴜʟʟ ɢʀᴏᴜᴘ ᴍᴀɴᴀɢᴇᴍᴇɴᴛ, ᴀɴᴛɪ-sᴘᴀᴍ, ʟᴏᴄᴋs &amp; ᴡᴀʀɴs\n<tg-emoji emoji-id=\"6066500426377732551\">🎶</tg-emoji> ᴄᴜsᴛᴏᴍ ᴘʟᴀʏʟɪsᴛs, ᴀᴜᴛᴏᴘʟᴀʏ, ᴡᴇʟᴄᴏᴍᴇ &amp; ᴀғᴋ\n<tg-emoji emoji-id=\"6069025987406864231\">⚡</tg-emoji> sᴜᴘᴘᴏʀᴛs ʏᴏᴜᴛᴜʙᴇ, sᴘᴏᴛɪғʏ, sᴏᴜɴᴅᴄʟᴏᴜᴅ &amp; ᴊɪᴏsᴀᴀᴠɴ\n\n<tg-emoji emoji-id=\"6066869149320096120\">⬇️</tg-emoji> ᴛᴀᴘ <b>ᴄᴏᴍᴍᴀɴᴅs</b> ʙᴇʟᴏᴡ ᴛᴏ ᴇxᴘʟᴏʀᴇ ᴍᴜsɪᴄ &amp; ᴍᴀɴᴀɢᴇᴍᴇɴᴛ.</blockquote>"
-start_2 : "<blockquote><tg-emoji emoji-id=\"6066465456754009142\">🤖</tg-emoji> <b>ᴛʜᴀɴᴋs ғᴏʀ ᴀᴅᴅɪɴɢ {0}!</b> <tg-emoji emoji-id=\"6066426591594946706\">✔️</tg-emoji>\n\n<tg-emoji emoji-id=\"6066607426897977062\">🎵</tg-emoji> ᴜsᴇ <code>/play</code> ᴛᴏ sᴛʀᴇᴀᴍ ʜᴅ ᴍᴜsɪᴄ &amp; ᴠɪᴅᴇᴏ ɪɴ ᴠᴄ.\n<tg-emoji emoji-id=\"6068943987891250263\">👤</tg-emoji> <b>ᴀssɪsᴛᴀɴᴛ :</b> @{1} (<code>{2}</code>)</blockquote>"
+start_1 : "<blockquote><tg-emoji emoji-id=\"6066656509784237873\">✨</tg-emoji> <b>ʜᴇʏ! ɪ'ᴍ {0}</b> <tg-emoji emoji-id=\"6068908631720468739\">✅</tg-emoji>\n\n<tg-emoji emoji-id=\"6066698115132434387\">🎤</tg-emoji> ᴘʟᴀʏ ʜᴅ ᴀᴜᴅɪᴏ &amp; <tg-emoji emoji-id=\"6066909517717709517\">🎬</tg-emoji> ᴠɪᴅᴇᴏ ɪɴ ᴠᴏɪᴄᴇ ᴄʜᴀᴛ\n<tg-emoji emoji-id=\"6069034461377341161\">🛡️</tg-emoji> ꜰᴜʟʟ ɢʀᴏᴜᴘ ᴍᴀɴᴀɢᴇᴍᴇɴᴛ, ᴀɴᴛɪ-sᴘᴀᴍ, ʟᴏᴄᴋs &amp; ᴡᴀʀɴs\n<tg-emoji emoji-id=\"6066500426377732551\">🎶</tg-emoji> ᴄᴜsᴛᴏᴍ ᴘʟᴀʏʟɪsᴛs, ᴀᴜᴛᴏᴘʟᴀʏ, ᴡᴇʟᴄᴏᴍᴇ &amp; ᴀꜰᴋ\n<tg-emoji emoji-id=\"6069025987406864231\">⚡</tg-emoji> sᴜᴘᴘᴏʀᴛs ʏᴏᴜᴛᴜʙᴇ, sᴘᴏᴛɪꜰʏ, sᴏᴜɴᴅᴄʟᴏᴜᴅ &amp; ᴊɪᴏsᴀᴀᴠɴ\n\n<tg-emoji emoji-id=\"6066869149320096120\">⬇️</tg-emoji> ᴛᴀᴘ <b>ᴄᴏᴍᴍᴀɴᴅs</b> ʙᴇʟᴏᴡ ᴛᴏ ᴇxᴘʟᴏʀᴇ ᴍᴜsɪᴄ &amp; ᴍᴀɴᴀɢᴇᴍᴇɴᴛ.</blockquote>"
+start_2 : "<blockquote><tg-emoji emoji-id=\"6066465456754009142\">🤖</tg-emoji> <b>ᴛʜᴀɴᴋs ꜰᴏʀ ᴀᴅᴅɪɴɢ {0}!</b> <tg-emoji emoji-id=\"6066426591594946706\">✔️</tg-emoji>\n\n<tg-emoji emoji-id=\"6066607426897977062\">🎵</tg-emoji> ᴜsᴇ <code>/play</code> ᴛᴏ sᴛʀᴇᴀᴍ ʜᴅ ᴍᴜsɪᴄ &amp; ᴠɪᴅᴇᴏ ɪɴ ᴠᴄ.\n<tg-emoji emoji-id=\"6068943987891250263\">👤</tg-emoji> <b>ᴀssɪsᴛᴀɴᴛ :</b> @{1} (<code>{2}</code>)</blockquote>"
 start_3 : "The owner of {0}, {1} just joined your chat."
 start_4 : "The sudo user of {0}, {1} just joined your chat."
 start_5 : "🦸 <b>Supergroup needed</b> 🦸\n\nPlease convert your <b>group</b> to <b>supergroup</b> and then add me back.\n\n<b>How to make supergroup?</b>\n🥱 Make your group's chat history <b>visible</b> once."
@@ -84,7 +84,7 @@ start_6 : "<b>Blacklisted chat</b>\n\nThis chat is blacklisted for using the bot
 start_7 : "<blockquote><tg-emoji emoji-id=\"6066465456754009142\">🤖</tg-emoji> <b>ɪ'ᴍ ᴀʟɪᴠᴇ &amp; ʀᴇᴀᴅʏ!</b> <tg-emoji emoji-id=\"6066426591594946706\">✔️</tg-emoji>\n\n<tg-emoji emoji-id=\"6066884624087262867\">🕘</tg-emoji> <b>ᴜᴘᴛɪᴍᴇ :</b> {0}</blockquote>"
 
 # Help Messages
-help_1 : "<blockquote><tg-emoji emoji-id=\"6066788180596629769\">🖊</tg-emoji> <b>ᴄʜᴏᴏsᴇ ᴛʜᴇ ᴄᴀᴛᴇɢᴏʀʏ ғᴏʀ ᴡʜɪᴄʜ ʏᴏᴜ ᴡᴀɴɴᴀ ɢᴇᴛ ʜᴇʟᴘ.</b>\n\n<tg-emoji emoji-id=\"6066869149320096120\">👇</tg-emoji> ᴀʟʟ ᴄᴏᴍᴍᴀɴᴅs ᴄᴀɴ ʙᴇ ᴜsᴇᴅ ᴡɪᴛʜ : <code>/</code></blockquote>"
+help_1 : "<blockquote><tg-emoji emoji-id=\"6066788180596629769\">🖊</tg-emoji> <b>ᴄʜᴏᴏsᴇ ᴛʜᴇ ᴄᴀᴛᴇɢᴏʀʏ ꜰᴏʀ ᴡʜɪᴄʜ ʏᴏᴜ ᴡᴀɴɴᴀ ɢᴇᴛ ʜᴇʟᴘ.</b>\n\n<tg-emoji emoji-id=\"6066869149320096120\">👇</tg-emoji> ᴀʟʟ ᴄᴏᴍᴍᴀɴᴅs ᴄᴀɴ ʙᴇ ᴜsᴇᴅ ᴡɪᴛʜ : <code>/</code></blockquote>"
 help_2 : "<tg-emoji emoji-id=\"6066788180596629769\">🖊</tg-emoji> ᴄʟɪᴄᴋ ᴏɴ ᴛʜᴇ ʙᴜᴛᴛᴏɴ ʙᴇʟᴏᴡ ᴛᴏ ɢᴇᴛ ᴍʏ ʜᴇʟᴘ ᴍᴇɴᴜ ɪɴ ʏᴏᴜʀ ᴘᴍ."
 
 # Settings Messages

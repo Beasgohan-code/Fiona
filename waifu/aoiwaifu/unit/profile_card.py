@@ -110,7 +110,7 @@ def build_profile_card(stats: dict, featured_image: bytes | None = None) -> Byte
     cards = (
         ("COLLECTION", f"{int(stats.get('unique_character_count', 0)):,} / {int(stats.get('total_characters', 0)):,}"),
         ("COINS", f"{int(stats.get('balance', 0)):,}"),
-        ("TOKENS", f"{int(stats.get('tokens', 0)):,}"),
+        ("DOLLARS", f"{int(stats.get('tokens', 0)):,}"),
     )
     label_font, value_font = _font(16, True), _font(27, True)
     for index, (label, value) in enumerate(cards):

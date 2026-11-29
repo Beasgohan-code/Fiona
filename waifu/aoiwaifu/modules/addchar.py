@@ -67,13 +67,13 @@ def _addchar_host_keyboard(token):
 async def request_upload(client, message):
     lang = await get_effective_lang(message)
     reply = message.reply_to_message
-    if not reply or not (reply.photo or reply.document):
-        return await reply_notice(message, tr("Please reply to a photo or image document.", lang))
+    if not reply or not (reply.photo or reply.video or reply.animation or reply.document):
+        return await reply_notice(message, tr("Please reply to a photo, GIF, or video.", lang))
 
     if reply.document:
         mime = getattr(reply.document, "mime_type", "") or ""
-        if not mime.startswith("image/"):
-            return await reply_notice(message, tr("Only image files are supported.", lang))
+        if not (mime.startswith("image/") or mime.startswith("video/")):
+            return await reply_notice(message, tr("Only image and video files are supported.", lang))
 
     args = (message.text or "").split()
     if len(args) != 3:
@@ -120,6 +120,19 @@ async def choose_addchar_host(client, callback_query):
         await callback_query.answer("Only the person who started this submission can choose its host.", show_alert=True)
         return
 
+    if provider == "imgbb":
+        src_reply = pending.get("source_message")
+        src_video = (
+            getattr(src_reply, "video", None)
+            or getattr(src_reply, "animation", None)
+            or (
+                getattr(getattr(src_reply, "document", None), "mime_type", "") or ""
+            ).lower().startswith("video/")
+        )
+        if src_video:
+            await callback_query.answer("Videos can only go to Catbox — ImgBB accepts images only. Pick Catbox instead.", show_alert=True)
+            return
+
     if provider == "cancel":
         _pending_addchar_uploads.pop(token, None)
         await callback_query.answer("Submission cancelled.")
@@ -149,12 +162,12 @@ async def choose_addchar_host(client, callback_query):
         try:
             await edit_panel(
                 callback_query.message,
-                notice_card(tr("Downloading image and submitting for review…", lang)),
+                notice_card(tr("Downloading media and submitting for review…", lang)),
                 reply_markup=None,
             )
             path = await pending["source_message"].download()
             if not path:
-                raise RuntimeError("Telegram did not return a local image file.")
+                raise RuntimeError("Telegram did not return a local media file.")
             upload_func = upload_to_imgbb if provider == "imgbb" else upload_to_catbox
             img_url = await asyncio.to_thread(upload_func, path)
             upload_data = {

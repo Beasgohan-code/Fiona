@@ -25,7 +25,7 @@ class FionaRichUiTests(unittest.TestCase):
 
     def test_inline_rank_tabs_render_structured_tables(self):
         source = (WAIFU / "modules" / "rank.py").read_text(encoding="utf-8")
-        self.assertIn("rich_table(('RANK', 'COLLECTOR', 'SCORE')", source)
+        self.assertIn("rich_table(('RANK', 'COLLECTOR', score_label)", source)
         self.assertIn("def _rank_table(", source)
         self.assertIn("def rank_row(", source)
         self.assertIn("leaderboard_header(", source)

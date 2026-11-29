@@ -227,7 +227,7 @@ def _build_profile_view(stats: dict, lang: str = "en") -> tuple[str, InlineKeybo
             f"🏆 <b>Global rank:</b> <code>{global_rank}</code>",
             "",
             f"💰 <b>Coins:</b> <code>{stats['balance']:,}</code>",
-            f"🪙 <b>Tokens:</b> <code>{stats['tokens']:,}</code>",
+            f"💵 <b>Dollars:</b> <code>${stats['tokens']:,}</code>",
             "",
             f"🎴 <b>Total waifus:</b> <code>{stats['character_count']:,}</code>",
             f"✨ <b>Unique:</b> <code>{stats['unique_character_count']:,} / {stats['total_characters']:,}</code>",

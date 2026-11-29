@@ -74,8 +74,8 @@ admin_34 : "❌➻ Falha ao avançar o stream."
 # Bot
 
 # Start
-start_1 : "<blockquote><tg-emoji emoji-id=\"6066656509784237873\">✨</tg-emoji> <b>ᴏʟá! ᴇᴜ sᴏᴜ {0}</b> <tg-emoji emoji-id=\"6068908631720468739\">✅</tg-emoji>\n\n<tg-emoji emoji-id=\"6066698115132434387\">🎤</tg-emoji> sᴛʀᴇᴀᴍɪɴɢ ᴅᴇ ᴀᴜᴅɪᴏ ʜᴅ &amp; <tg-emoji emoji-id=\"6066909517717709517\">🎬</tg-emoji> ᴠɪ́ᴅᴇᴏ ᴇᴍ ᴄʜᴀᴛs ᴅᴇ ᴠᴏᴢ\n<tg-emoji emoji-id=\"6069034461377341161\">🛡️</tg-emoji> ɢᴇsᴛãᴏ ᴅᴇ ɢʀᴜᴘᴏs, ᴀɴᴛɪ-sᴘᴀᴍ, ʙʟᴏǫᴜᴇɪᴏs &amp; ᴀᴠɪsᴏs\n<tg-emoji emoji-id=\"6066500426377732551\">🎶</tg-emoji> ᴘʟᴀʏʟɪsᴛs ᴘᴇʀsᴏɴᴀɪs, ʀᴇᴘʟᴀʏ ᴀᴜᴛᴏ, ʙᴇᴍ-ᴠɪɴᴅᴏ &amp; ᴀғᴋ\n<tg-emoji emoji-id=\"6069025987406864231\">⚡</tg-emoji> ʏᴏᴜᴛᴜʙᴇ, sᴘᴏᴛɪғʏ, sᴏᴜɴᴅᴄʟᴏᴜᴅ &amp; ᴊɪᴏsᴀᴀᴠɴ\n\n<tg-emoji emoji-id=\"6066869149320096120\">⬇️</tg-emoji> ᴛᴏǫᴜᴇ <b>ᴄᴏᴍᴀɴᴅᴏs</b> ᴀʙᴀɪxᴏ ᴘᴀʀᴀ ᴇxᴘʟᴏʀᴀʀ.</blockquote>"
-start_2 : "<blockquote><tg-emoji emoji-id=\"6066465456754009142\">🤖</tg-emoji> <b>ᴏʙʀɪɢᴀᴅᴏ ᴘᴏʀ ᴀᴅɪᴄɪᴏɴᴀʀ {0}!</b> <tg-emoji emoji-id=\"6066426591594946706\">✔️</tg-emoji>\n\n<tg-emoji emoji-id=\"6066607426897977062\">🎵</tg-emoji> ᴜsᴇ <code>/play</code> ᴘᴀʀᴀ sᴛʀᴇᴀᴍᴀʀ мúsɪᴄᴀ &amp; ᴠɪ́ᴅᴇᴏ ʜᴅ ᴇᴍ ᴄʜᴀᴛs ᴅᴇ ᴠᴏᴢ.\n<tg-emoji emoji-id=\"6068943987891250263\">👤</tg-emoji> <b>ᴀssɪsᴛᴇɴᴛᴇ :</b> @{1} (<code>{2}</code>)</blockquote>"
+start_1 : "<blockquote><tg-emoji emoji-id=\"6066656509784237873\">✨</tg-emoji> <b>ᴏʟá! ᴇᴜ sᴏᴜ {0}</b> <tg-emoji emoji-id=\"6068908631720468739\">✅</tg-emoji>\n\n<tg-emoji emoji-id=\"6066698115132434387\">🎤</tg-emoji> sᴛʀᴇᴀᴍɪɴɢ ᴅᴇ ᴀᴜᴅɪᴏ ʜᴅ &amp; <tg-emoji emoji-id=\"6066909517717709517\">🎬</tg-emoji> ᴠɪ́ᴅᴇᴏ ᴇᴍ ᴄʜᴀᴛs ᴅᴇ ᴠᴏᴢ\n<tg-emoji emoji-id=\"6069034461377341161\">🛡️</tg-emoji> ɢᴇsᴛãᴏ ᴅᴇ ɢʀᴜᴘᴏs, ᴀɴᴛɪ-sᴘᴀᴍ, ʙʟᴏǫᴜᴇɪᴏs &amp; ᴀᴠɪsᴏs\n<tg-emoji emoji-id=\"6066500426377732551\">🎶</tg-emoji> ᴘʟᴀʏʟɪsᴛs ᴘᴇʀsᴏɴᴀɪs, ʀᴇᴘʟᴀʏ ᴀᴜᴛᴏ, ʙᴇᴍ-ᴠɪɴᴅᴏ &amp; ᴀꜰᴋ\n<tg-emoji emoji-id=\"6069025987406864231\">⚡</tg-emoji> ʏᴏᴜᴛᴜʙᴇ, sᴘᴏᴛɪꜰʏ, sᴏᴜɴᴅᴄʟᴏᴜᴅ &amp; ᴊɪᴏsᴀᴀᴠɴ\n\n<tg-emoji emoji-id=\"6066869149320096120\">⬇️</tg-emoji> ᴛᴏǫᴜᴇ <b>ᴄᴏᴍᴀɴᴅᴏs</b> ᴀʙᴀɪxᴏ ᴘᴀʀᴀ ᴇxᴘʟᴏʀᴀʀ.</blockquote>"
+start_2 : "<blockquote><tg-emoji emoji-id=\"6066465456754009142\">🤖</tg-emoji> <b>ᴏʙʀɪɢᴀᴅᴏ ᴘᴏʀ ᴀᴅɪᴄɪᴏɴᴀʀ {0}!</b> <tg-emoji emoji-id=\"6066426591594946706\">✔️</tg-emoji>\n\n<tg-emoji emoji-id=\"6066607426897977062\">🎵</tg-emoji> ᴜsᴇ <code>/play</code> ᴘᴀʀᴀ sᴛʀᴇᴀᴍᴀʀ ᴍúsɪᴄᴀ &amp; ᴠɪ́ᴅᴇᴏ ʜᴅ ᴇᴍ ᴄʜᴀᴛs ᴅᴇ ᴠᴏᴢ.\n<tg-emoji emoji-id=\"6068943987891250263\">👤</tg-emoji> <b>ᴀssɪsᴛᴇɴᴛᴇ :</b> @{1} (<code>{2}</code>)</blockquote>"
 start_3 : "O dono de {0}, {1} entrou no seu chat."
 start_4 : "O usuário sudo de {0}, {1} entrou no seu chat."
 start_5 : "🦸 <b>Supergrupo necessário</b> 🦸\n\nConverta seu <b>grupo</b> em <b>supergrupo</b> e me adicione novamente.\n\n<b>Como fazer?</b>\n🥱 Torne o histórico do grupo <b>visível</b> uma vez."
@@ -251,7 +251,7 @@ misc_1: "🤖 O bot esvaziou a fila e saiu do chat de voz porque ninguém estava
 
 # Inline Buttons
 # General Buttons
-CLOSE_BUTTON: "ғᴇᴄʜᴀʀ"
+CLOSE_BUTTON: "ꜰᴇᴄʜᴀʀ"
 CLOSEMENU_BUTTON: "Fechar"
 BACK_BUTTON: "ᴠᴏʟᴛᴀʀ"
 UNBAN_BUTTON: "Desbanir assistant"

@@ -30,7 +30,7 @@ _PAGES = {
         "Economy administration",
         "<code>/givemoney &lt;user_id&gt; &lt;amount&gt;</code> · Add collector coins\n"
         "<code>/rmmoney &lt;user_id&gt; &lt;amount&gt;</code> · Remove available coins\n"
-        "<code>/add c|b &lt;amount&gt; [user_id]</code> · Adjust coins or tokens\n"
+        "<code>/add c|b &lt;amount&gt; [user_id]</code> · Adjust coins or dollars\n"
         "<code>/kill</code> · Existing reply-based user data controls\n"
         "All money commands validate balances; deductions cannot make coins negative.",
         "💰",
@@ -46,7 +46,7 @@ _PAGES = {
     "safety": (
         "Collection safety",
         "<code>/removeall &lt;user_id&gt;</code> opens an owner-bound confirmation before clearing character copies only.\n"
-        "Coins, tokens, profile fields, and daily history are preserved. Confirmations expire after five minutes.\n"
+        "Coins, dollars, profile fields, and daily history are preserved. Confirmations expire after five minutes.\n"
         "<code>/transfer</code> and <code>/backtransfer</code> are separate legacy transfer tools; review the target IDs before confirming.",
         "🛡️",
     ),

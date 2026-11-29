@@ -11,6 +11,46 @@ from AoiMusic.utils.rich_msg import send_rich
 from AoiMusic.utils.premium_emoji import pbtn
 from AoiMusic.utils.rich_msg import edit_rich, premiumize_html, rich_esc
 
+from aoiwaifu.unit.media_kind import media_kind
+
+# Fiona Nova card system (sparkle-delimited, no box rules)
+# Flashy, anime-flavoured dividers built from premium-emoji-backed glyphs
+# (✨ 💫 ⭐ 💎 are all in the premium emoji DB), joined by halfwidth middle
+# dots; bloom glyphs 🌸 stay plain. Deliberately box-art free everywhere (modules/admin stay test-clean).
+_SPARK = "✨"
+_SPARK_SOFT = "💫"
+_DIAMOND = "💎"
+_FLOWER = "🌸"
+_STAR = "⭐"
+_DOT = "・"
+
+_CARD_RULE = _DOT.join([_SPARK, _STAR, _SPARK_SOFT, _STAR, _SPARK, _STAR, _SPARK_SOFT, _STAR, _SPARK])  # ✨・⭐・💫・⭐・✨・⭐・💫・⭐・✨
+_LIGHT_RULE = _DOT.join([_SPARK_SOFT, _SPARK, _SPARK_SOFT])  # 💫・✨・💫
+_CARD_RULE_WIDE = _DOT.join([_DIAMOND, _SPARK, _STAR, _SPARK, _DIAMOND, _SPARK, _STAR, _SPARK, _DIAMOND])  # 💎・✨・⭐・✨・💎・✨・⭐・✨・💎
+
+
+def rich_divider(char: str = _SPARK, width: int = 18) -> str:
+    """Sparkle divider for manual card composition."""
+    try:
+        width = max(6, min(28, int(width)))
+    except (TypeError, ValueError):
+        width = 18
+    glyph = str(char or _SPARK)[:1]
+    cycle = glyph + _DOT + _SPARK_SOFT + _DOT
+    out = (cycle * ((width // len(cycle)) + 1))[:width]
+    stripped = out.rstrip(_DOT).rstrip(_SPARK_SOFT).rstrip(_DOT)
+    return stripped or glyph * 3
+
+
+def rich_flourish() -> str:
+    """Short ornate footer rule used to close a panel."""
+    return _LIGHT_RULE
+
+
+def rich_section(title: str, emoji: str = _FLOWER) -> str:
+    """Ornate in-card section divider for multi-part panels."""
+    return f"<b>{_SPARK_SOFT} {emoji} {rich_esc(title)} {emoji} {_SPARK_SOFT}</b>"
+
 
 def premium_text(text: str) -> str:
     """Decorate supported emoji in rich HTML while preserving standard fallbacks."""
@@ -29,13 +69,13 @@ def premium_button(text: str, emoji: str = None, **kwargs):
 
 
 def rich_heading(title: str, emoji: str = "✨") -> str:
-    """Render a parse-mode-safe heading with safely escaped title text."""
-    return f"<b>{emoji} {rich_esc(title)}</b>"
+    """Render a parse-mode-safe sparkling heading with safely escaped title text."""
+    return f"<b>{_SPARK} {emoji} {rich_esc(title)} {emoji} {_SPARK}</b>\n{_CARD_RULE}"
 
 
 def rich_quote(text: str) -> str:
-    """Render a safe Telegram blockquote, preserving allowed rich inline tags."""
-    return f"<blockquote>{rich_esc(text)}</blockquote>"
+    """Render a safe Telegram blockquote with ornate quote glyphs."""
+    return f"<blockquote>❝ {rich_esc(text)} ❞</blockquote>"
 
 
 def rich_progress_bar(current, maximum, width: int = 12) -> str:
@@ -50,7 +90,7 @@ def rich_progress_bar(current, maximum, width: int = 12) -> str:
         filled = width
     else:
         filled = min(width, max(0, round(current / maximum * width)))
-    return "▰" * filled + "▱" * (width - filled)
+    return _SPARK + "●" * filled + "◦" * (width - filled) + _SPARK  # ✨●●●◦◦✨
 
 
 def user_mention(user, fallback: str = "User") -> str:
@@ -66,21 +106,23 @@ def rich_table(headers, rows) -> str:
     """Render a compact, Telegram-safe table with clear row and column breaks.
 
     Telegram's Bot API doesn't accept HTML <table> tags, so rows use compact
-    bullet separators and plain line breaks instead of drawing borders.
+    bullet separators (sparkle-delimited columns) and plain line breaks instead of drawing borders.
     Cell values may contain trusted HTML such as <code> or <b> tags.
     """
-    header = "  •  ".join(str(cell) for cell in headers)
-    lines = [f"<b>{header}</b>"]
+    header = f" {_DIAMOND} ".join(str(cell) for cell in headers)
+    lines = [f"<b>{_DIAMOND} {header} {_DIAMOND}</b>", _CARD_RULE_WIDE]
     for row in rows:
-        lines.append("  •  ".join(str(cell) for cell in row))
+        lines.append(f" {_SPARK_SOFT} ".join(str(cell) for cell in row))
     return "\n".join(lines)
 
 
 def rich_card(title: str, body: str, emoji: str = "✨") -> str:
     """Render a compact borderless Fiona panel using Richgram-compatible tags."""
     body = str(body or "").strip()
+    if not body:
+        return f"<b>{_SPARK} {emoji} {rich_esc(str(title or 'Fiona'))} {emoji} {_SPARK}</b>"
     heading = rich_heading(str(title or "Fiona"), emoji)
-    return "\n\n".join((heading, body)) if body else heading
+    return "\n".join((heading, body, _LIGHT_RULE))
 
 
 def rich_showcase_panel(title: str, body: str, emoji: str = "✨") -> str:
@@ -90,8 +132,10 @@ def rich_showcase_panel(title: str, body: str, emoji: str = "✨") -> str:
     escaped so user-provided names cannot inject markup.
     """
     body = str(body or "").strip()
-    heading = f"<h4>{emoji} {rich_esc(str(title or 'Fiona'))}</h4>"
-    return "\n".join((heading, body)) if body else heading
+    heading = f"<h4>{emoji} {rich_esc(str(title or 'Fiona'))} {emoji}</h4>"
+    if not body:
+        return f"{heading}\n{_CARD_RULE}"
+    return f"{heading}\n{_CARD_RULE}\n{body}\n{_LIGHT_RULE}"
 
 
 def richgram_notice_card(
@@ -108,7 +152,7 @@ def richgram_notice_card(
         )
     body = raw[len(emoji):].lstrip() if raw.startswith(emoji) else raw
     return premium_text(
-        f"<h4>{emoji} {rich_esc(title)}</h4><blockquote>{rich_esc(body)}</blockquote>"
+        f"<h4>{emoji} {rich_esc(title)} {emoji}</h4>\n{_CARD_RULE}\n<blockquote>{rich_esc(body)}</blockquote>\n{_LIGHT_RULE}"
     )
 
 
@@ -131,7 +175,30 @@ def notice_card(
             "ℹ️",
         )
     body = raw[len(emoji):].lstrip() if raw.startswith(emoji) else raw
-    return premium_text(rich_card(rich_esc(title), rich_esc(body), emoji))
+    return premium_text(
+        f"<b>{_SPARK} {emoji} {rich_esc(title)} {emoji} {_SPARK}</b>\n{_CARD_RULE}\n<blockquote>{rich_esc(body)}</blockquote>\n{_LIGHT_RULE}"
+    )
+
+
+import re as _re
+
+_TG_EMOJI_RE = _re.compile(r"<tg-emoji[^>]*>(.*?)</tg-emoji>", _re.DOTALL)
+_IMG_TAG_RE = _re.compile(r"<img[^>]*/?>", _re.DOTALL)
+_TAG_RE = _re.compile(r"<[^>]+>")
+
+
+def _native_caption(text: str) -> str:
+    """Caption safe for native Telegram media: keep structural tags, drop rich-only ones."""
+    cleaned = _TG_EMOJI_RE.sub(r"\1", str(text or ""))
+    cleaned = _IMG_TAG_RE.sub("", cleaned)
+    return cleaned
+
+
+def _plain_text(text: str) -> str:
+    """Last-resort plain text for total send failures."""
+    import html as _html
+
+    return _html.unescape(_TAG_RE.sub("", _native_caption(text))).strip()
 
 
 class _RichMessageRef:
@@ -227,12 +294,33 @@ async def send_panel(client, *args, **kwargs):
 
 
 async def send_media_panel(client, *args, **kwargs):
-    """Send an image-backed Richgram card, retaining media API fallback."""
+    """Send an image/video-backed Richgram card, retaining media API fallback."""
     chat_id = kwargs.pop("chat_id", args[0] if args else None)
     media = kwargs.pop("photo", args[1] if len(args) > 1 else None)
+    if media is None:
+        media = kwargs.pop("video", None) or kwargs.pop("animation", None)
     caption = kwargs.pop("caption", "")
     reply_markup = kwargs.pop("reply_markup", None)
     kwargs.pop("parse_mode", None)
+    kind = media_kind(media) if media else None
+    if media and kind in ("video", "gif"):
+        native_caption = _native_caption(premium_text(str(caption or "")))
+        method_name = "send_animation" if kind == "gif" else "send_video"
+        field = "animation" if kind == "gif" else "video"
+        try:
+            return await getattr(client, method_name)(
+                chat_id=chat_id,
+                **{field: media},
+                caption=native_caption,
+                reply_markup=reply_markup,
+                parse_mode=ParseMode.HTML,
+            )
+        except Exception:
+            return await client.send_message(
+                chat_id=chat_id,
+                text=_plain_text(native_caption) or " ",
+                reply_markup=reply_markup,
+            )
     if media:
         try:
             import html
@@ -244,7 +332,7 @@ async def send_media_panel(client, *args, **kwargs):
         except Exception:
             pass
     kwargs["reply_markup"] = reply_markup
-    kwargs.setdefault("caption", caption)
+    kwargs.setdefault("caption", _native_caption(str(caption or "")))
     kwargs.setdefault("parse_mode", ParseMode.HTML)
     return await client.send_photo(chat_id=chat_id, photo=media, **kwargs)
 
@@ -280,15 +368,21 @@ async def reply_media_panel(
     caption: str = "",
     *,
     reply_markup=None,
-    media_type: str = "photo",
+    media_type: str | None = None,
     **kwargs,
 ):
-    """Send an image-backed Richgram card; use Telegram media methods as fallback."""
-    media_key = "video" if media_type == "video" else "photo"
-    media_url = media_url or kwargs.pop(media_key, None)
+    """Send a photo/GIF/video card; Richgram when possible, native media otherwise.
+
+    ``media_type`` may force ``photo``/``video``/``gif``; when omitted the kind
+    is detected from the file extension (AMV Edition characters are videos).
+    """
+    media_url = media_url or kwargs.pop("video", None) or kwargs.pop("photo", None) or kwargs.pop("animation", None)
     caption = kwargs.pop("caption", caption)
     kwargs.pop("parse_mode", None)
-    if media_type == "photo" and media_url:
+    kind = media_type or (media_kind(media_url) if media_url else None) or "photo"
+    native_caption = _native_caption(premium_text(str(caption or "")))
+
+    if media_url and kind == "photo":
         import html
 
         media_tag = f'<img src="{html.escape(str(media_url), quote=True)}"/>'
@@ -299,15 +393,31 @@ async def reply_media_panel(
         )
         if rich_message:
             return rich_message
-    method = getattr(message, "reply_video" if media_type == "video" else "reply_photo")
-    media_arg = {"video" if media_type == "video" else "photo": media_url}
+    if media_url and kind in ("video", "gif"):
+        method = getattr(message, "reply_animation" if kind == "gif" else "reply_video")
+        media_arg = {"animation" if kind == "gif" else "video": media_url}
+        fallback_kwargs = dict(kwargs)
+        fallback_kwargs.update(
+            caption=native_caption,
+            reply_markup=reply_markup,
+            parse_mode=ParseMode.HTML,
+        )
+        try:
+            return await method(**media_arg, **fallback_kwargs)
+        except Exception:
+            plain = _plain_text(native_caption)
+            if plain:
+                return await message.reply_text(plain, reply_markup=reply_markup)
+            raise
+
+    # photo or unknown kind: native send_photo with a container-safe caption
     fallback_kwargs = dict(kwargs)
     fallback_kwargs.update(
-        caption=caption,
+        caption=native_caption,
         reply_markup=reply_markup,
         parse_mode=ParseMode.HTML,
     )
-    return await method(**media_arg, **fallback_kwargs)
+    return await message.reply_photo(photo=media_url, **fallback_kwargs)
 
 
 async def reply_photo_panel(message, *args, **kwargs):
@@ -320,7 +430,7 @@ async def reply_photo_panel(message, *args, **kwargs):
         media_url,
         caption,
         reply_markup=reply_markup,
-        media_type="photo",
+        media_type=None,
         **kwargs,
     )
 

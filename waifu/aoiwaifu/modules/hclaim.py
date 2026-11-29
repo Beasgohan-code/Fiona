@@ -26,11 +26,14 @@ import asyncio
 import html
 import math
 import random
-from pyrogram import Client, filters, types as t_types
+from pyrogram import Client, enums, filters, types as t_types
 from pyrogram.types import InlineKeyboardMarkup
 from datetime import datetime, timedelta
 from aoiwaifu import ZYRO as bot
-from aoiwaifu import user_collection, collection, user_guess_progress, SUPPORT_CHAT_ID as chat, SUPPORT_CHAT, db, rarity_map
+from aoiwaifu.unit import store_db as _store_db
+from aoiwaifu.unit import claim_settings as _claim_settings
+from aoiwaifu.unit.store_logic import is_high_rarity, PREMIUM_CLAIM_MAX, PREMIUM_CLAIM_BOOST
+from aoiwaifu import OWNER_ID, user_collection, collection, user_guess_progress, SUPPORT_CHAT_ID, SUPPORT_CHAT, db, rarity_map
 
 
 logger = logging.getLogger(__name__)
@@ -44,18 +47,61 @@ async def format_time_delta(delta):
     return f'{int(hours)}h {int(minutes)}m {int(seconds)}s' if hours or minutes or seconds else '0s'
 
 
-MAX_CLAIM_WEIGHT = 1_000_000
+# Claim weights are percentages of the daily-claim pool: 0.1 to 100, or 0 to
+# disable a rarity entirely. Defaults mirror Summon-bot's distribution
+# (normalised to ~100%) with rarity 14 (🎥 AMV Edition, a video file) enabled
+# at a deliberately low weight.
+MAX_CLAIM_WEIGHT = 100.0
+MIN_POSITIVE_WEIGHT = 0.1
 
 DEFAULT_CLAIM_WEIGHTS = {
-    1: 400.0, 2: 0.0, 3: 1200.0, 4: 600.0, 5: 300.0, 6: 50.0,
-    7: 50.0, 8: 50.0, 9: 50.0, 10: 0.0, 11: 2.0, 12: 50.0,
-    13: 40.0, 14: 0.0, 15: 100.0, 16: 40.0, 17: 0.0, 18: 20.0,
+    1: 13.55, 2: 0.0, 3: 40.65, 4: 20.33, 5: 10.16, 6: 1.69,
+    7: 1.69, 8: 1.69, 9: 1.69, 10: 0.0, 11: 0.1, 12: 1.69,
+    13: 1.35, 14: 0.5, 15: 3.39, 16: 1.35, 17: 0.0, 18: 0.68,
 }
 claim_rarity_weights = dict(DEFAULT_CLAIM_WEIGHTS)
 _claim_weights_loaded = False
 
 
-def pick_claim_rarity(available_ids, weights, rng=None):
+async def _get_claim_gate():
+    """(configured chat_id, title, source) for the claim group gate.
+
+    Returns ``(None, None, None)`` when no gate is configured. The /allowclaim
+    database setting wins; the legacy SUPPORT_CHAT_ID env var is honoured as a
+    fallback. Failures fail open (claims allowed everywhere) so a
+    settings-collection hiccup never wedges /hclaim for a whole group.
+    """
+    doc = None
+    try:
+        doc = await db["bot_dynamic_settings"].find_one({"key": _claim_settings.CLAIMS_SETTINGS_KEY})
+    except Exception as exc:
+        logger.warning(f"Claim group lookup failed; falling back to env config: {exc}")
+    chat_id, title = _claim_settings.resolve_claim_gate(doc, SUPPORT_CHAT_ID)
+    if chat_id is None:
+        return None, None, None
+    source = "database (/allowclaim)" if isinstance(doc, dict) and _claim_settings.parse_claim_group_id(doc.get("chat_id")) is not None else "SUPPORT_CHAT_ID env"
+    return chat_id, title, source
+
+
+async def _save_claim_group(chat_id, title, set_by):
+    await db["bot_dynamic_settings"].update_one(
+        {"key": _claim_settings.CLAIMS_SETTINGS_KEY},
+        {"$set": _claim_settings.build_claim_setting(chat_id, title, set_by, datetime.utcnow())},
+        upsert=True,
+    )
+
+
+async def _clear_claim_group():
+    await db["bot_dynamic_settings"].delete_one({"key": _claim_settings.CLAIMS_SETTINGS_KEY})
+
+
+def _claim_group_label(chat_id, title) -> str:
+    if title:
+        return f"<b>{html.escape(str(title))}</b>"
+    return f"<code>{int(chat_id)}</code>"
+
+
+def pick_claim_rarity(available_ids, weights, rng=None, high_boost: float = 1.0):
     """Weighted-pick a claim rarity from the available, enabled IDs."""
     choices = []
     for raw_id in available_ids:
@@ -64,6 +110,8 @@ def pick_claim_rarity(available_ids, weights, rng=None):
             weight = float(weights.get(rarity_id, 0))
         except (TypeError, ValueError, OverflowError):
             continue
+        if high_boost != 1.0 and is_high_rarity(rarity_map.get(rarity_id, '')):
+            weight = weight * float(high_boost)
         if math.isfinite(weight) and weight > 0:
             choices.append((rarity_id, weight))
     choices.sort()
@@ -88,8 +136,13 @@ async def load_claim_rarity_weights():
                 continue
             if rarity_id not in rarity_map:
                 continue
-            if not math.isfinite(weight) or not 0 <= weight <= MAX_CLAIM_WEIGHT:
+            if not math.isfinite(weight) or weight < 0:
                 continue
+            if weight > MAX_CLAIM_WEIGHT:
+                logger.warning(f"Claim weight {weight} for rarity {rarity_id} exceeds 100 (percentage scale); clamping to 100. Re-set it with /setclaim.")
+                weight = MAX_CLAIM_WEIGHT
+            elif 0 < weight < MIN_POSITIVE_WEIGHT:
+                weight = MIN_POSITIVE_WEIGHT
             claim_rarity_weights[rarity_id] = weight
     except Exception as exc:
         logger.warning(f"Could not load claim rarity weights; using defaults: {exc}")
@@ -101,8 +154,10 @@ async def set_claim_rarity_weight(rarity_id: int, weight: float, updated_by: int
     global _claim_weights_loaded
     rarity_id = int(rarity_id)
     weight = float(weight)
-    if not math.isfinite(weight) or not 0 <= weight <= MAX_CLAIM_WEIGHT:
-        raise ValueError(f"Claim weight must be between 0 and {MAX_CLAIM_WEIGHT}.")
+    if not math.isfinite(weight) or weight < 0 or weight > MAX_CLAIM_WEIGHT:
+        raise ValueError(f"Claim weight must be between 0.1 and {MAX_CLAIM_WEIGHT:g} (a percentage), or 0 to disable the rarity.")
+    if 0 < weight < MIN_POSITIVE_WEIGHT:
+        raise ValueError(f"Claim weight must be at least {MIN_POSITIVE_WEIGHT:g}; use 0 to disable the rarity.")
     await db["claim_rarity_chances"].update_one(
         {"rarity_id": rarity_id},
         {"$set": {
@@ -119,7 +174,7 @@ async def set_claim_rarity_weight(rarity_id: int, weight: float, updated_by: int
     _claim_weights_loaded = True
 
 
-async def get_unique_characters(user_id, target_rarities=None):
+async def get_unique_characters(user_id, target_rarities=None, high_boost: float = 1.0):
     """Choose an unowned claimable character using the configured rarity weights."""
     try:
         await load_claim_rarity_weights()
@@ -158,7 +213,7 @@ async def get_unique_characters(user_id, target_rarities=None):
                 rarity_id for rarity_id in enabled_ids
                 if rarity_map[rarity_id] in available_any
             ]
-        rarity_id = pick_claim_rarity(available_ids, claim_rarity_weights)
+        rarity_id = pick_claim_rarity(available_ids, claim_rarity_weights, high_boost=high_boost)
         if rarity_id is None:
             return []
 
@@ -174,20 +229,80 @@ async def get_unique_characters(user_id, target_rarities=None):
         return []
 
 
+@bot.on_message(filters.command('allowclaim'))
+async def allowclaim_command(_, message: t_types.Message):
+    """Owner-only: register the current group as the one claim group.
+
+    ``/allowclaim`` in a group sets it; ``/allowclaim off`` clears; passing a
+    chat id (``/allowclaim -100...``) sets it from a private chat; no arguments
+    elsewhere shows the current configuration.
+    """
+    lang = await get_effective_lang(message)
+    if not message.from_user or message.from_user.id != OWNER_ID:
+        await reply_notice(message, tr('❌ Only the bot owner can use /allowclaim.', lang))
+        return
+
+    args = list((message.command or [])[1:])
+    is_group = message.chat and message.chat.type in (enums.ChatType.GROUP, enums.ChatType.SUPERGROUP)
+
+    if args and args[0].strip().lower() in {'off', 'clear', 'none', 'disable'}:
+        await _clear_claim_group()
+        fallback = str(SUPPORT_CHAT_ID or '').strip()
+        extra = (
+            ' The SUPPORT_CHAT_ID environment variable is still configured and takes over as the gate.'
+            if fallback else
+            ' /hclaim is now open to every group.'
+        )
+        return await reply_panel(message,
+            premium_text(rich_card('Claim group cleared', f'The claim group restriction was removed.{extra}', '🔓')),
+            parse_mode='html',
+        )
+
+    explicit = _claim_settings.parse_claim_group_id(args[0]) if args else None
+    if args and explicit is None and args[0].strip().lower() not in {'on', 'here', 'set'}:
+        return await reply_notice(
+            message,
+            tr('💡 Usage: <code>/allowclaim</code> in a group to set it, <code>/allowclaim -100…</code> to set by ID, or <code>/allowclaim off</code> to clear.', lang),
+        )
+
+    if is_group or explicit is not None:
+        target_id = explicit if explicit is not None else int(message.chat.id)
+        title = getattr(message.chat, 'title', None) if is_group and explicit is None else None
+        await _save_claim_group(target_id, title, message.from_user.id)
+        label = _claim_group_label(target_id, title)
+        return await reply_panel(message,
+            premium_text(rich_card('Claim group set', f'/hclaim is now limited to {label}.\nMembers of any other group will be asked to claim there. Use <code>/allowclaim off</code> to clear.', '🔒')),
+            parse_mode='html',
+        )
+
+    # Private chat with no target: show current configuration.
+    chat_id, title, source = await _get_claim_gate()
+    if chat_id is None:
+        body = 'No claim group is configured — /hclaim works in every group.\nRun <code>/allowclaim -100…</code> here, or <code>/allowclaim</code> inside the group you want.'
+    else:
+        label = _claim_group_label(chat_id, title)
+        body = f'Current claim group: {label}\nSource: {source}\nClear it with <code>/allowclaim off</code>.'
+    return await reply_panel(message,
+        premium_text(rich_card('Claim group', body, '🔔')),
+        parse_mode='html',
+    )
+
+
 @bot.on_message(filters.command(['hclaim', 'claim']))
 async def mclaim(_, message: t_types.Message):
     lang = await get_effective_lang(message)
     user_id = message.from_user.id
     mention = user_mention(message.from_user)
-    target_chat = str(chat or '').strip()
-    if target_chat and str(message.chat.id) != target_chat:
+    claim_chat_id, claim_title, _claim_source = await _get_claim_gate()
+    if not _claim_settings.is_claim_allowed(message.chat.id, claim_chat_id):
         reply_markup = None
         if SUPPORT_CHAT:
             reply_markup = InlineKeyboardMarkup([[
-                premium_button('Join support group', emoji='CHAT_BUBBLE', style='PRIMARY', url=SUPPORT_CHAT)
+                premium_button('Join claim group', emoji='CHAT_BUBBLE', style='PRIMARY', url=SUPPORT_CHAT)
             ]])
+        body = f'Daily claims run in {_claim_group_label(claim_chat_id, claim_title)}.\nHead over there to claim your character.'
         return await reply_panel(message,
-            premium_text(rich_card('Daily claim', 'Claims are available in the configured support group.', '🔔')),
+            premium_text(rich_card('Daily claim', body, '🔔')),
             reply_markup=reply_markup,
             parse_mode='html',
         )
@@ -200,21 +315,38 @@ async def mclaim(_, message: t_types.Message):
         if not user_data:
             user_data = {'id': user_id, 'username': message.from_user.username, 'first_name': message.from_user.first_name, 'characters': [], 'last_daily_reward': None}
             await user_collection.insert_one(user_data)
+        premium = await _store_db.is_user_premium(user_id)
+        now_utc = datetime.utcnow()
         last_claimed_date = user_data.get('last_daily_reward')
-        if last_claimed_date and hasattr(last_claimed_date, 'date') and last_claimed_date.date() == datetime.utcnow().date():
-            remaining_time = timedelta(days=1) - (datetime.utcnow() - last_claimed_date)
+        same_day = bool(last_claimed_date and hasattr(last_claimed_date, 'date') and last_claimed_date.date() == now_utc.date())
+        claims_today = int(user_data.get('daily_claim_count', 0) or 0) if same_day else 0
+        max_claims = PREMIUM_CLAIM_MAX if premium else 1
+        if claims_today >= max_claims:
+            remaining_time = timedelta(days=1) - (now_utc - last_claimed_date)
             formatted_time = await format_time_delta(remaining_time)
+            if premium:
+                extra = f'\n<i>Premium daily quota used ({claims_today}/{max_claims}).</i>'
+            else:
+                extra = f'\n<i>Free quota used ({claims_today}/{max_claims}). 👑 Premium members claim {PREMIUM_CLAIM_MAX}× per day.</i>'
             return await reply_panel(message,
-                premium_text(rich_card('Claim already collected', f"Your next daily claim unlocks in <code>{html.escape(formatted_time)}</code>.", '⏳')),
+                premium_text(rich_card('Claim already collected', f"Your next daily claim unlocks in <code>{html.escape(formatted_time)}</code>.{extra}", '⏳')),
                 parse_mode='html',
             )
-        unique_characters = await get_unique_characters(user_id)
+        unique_characters = await get_unique_characters(user_id, high_boost=(PREMIUM_CLAIM_BOOST if premium else 1.0))
         if not unique_characters:
             return await reply_panel(message,
                 premium_text(rich_card('No claim available', 'There are no eligible characters right now. Please try again later.', '🚫')),
                 parse_mode='html',
             )
-        await user_collection.update_one({'id': user_id}, {'$push': {'characters': {'$each': unique_characters}}, '$set': {'last_daily_reward': datetime.utcnow()}})
+        total_claimed = int(user_data.get('daily_claim_total', 0) or 0) + len(unique_characters)
+        await user_collection.update_one(
+            {'id': user_id},
+            {
+                '$push': {'characters': {'$each': unique_characters}},
+                '$set': {'last_daily_reward': datetime.utcnow(), 'daily_claim_count': claims_today + 1},
+                '$inc': {'daily_claim_total': len(unique_characters)},
+            },
+        )
         for character in unique_characters:
             details = rich_table(
                 ('DETAIL', 'CHARACTER'),
@@ -225,15 +357,20 @@ async def mclaim(_, message: t_types.Message):
                     ('ID', f"<code>{html.escape(str(character.get('id', '?')))}</code>"),
                 ],
             )
+            tier = '👑 Premium' if premium else '⭐ Free'
             caption = premium_text(rich_card(
                 'Daily character claimed',
-                f"Congratulations, {mention}!\n{details}\nCome back tomorrow for another claim.",
+                f"Congratulations, {mention}!\n{details}\n"
+                f"{tier} claim ・ Claims today: <code>{claims_today + 1}/{max_claims}</code> ❖ Total claimed: <code>{total_claimed}</code>\n"
+                f"{'Your next claim unlocks tomorrow.' if claims_today + 1 >= max_claims else 'Your premium 2nd claim is ready — run /hclaim again!'}",
                 '🎁',
             ))
-            if character.get('img_url'):
+            media_url = character.get('vid_url') or character.get('img_url')
+            if media_url:
                 try:
+                    # reply_photo_panel auto-detects .mp4/.webm/.gif and routes to video/animation
                     await reply_photo_panel(message,
-                        photo=character['img_url'],
+                        photo=media_url,
                         caption=tr(caption, lang),
                         parse_mode='html',
                     )

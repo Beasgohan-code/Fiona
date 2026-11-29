@@ -1,0 +1,640 @@
+"""Heist gear market, /bomb, /steal, /skipticket and premium (Summon-bot port).
+
+Mongo-native twin of Summon-bot's SQL item store:
+- Items live in the dedicated ``user_inventory`` collection (24h expiry,
+  one document per purchase); earlier embedded ``inventory`` arrays are
+  migrated lazily on first use.
+- Buys/sells/consumes run under a per-user in-process lock (``store_db``).
+- Cooldowns live in the dedicated ``cooldowns`` collection.
+- Premium lives in the dedicated ``premium`` collection; grants are
+  owner-only and stack onto an active term.
+"""
+
+from pyrogram import filters, enums
+from pyrogram.types import InlineKeyboardMarkup
+from datetime import datetime
+import html
+import random
+
+from aoiwaifu import app as Client
+from aoiwaifu import OWNER_ID, user_collection
+from aoiwaifu.config import WAIFU_SHOP_IMAGE
+from aoiwaifu.unit.rich_ui import (
+    edit_panel,
+    premium_button,
+    premium_text,
+    reply_notice,
+    reply_panel,
+    reply_photo_panel,
+    rich_card,
+    rich_section,
+    user_mention,
+)
+from aoiwaifu.unit.aoi_lang import get_effective_lang, tr_panel
+from aoiwaifu.admin.blocklist import is_user_blocklisted
+from aoiwaifu.unit import store_logic, store_db
+
+MARKET_IMAGE_URL = WAIFU_SHOP_IMAGE
+
+
+def _esc(value) -> str:
+    return html.escape(str(value if value is not None else ""))
+
+
+async def _resolve_target(message):
+    """(user_id, display_name) for replies / @usernames / numeric ids.
+
+    Returns (None, None) when no target was given, ("error", reason) when the
+    argument could not be resolved.
+    """
+    if message.reply_to_message and message.reply_to_message.from_user:
+        reply_user = message.reply_to_message.from_user
+        return int(reply_user.id), (reply_user.first_name or f"User {reply_user.id}")
+
+    args = list((message.command or [])[1:])
+    target_token = next(
+        (token for token in args
+         if not store_logic.parse_premium_duration(token)),
+        None,
+    )
+    if target_token is None:
+        return None, None
+    raw = target_token.strip()
+    if raw.lstrip("-").isdigit():
+        tid = int(raw)
+        doc = await user_collection.find_one({"id": tid}, {"first_name": 1})
+        return tid, (doc or {}).get("first_name") or f"User {tid}"
+    uname = raw.lstrip("@")
+    if not uname:
+        return "error", "usage"
+    doc = await user_collection.find_one({"username": uname}, {"id": 1, "first_name": 1})
+    if not doc:
+        return "error", f"not_found:{uname}"
+    return int(doc["id"]), doc.get("first_name") or f"@{uname}"
+
+
+# ==========================================================================
+# /market
+# ==========================================================================
+
+def _market_text(balance: int, owned: dict, premium_until) -> str:
+    lines = [
+        f"💰 <b>Your Coins:</b> <code>{int(balance):,}</code>",
+    ]
+    if premium_until and premium_until > datetime.utcnow():
+        left = store_logic.format_duration(premium_until - datetime.utcnow())
+        lines.append(f"👑 <b>Premium active</b> — every item is FREE! ({_esc(left)} left)")
+    lines.append("\n" + rich_section("ITEMS IN STOCK", "🛒"))
+    for item_id in store_logic.ITEM_ORDER:
+        item = store_logic.ITEMS[item_id]
+        free = bool(premium_until and premium_until > datetime.utcnow())
+        cost_str = "Free ✨" if free else f"{item['cost']:,} coins"
+        lines.append(
+            f"\n{item['name']} — <b>{cost_str}</b>\n"
+            f"<blockquote>✨ {_esc(item['desc'])}\n"
+            f"🛍️ <i>Owned: {owned.get(item_id, 0)}/{item['max']} ❖ one purchase expires after 24h</i>\n</blockquote>"
+        )
+    return "\n".join(lines)
+
+
+def _market_keyboard() -> InlineKeyboardMarkup:
+    def buy_button(item_id):
+        item = store_logic.ITEMS[item_id]
+        return premium_button(
+            f"Buy {item['name']}",
+            emoji=_ITEM_EMOJI[item_id],
+            callback_data=f"mkt:buy:{item_id}",
+        )
+
+    return InlineKeyboardMarkup([
+        [buy_button("bomb"), buy_button("lucky")],
+        [buy_button("skip"), buy_button("magnet")],
+        [buy_button("sshield"), buy_button("bshield")],
+        [buy_button("xp")],
+        [premium_button("🎒 My Inventory", emoji="SHOP_BAG", callback_data="mkt:inv")],
+    ])
+
+
+_ITEM_EMOJI = {
+    "bomb": "FIRE_STREAK",
+    "lucky": "TICKET_PASS",
+    "skip": "TIMER_COOLDOWN",
+    "magnet": "COIN",
+    "sshield": "LOCK",
+    "bshield": "SHIELD_CHECK",
+    "xp": "BOLT_FAST",
+}
+
+
+async def _owned_map(user_id: int, inventory: list) -> dict:
+    return {item_id: store_logic.owned_uses(inventory, item_id) for item_id in store_logic.ITEM_ORDER}
+
+
+async def _market_caption(user_id: int) -> str:
+    doc = await user_collection.find_one(
+        {"id": int(user_id)},
+        {"balance": 1},
+    ) or {}
+    inventory = await store_db.get_inventory(user_id)
+    owned = await _owned_map(user_id, inventory)
+    premium_until = await store_db.get_premium_until(user_id)
+    caption = rich_card(
+        "FIONA MARKET",
+        _market_text(int(doc.get("balance", 0) or 0), owned, premium_until),
+        "🏪",
+    )
+    return caption
+
+
+@Client.on_message(filters.command("market"))
+async def market_command(client, message):
+    lang = await get_effective_lang(message)
+    caption = tr_panel(await _market_caption(message.from_user.id), lang)
+    if MARKET_IMAGE_URL:
+        await reply_photo_panel(
+            message,
+            photo=MARKET_IMAGE_URL,
+            caption=premium_text(caption),
+            parse_mode=enums.ParseMode.HTML,
+            reply_markup=_market_keyboard(),
+        )
+    else:
+        await reply_panel(
+            message,
+            caption,
+            parse_mode=enums.ParseMode.HTML,
+            reply_markup=_market_keyboard(),
+        )
+
+
+@Client.on_callback_query(filters.regex(r"^mkt:buy:([a-z]+)$"))
+async def market_buy_callback(client, callback_query):
+    item_id = callback_query.matches[0].group(1)
+    if item_id not in store_logic.ITEMS:
+        await callback_query.answer("❌ Unknown item", show_alert=True)
+        return
+    user_id = callback_query.from_user.id
+    premium = await store_db.is_user_premium(user_id)
+    ok, reason, cost = await store_db.buy_item(user_id, item_id, is_premium=premium)
+    if not ok:
+        item = store_logic.ITEMS.get(item_id) or {}
+        if reason == "too_poor":
+            await callback_query.answer(f"❌ You need {cost:,} coins!", show_alert=True)
+        elif reason == "max_owned":
+            await callback_query.answer(
+                f"❌ Purchase limit reached ({item.get('max', 0)} max)", show_alert=True
+            )
+        else:
+            await callback_query.answer("❌ Could not complete that purchase.", show_alert=True)
+        return
+    item = store_logic.ITEMS[item_id]
+    extra = " (Premium — free!)" if premium else f" (-{cost:,} coins)"
+    await callback_query.answer(f"✅ Bought {item['name']}{extra}", show_alert=False)
+    lang = await get_effective_lang(callback_query)
+    await edit_panel(
+        callback_query.message,
+        tr_panel(await _market_caption(user_id), lang),
+        reply_markup=_market_keyboard(),
+    )
+
+
+@Client.on_callback_query(filters.regex(r"^mkt:back$"))
+async def market_back_callback(client, callback_query):
+    lang = await get_effective_lang(callback_query)
+    await edit_panel(
+        callback_query.message,
+        tr_panel(await _market_caption(callback_query.from_user.id), lang),
+        reply_markup=_market_keyboard(),
+    )
+    await callback_query.answer()
+
+
+@Client.on_callback_query(filters.regex(r"^mkt:inv$"))
+async def market_inv_callback(client, callback_query):
+    lang = await get_effective_lang(callback_query)
+    caption, keyboard = await _inventory_panel(callback_query.from_user.id)
+    await edit_panel(
+        callback_query.message,
+        tr_panel(caption, lang),
+        reply_markup=keyboard,
+    )
+    await callback_query.answer()
+
+
+# ==========================================================================
+# /inv — inventory & premium status
+# ==========================================================================
+
+async def _inventory_panel(user_id: int):
+    doc = await user_collection.find_one({"id": int(user_id)}, {"characters": 1, "balance": 1}) or {}
+    harem = doc.get("characters") or []
+    try:
+        unique = len({char.get("id") for char in harem if isinstance(char, dict)})
+    except Exception:
+        unique = len(harem)
+    inventory = await store_db.get_inventory(user_id)
+    premium_until = await store_db.get_premium_until(user_id)
+    lines = []
+    if premium_until and premium_until > datetime.utcnow():
+        left = store_logic.format_duration(premium_until - datetime.utcnow())
+        lines.append(f"👑 <b>Premium:</b> <code>Active</code> ({_esc(left)} left)")
+    else:
+        lines.append("⭐ <b>Premium:</b> <code>Not active</code> (ask the bot owner for /premium)")
+    lines.append(f"🎴 <b>Harem:</b> <code>{unique:,}</code> unique / <code>{len(harem):,}</code> copies")
+    lines.append("\n" + rich_section("BAG", "🎒"))
+
+    if not inventory:
+        lines.append("\n<i>Your backpack is empty. Buy items from /market!</i>")
+    else:
+        now = datetime.utcnow()
+        for row in sorted(inventory, key=lambda r: str(r.get("expires_at"))):
+            item_id = row.get("item_id")
+            item = store_logic.ITEMS.get(item_id)
+            if not item:
+                continue
+            expires_at = row.get("expires_at")
+            hours_left = max(0, int((expires_at - now).total_seconds() // 3600)) if isinstance(expires_at, datetime) else 0
+            lines.append(
+                f"\n{item['name']} <b>×{int(row.get('uses_remaining', 0) or 0)}</b> (⌛ {hours_left}h left)\n"
+                f"<blockquote>{_esc(item['desc'])}</blockquote>"
+            )
+    lines.append("\n💡 <i>/bomb · /skipticket 1|2|3 · /steal — replies or @username also work</i>")
+    caption = rich_card("YOUR INVENTORY", "\n".join(lines), "🎒")
+    keyboard = InlineKeyboardMarkup([[
+        premium_button("🛒 Back to Market", emoji="CART", callback_data="mkt:back"),
+    ]])
+    return caption, keyboard
+
+
+@Client.on_message(filters.command(["inv", "inventory"]))
+async def inventory_command(client, message):
+    lang = await get_effective_lang(message)
+    caption, keyboard = await _inventory_panel(message.from_user.id)
+    await reply_panel(
+        message,
+        tr_panel(caption, lang),
+        parse_mode=enums.ParseMode.HTML,
+        reply_markup=keyboard,
+    )
+
+
+# ==========================================================================
+# /bomb — hijack a random character from another harem
+# ==========================================================================
+
+@Client.on_message(filters.command("bomb"))
+async def bomb_command(client, message):
+    lang = await get_effective_lang(message)
+    user_id = message.from_user.id
+
+    cd = await store_db.cooldown_remaining(user_id, "bomb")
+    if cd:
+        hours, remainder = divmod(cd, 3600)
+        minutes = remainder // 60
+        await reply_notice(
+            message,
+            tr_panel(f"⏳ <b>Bomb is on cooldown!</b>\n{hours}h {minutes}m remaining.", lang),
+            parse_mode=enums.ParseMode.HTML,
+        )
+        return
+
+    target_id, target_name = await _resolve_target(message)
+    if target_id == "error":
+        await reply_notice(message, tr_panel(f"❌ User @{target_name} was not found in the database.", lang))
+        return
+    if not target_id:
+        await reply_notice(
+            message,
+            tr_panel("💡 <b>Usage:</b> reply to a user with <code>/bomb</code>, or <code>/bomb &lt;user_id/@username&gt;</code>", lang),
+            parse_mode=enums.ParseMode.HTML,
+        )
+        return
+    if target_id == user_id:
+        await reply_notice(message, tr_panel("❌ You cannot bomb your own harem!", lang), parse_mode=enums.ParseMode.HTML)
+        return
+    if await is_user_blocklisted(target_id):
+        await reply_notice(message, tr_panel("🚫 That collector cannot be targeted.", lang))
+        return
+
+    first_lock, second_lock = (user_id, target_id) if user_id < target_id else (target_id, user_id)
+    async with store_db.user_lock(first_lock), store_db.user_lock(second_lock):
+        await store_db.ensure_migrated(user_id)
+        await store_db.ensure_migrated(target_id)
+        attacker_rows = await store_db.inventory_rows(user_id)
+        if store_logic.owned_uses(attacker_rows, "bomb") < 1:
+            await reply_notice(
+                message,
+                tr_panel("❌ <b>No bomb!</b>\nBuy one from /market first.", lang),
+                parse_mode=enums.ParseMode.HTML,
+            )
+            return
+
+        target_rows = await store_db.inventory_rows(target_id)
+        target_doc = await user_collection.find_one({"id": int(target_id)}, {"characters": 1}) or {}
+        target_chars = list(target_doc.get("characters") or [])
+        safe_target = _esc(target_name)
+
+        # Bomb shield blocks the attack and eats both items.
+        if store_logic.owned_uses(target_rows, "bshield") >= 1:
+            await store_db.consume_item_unlocked(target_id, "bshield", 1)
+            await store_db.consume_item_unlocked(user_id, "bomb", 1)
+            await store_db.set_cooldown(user_id, "bomb", store_logic.COOLDOWN_BOMB)
+            await reply_notice(
+                message,
+                tr_panel(
+                    f"🛡️ <b>Attack blocked!</b>\n{safe_target} used a <b>Bomb Shield</b> — your bomb was destroyed.",
+                    lang,
+                ),
+                parse_mode=enums.ParseMode.HTML,
+            )
+            return
+
+        if not target_chars:
+            await reply_notice(
+                message,
+                tr_panel(f"❌ <b>Target is safe!</b>\n{safe_target} has no characters in their harem.", lang),
+                parse_mode=enums.ParseMode.HTML,
+            )
+            return
+
+        index = random.randrange(len(target_chars))
+        stolen = target_chars.pop(index)
+        await store_db.consume_item_unlocked(user_id, "bomb", 1)
+        await user_collection.update_one(
+            {"id": int(target_id)},
+            {"$set": {"characters": target_chars}},
+            upsert=True,
+        )
+        await user_collection.update_one(
+            {"id": int(user_id)},
+            {"$push": {"characters": stolen}},
+            upsert=True,
+        )
+        await store_db.set_cooldown(user_id, "bomb", store_logic.COOLDOWN_BOMB)
+
+    char_name = _esc(stolen.get("name") if isinstance(stolen, dict) else stolen)
+    char_rarity = _esc(stolen.get("rarity", "Unknown")) if isinstance(stolen, dict) else "Unknown"
+    char_anime = _esc(stolen.get("anime", "Unknown")) if isinstance(stolen, dict) else "Unknown"
+    await reply_notice(
+        message,
+        tr_panel(
+            f"💥 <b>BOOM!</b>\n\nYou sneaked into {safe_target}’s harem and hijacked:\n\n"
+            f"🎴 <b>{char_name}</b>\n🌸 Anime: <b>{char_anime}</b>\n💎 Rarity: {char_rarity}",
+            lang,
+        ),
+        parse_mode=enums.ParseMode.HTML,
+    )
+
+
+# ==========================================================================
+# /steal — heist coins from a collector
+# ==========================================================================
+
+@Client.on_message(filters.command("steal"))
+async def steal_command(client, message):
+    lang = await get_effective_lang(message)
+    user_id = message.from_user.id
+
+    cd = await store_db.cooldown_remaining(user_id, "steal")
+    if cd:
+        minutes, seconds = divmod(cd, 60)
+        await reply_notice(
+            message,
+            tr_panel(f"⏳ <b>Steal is on cooldown!</b>\n{minutes}m {seconds}s remaining.", lang),
+            parse_mode=enums.ParseMode.HTML,
+        )
+        return
+
+    target_id, target_name = await _resolve_target(message)
+    if target_id == "error":
+        await reply_notice(message, tr_panel(f"❌ User @{target_name} was not found in the database.", lang))
+        return
+    if not target_id:
+        await reply_notice(
+            message,
+            tr_panel("💡 <b>Usage:</b> reply to a user with <code>/steal</code>, or <code>/steal &lt;user_id/@username&gt;</code>", lang),
+            parse_mode=enums.ParseMode.HTML,
+        )
+        return
+    if target_id == user_id:
+        await reply_notice(message, tr_panel("❌ You cannot rob yourself!", lang), parse_mode=enums.ParseMode.HTML)
+        return
+    if await is_user_blocklisted(target_id):
+        await reply_notice(message, tr_panel("🚫 That collector cannot be targeted.", lang))
+        return
+
+    safe_target = _esc(target_name)
+    first_lock, second_lock = (user_id, target_id) if user_id < target_id else (target_id, user_id)
+    async with store_db.user_lock(first_lock), store_db.user_lock(second_lock):
+        await store_db.ensure_migrated(user_id)
+        await store_db.ensure_migrated(target_id)
+        target_doc = await user_collection.find_one({"id": int(target_id)}, {"balance": 1}) or {}
+        target_balance = int(target_doc.get("balance", 0) or 0)
+        if target_balance < 100:
+            await reply_notice(
+                message,
+                tr_panel(f"❌ <b>Too poor!</b>\n{safe_target} has less than 100 coins to steal.", lang),
+                parse_mode=enums.ParseMode.HTML,
+            )
+            return
+
+        target_rows = await store_db.inventory_rows(target_id)
+        if store_logic.owned_uses(target_rows, "sshield") >= 1:
+            await store_db.consume_item_unlocked(target_id, "sshield", 1)
+            await store_db.set_cooldown(user_id, "steal", store_logic.COOLDOWN_STEAL)
+            await reply_notice(
+                message,
+                tr_panel(f"🔒 <b>Robbery blocked!</b>\n{safe_target} is protected by a <b>Steal Shield</b>!", lang),
+                parse_mode=enums.ParseMode.HTML,
+            )
+            return
+
+        low, high = store_logic.steal_range(target_balance)
+        stolen = random.randint(low, high)
+        debited = await user_collection.find_one_and_update(
+            {"id": int(target_id), "balance": {"$gte": stolen}},
+            {"$inc": {"balance": -stolen}},
+        )
+        if not debited:
+            await reply_notice(
+                message,
+                tr_panel("❌ The target's balance changed mid-heist — nobody was robbed this time.", lang),
+                parse_mode=enums.ParseMode.HTML,
+            )
+            return
+        await user_collection.update_one(
+            {"id": int(user_id)},
+            {"$inc": {"balance": stolen}},
+            upsert=True,
+        )
+        await store_db.set_cooldown(user_id, "steal", store_logic.COOLDOWN_STEAL)
+
+    await reply_notice(
+        message,
+        tr_panel(
+            f"💸 <b>HEIST SUCCESSFUL!</b>\n\nYou looted 💰 <code>{stolen:,}</code> coins from {safe_target}!",
+            lang,
+        ),
+        parse_mode=enums.ParseMode.HTML,
+    )
+
+
+# ==========================================================================
+# /skipticket — spend a Skip Ticket
+# ==========================================================================
+
+@Client.on_message(filters.command("skipticket"))
+async def skip_command(client, message):
+    lang = await get_effective_lang(message)
+    user_id = message.from_user.id
+
+    args = list((message.command or [])[1:])
+    mode = args[0] if args else None
+    if mode not in ("1", "2", "3"):
+        await reply_notice(
+            message,
+            tr_panel(
+                "💡 <b>Skip Ticket usage:</b>\n"
+                "• <code>/skipticket 1</code> — reset your /daily cooldown\n"
+                "• <code>/skipticket 2</code> — load a 🛡️ Bomb Shield\n"
+                "• <code>/skipticket 3</code> — load a 🔒 Steal Shield",
+                lang,
+            ),
+            parse_mode=enums.ParseMode.HTML,
+        )
+        return
+
+    taken, _ = await store_db.consume_item(user_id, "skip", 1)
+    if not taken:
+        await reply_notice(
+            message,
+            tr_panel("❌ <b>No Skip Tickets!</b>\nBuy some from /market first.", lang),
+            parse_mode=enums.ParseMode.HTML,
+        )
+        return
+    if mode == "1":
+        await user_collection.update_one(
+            {"id": int(user_id)},
+            {"$unset": {"last_daily": ""}},
+        )
+        result = "⏰ <b>Daily cooldown reset!</b>\nClaim your /daily reward now."
+    elif mode == "2":
+        await store_db.add_item(user_id, "bshield")
+        result = "🛡️ <b>Bomb Shield loaded!</b>\n1 Bomb Shield added to your inventory."
+    else:
+        await store_db.add_item(user_id, "sshield")
+        result = "🔒 <b>Steal Shield loaded!</b>\n1 Steal Shield added to your inventory."
+
+    await reply_notice(message, tr_panel(result, lang), parse_mode=enums.ParseMode.HTML)
+
+
+# ==========================================================================
+# Premium: /premium (owner), /unpremium (owner), /pinfo
+# ==========================================================================
+
+async def _target_or_self(message):
+    tid, tname = await _resolve_target(message)
+    if tid == "error":
+        return "error", tname
+    if not tid:
+        return int(message.from_user.id), (message.from_user.first_name or "User")
+    return tid, tname
+
+
+@Client.on_message(filters.command("premium"))
+async def premium_command(client, message):
+    lang = await get_effective_lang(message)
+    if not message.from_user or int(message.from_user.id) != int(OWNER_ID):
+        await reply_notice(message, tr_panel("⛔ Only the bot owner can grant premium.", lang))
+        return
+
+    duration = next(
+        (store_logic.parse_premium_duration(token) for token in (message.command or [])[1:]),
+        None,
+    )
+    target = await _target_or_self(message)
+    if duration is None:
+        await reply_notice(
+            message,
+            tr_panel(
+                "💡 <b>Usage:</b> reply to a user with <code>/premium 4d</code>, or <code>/premium 4d &lt;user_id/@username&gt;</code>\n"
+                "Units: <code>h</code> hours, <code>d</code> days, <code>w</code> weeks",
+                lang,
+            ),
+            parse_mode=enums.ParseMode.HTML,
+        )
+        return
+    if target[0] == "error":
+        await reply_notice(message, tr_panel(f"❌ User @{target[1]} was not found in the database.", lang))
+        return
+    target_id, target_name = target
+
+    new_until = await store_db.grant_premium(target_id, duration)
+    await reply_notice(
+        message,
+        tr_panel(
+            f"👑 <b>Premium granted!</b>\n\n👤 <b>User:</b> {_esc(target_name)} (<code>{int(target_id)}</code>)\n"
+            f"📅 <b>Active until:</b> <code>{new_until:%Y-%m-%d %H:%M} UTC</code>\n\n"
+            "Perks: free store items, 2× daily claims, boosted high-rarity claim odds.",
+            lang,
+        ),
+        parse_mode=enums.ParseMode.HTML,
+    )
+
+
+@Client.on_message(filters.command("unpremium"))
+async def unpremium_command(client, message):
+    lang = await get_effective_lang(message)
+    if not message.from_user or int(message.from_user.id) != int(OWNER_ID):
+        await reply_notice(message, tr_panel("⛔ Only the bot owner can revoke premium.", lang))
+        return
+    target = await _target_or_self(message)
+    if target[0] == "error":
+        await reply_notice(message, tr_panel(f"❌ User @{target[1]} was not found in the database.", lang))
+        return
+    target_id, target_name = target
+    await store_db.revoke_premium(target_id)
+    await reply_notice(
+        message,
+        tr_panel(f"🚫 <b>Premium revoked.</b>\n{_esc(target_name)} (<code>{int(target_id)}</code>) no longer has premium.", lang),
+        parse_mode=enums.ParseMode.HTML,
+    )
+
+
+@Client.on_message(filters.command("pinfo"))
+async def pinfo_command(client, message):
+    lang = await get_effective_lang(message)
+    args = list((message.command or [])[1:])
+    if args and message.from_user and int(message.from_user.id) == int(OWNER_ID):
+        target = await _target_or_self(message)
+        if target[0] == "error":
+            await reply_notice(message, tr_panel(f"❌ User @{target[1]} was not found in the database.", lang))
+            return
+        user_id, display = target
+        mention = f"<code>{_esc(display)}</code>"
+    else:
+        user_id = int(message.from_user.id)
+        mention = user_mention(message.from_user)
+
+    until = await store_db.get_premium_until(user_id)
+    now = datetime.utcnow()
+    if until and until > now:
+        left = store_logic.format_duration(until - now)
+        body = (
+            f"<blockquote>👤 <b>User:</b> {mention}\n"
+            f"📊 <b>Status:</b> <code>Active</code>\n"
+            f"⏳ <b>Time remaining:</b> <code>{_esc(left)}</code>\n"
+            f"📅 <b>Expires:</b> <code>{until:%Y-%m-%d %H:%M} UTC</code></blockquote>\n"
+            "✨ Perks: free store items · 2× daily claims · boosted high-rarity claim odds"
+        )
+    else:
+        body = (
+            f"<blockquote>👤 <b>User:</b> {mention}\n"
+            f"📊 <b>Status:</b> <code>Not active</code></blockquote>\n"
+            "⭐ Ask the bot owner for <code>/premium</code> to unlock free store items, 2× daily claims and boosted claim odds."
+        )
+    await reply_panel(
+        message,
+        tr_panel(rich_card("PREMIUM MEMBERSHIP", body, "👑"), lang),
+        parse_mode=enums.ParseMode.HTML,
+    )

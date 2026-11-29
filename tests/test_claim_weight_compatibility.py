@@ -35,8 +35,20 @@ class ClaimWeightCompatibilityTests(unittest.TestCase):
         rng = Recorder()
         selected = pick([1, 2, 4], defaults, rng)
         self.assertEqual(selected, 4)
-        self.assertEqual(rng.call, ([1, 4], [400.0, 600.0], 1))
+        self.assertEqual(rng.call, ([1, 4], [13.55, 20.33], 1))
         self.assertIsNone(pick([2, 10], defaults, rng))
+
+    def test_amv_edition_has_a_low_enabled_claim_weight(self):
+        defaults, _pick = load_claim_picker()
+        self.assertEqual(defaults[14], 0.5)
+
+    def test_claim_weights_are_percentage_scale(self):
+        defaults, _pick = load_claim_picker()
+        for rarity_id, weight in defaults.items():
+            self.assertGreaterEqual(weight, 0.0, rarity_id)
+            self.assertLessEqual(weight, 100.0, rarity_id)
+        positive = [weight for weight in defaults.values() if weight > 0]
+        self.assertTrue(all(weight >= 0.1 for weight in positive))
 
     def test_claim_picker_ignores_nonfinite_weights(self):
         _defaults, pick = load_claim_picker()
@@ -51,9 +63,9 @@ class ClaimWeightCompatibilityTests(unittest.TestCase):
         self.assertIn("set_claim_rarity_weight(rarity_id, weight, message.from_user.id)", admin)
         self.assertIn('("RARITY", "WEIGHT", "ODDS")', admin)
         self.assertIn("weight / total_weight * 100", admin)
-        self.assertIn("MAX_CLAIM_WEIGHT = 1_000_000", hclaim)
+        self.assertIn("MAX_CLAIM_WEIGHT = 100.0", hclaim)
         self.assertIn('db["claim_rarity_chances"]', hclaim)
-        self.assertIn("pick_claim_rarity(available_ids, claim_rarity_weights)", hclaim)
+        self.assertIn("pick_claim_rarity(available_ids, claim_rarity_weights, high_boost=high_boost)", hclaim)
         self.assertIn("('setclaim',", menu)
         self.assertIn("('claimweights',", menu)
 

@@ -29,6 +29,8 @@ from aoiwaifu import (
 from aoiwaifu.unit.aoi_lang import get_effective_lang, t, tr
 from aoiwaifu.unit.aoi_send_img import spawn_hint_answer
 from aoiwaifu.unit.loading import loading_sequence
+from aoiwaifu.unit import store_db as _store_db
+from aoiwaifu.unit import store_logic as _store_logic
 
 
 @app.on_message(filters.command(["guess", "protecc", "collect", "grab", "hunt", "summon"]))
@@ -87,30 +89,44 @@ async def guess(client: Client, message: Message):
             user_guess_progress[user_id] = {"date": today, "count": 0}
         user_guess_progress[user_id]["count"] += 1
 
+        xp_taken, _ = await _store_db.consume_item(user_id, "xp", 1)
+        lucky_taken, _ = await _store_db.consume_item(user_id, "lucky", 1)
+        reward = 40
+        boost_notes = []
+        if xp_taken:
+            reward *= _store_logic.XP_MULTIPLIER
+            boost_notes.append("⚡ XP Boost (2× coins)")
+        if lucky_taken:
+            reward += _store_logic.LUCKY_BONUS_COINS
+            boost_notes.append("🎟️ Lucky Ticket (double copy)")
+        copies = 2 if lucky_taken else 1
+        spawn_snapshots = [dict(last_characters[chat_id]) for _ in range(copies)]
+
         user = await user_collection.find_one({"id": user_id})
-        if user:
-            update_fields = {}
-            if message.from_user.username != user.get("username"):
-                update_fields["username"] = message.from_user.username
-            if message.from_user.first_name != user.get("first_name"):
-                update_fields["first_name"] = message.from_user.first_name
-            if update_fields:
-                await user_collection.update_one({"id": user_id}, {"$set": update_fields})
-            await user_collection.update_one(
-                {"id": user_id},
-                {"$push": {"characters": last_characters[chat_id]}, "$inc": {"balance": 40}},
-            )
-        else:
-            await user_collection.insert_one(
-                {
-                    "id": user_id,
-                    "username": message.from_user.username,
-                    "first_name": message.from_user.first_name,
-                    "balance": 40,
-                    "tokens": 0,
-                    "characters": [last_characters[chat_id]],
-                }
-            )
+        async with _store_db.user_lock(user_id):
+            if user:
+                update_fields = {}
+                if message.from_user.username != user.get("username"):
+                    update_fields["username"] = message.from_user.username
+                if message.from_user.first_name != user.get("first_name"):
+                    update_fields["first_name"] = message.from_user.first_name
+                if update_fields:
+                    await user_collection.update_one({"id": user_id}, {"$set": update_fields})
+                await user_collection.update_one(
+                    {"id": user_id},
+                    {"$push": {"characters": {"$each": spawn_snapshots}}, "$inc": {"balance": reward}},
+                )
+            else:
+                await user_collection.insert_one(
+                    {
+                        "id": user_id,
+                        "username": message.from_user.username,
+                        "first_name": message.from_user.first_name,
+                        "balance": reward,
+                        "tokens": 0,
+                        "characters": spawn_snapshots,
+                    }
+                )
 
         if message.chat.type in (enums.ChatType.GROUP, enums.ChatType.SUPERGROUP):
             group_name = message.chat.title or f"Group_{chat_id}"
@@ -133,7 +149,7 @@ async def guess(client: Client, message: Message):
                 f"🌸 <b>Anime:</b> {escape(str(char['anime']))}",
                 f"💎 <b>Rarity:</b> {escape(str(char['rarity']))}",
                 f"⏱ <b>Time:</b> {escape(time_taken_str)}",
-                f"💰 <b>Reward:</b> +40 coins (Total: {new_balance:,})",
+                f"💰 <b>Reward:</b> +{reward} coins{' (' + ' · '.join(boost_notes) + ')' if boost_notes else ''} (Total: {new_balance:,})",
             )) + "</blockquote>",
             "🎉",
         )

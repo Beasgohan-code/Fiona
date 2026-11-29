@@ -214,8 +214,8 @@ async def _expire_spawn(bot, chat_id: int, spawn_token: str) -> None:
             chat_id=chat_id,
             text=premium_text(rich_showcase_panel(
                 "Character escaped",
-                "<blockquote>The catch window closed before anyone caught this character.</blockquote>"
-                "<p>Keep chatting to trigger the next round.</p>",
+                "<blockquote>The catch window closed before anyone caught this character.</blockquote>\n"
+                "<p>💬 <b>Tip:</b> Keep chatting to trigger the next round.</p>",
                 "⏰",
             )),
         )
@@ -301,8 +301,8 @@ async def spawn_character(bot, chat_id: int, *, manual: bool = False) -> str:
         "<blockquote>"
         f"🎌 <b>Anime</b> · {html.escape(spawned['anime'])}\n"
         f"💎 <b>Rarity</b> · {html.escape(spawned['rarity'])}"
-        "</blockquote>"
-        "<p><b>Catch it first:</b> <code>/hunt &lt;name&gt;</code> or <code>/guess &lt;name&gt;</code></p>",
+        "</blockquote>\n"
+        "<p>🎯 <b>Catch it first:</b> <code>/hunt &lt;name&gt;</code> or <code>/guess &lt;name&gt;</code></p>",
         "🌠",
     ))
     photo = spawned.get("img_url")

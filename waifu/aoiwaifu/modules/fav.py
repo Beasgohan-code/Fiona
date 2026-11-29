@@ -30,7 +30,7 @@ async def fav_command(client, message):
     if not character:
         await reply_notice(message, tr('This character is not in your collection. ❌', lang))
         return
-    if 'vid_url' in character:
+    if character.get('vid_url'):
         keyboard = InlineKeyboardMarkup([[
             premium_button('Add favorite', emoji='HEART', style='SUCCESS', callback_data=f'fav_yes_{character_id}_{user_id}'),
             premium_button('Cancel', emoji='CLOSE', style='DANGER', callback_data='fav_no'),

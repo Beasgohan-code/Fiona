@@ -22,7 +22,6 @@ from AoiMusic.utils.rich_msg import (
     rich_button,
     rich_button_row,
     rich_esc,
-    rich_heading,
     rich_img,
     rich_md,
     send_rich,
@@ -30,6 +29,8 @@ from AoiMusic.utils.rich_msg import (
 
 COLUMN_SIZE = 4  # button rows per page
 NUM_COLUMNS = 3  # buttons per row
+
+_CARD_RULE = "─" * 18  # thin rule closing the card heading (matches the Fiona collector cards)
 
 _SMALL_CAPS = str.maketrans(
     "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ",
@@ -216,7 +217,11 @@ def _cells(helpers_dict, helpable_dict, close, page_n):
 
 
 async def paginate_modules(page_n, chat_id: int, close: bool = False):
-    """Unified Music + Management help menu with compact small-caps buttons & Musiciconis icons."""
+    """Category grid for the help card.
+
+    Returns (button_rows_html, current_page_1based, total_pages);
+    the heading/artwork is composed by build_help_view.
+    """
     language = await get_lang(chat_id)
     helpers_dict = helpers.get(language, helpers.get("en", {}))
 
@@ -270,17 +275,18 @@ async def paginate_modules(page_n, chat_id: int, close: bool = False):
     page_rows = rows[modulo_page * COLUMN_SIZE : COLUMN_SIZE * (modulo_page + 1)] + [
         nav
     ]
-
-    body = rich_heading(f"{pe('GRID')} ᴄᴏᴍᴍᴀɴᴅs &amp; ʜᴇʟᴘ ({modulo_page + 1}/{max_num_pages})", level=4)
-    body += "".join(page_rows)
-    return body
+    # The heading lives in build_help_view so the card art, heading and rule
+    # always render together above the button grid.
+    return "".join(page_rows), modulo_page + 1, max_num_pages
 
 
 async def build_help_view(page_n: int, chat_id: int, _, close: bool = False) -> str:
     """Single source of truth for /help, Back, and Prev/Next pagination views."""
     body = rich_img(START_IMG_URL) if START_IMG_URL else ""
-    body += f"<p>{rich_esc(_['help_1'])}</p>"
-    body += await paginate_modules(page_n, chat_id, close=close)
+    grid, page, total = await paginate_modules(page_n, chat_id, close=close)
+    body += f"<b>{pe('GRID')} ᴄᴏᴍᴍᴀɴᴅs &amp; ʜᴇʟᴘ ({page}/{total})</b>\n{_CARD_RULE}\n"
+    body += f"{rich_esc(_['help_1'])}\n"
+    body += grid
     return body
 
 
@@ -314,7 +320,7 @@ async def helper_private(
 async def help_com_group(client, message: Message, _):
     await send_rich(
         message.chat.id,
-        rich_heading(f"{pe('HELP_SUPPORT')} ʜᴇʟᴘ ᴍᴇɴᴜ", level=4)
+        f"<b>{pe('HELP_SUPPORT')} ʜᴇʟᴘ ᴍᴇɴᴜ</b>\n{_CARD_RULE}\n"
         + f"<p>{rich_esc(_['help_2'])}</p>"
         + private_help_panel(_),
     )
@@ -355,8 +361,8 @@ async def help_button(client, query):
             rich_button("ʙᴀᴄᴋ", callback_data=f"help_prev({prev_page_num},{int(close)})", style="primary", emoji="BACK_ARROW"),
             rich_button("ᴄʟᴏsᴇ", callback_data="close", style="danger", emoji="CLOSE"),
         )
-        body = rich_heading(f"{icon} {rich_esc(mod_obj.__MODULE__.translate(_SMALL_CAPS))}", level=4)
-        body += f"<blockquote>{mod_obj.__HELP__}</blockquote>"
+        body = f"<b>{icon} {rich_esc(mod_obj.__MODULE__.translate(_SMALL_CAPS))}</b>\n{_CARD_RULE}\n"
+        body += f"<blockquote>{mod_obj.__HELP__}</blockquote>\n"
         body += key
         await edit_rich(chat_id, mid, body)
     elif prev_match:
@@ -380,8 +386,8 @@ async def help_button(client, query):
             rich_button("ʙᴀᴄᴋ", callback_data=f"help_prev({page_n},{int(close)})", style="primary", emoji="BACK_ARROW"),
             rich_button("ᴄʟᴏsᴇ", callback_data="close", style="danger", emoji="CLOSE"),
         )
-        body = rich_heading(f"{icon} {rich_esc(helper_key.translate(_SMALL_CAPS))}", level=4)
-        body += f"<p>{rich_md(formatted_text)}</p>"
+        body = f"<b>{icon} {rich_esc(helper_key.translate(_SMALL_CAPS))}</b>\n{_CARD_RULE}\n"
+        body += f"<p>{rich_md(formatted_text)}</p>\n"
         body += key
         try:
             await edit_rich(chat_id, mid, body)

@@ -25,7 +25,7 @@ class OwnerCharacterAdminTests(unittest.TestCase):
         self.assertIn('callback_query.from_user.id != pending["owner_id"]', source)
         self.assertIn('callback_query.message.chat.id != pending["chat_id"]', source)
         self.assertIn('{"$set": {"characters": []}}', source)
-        self.assertIn("coins, tokens, profile", (ROOT / "waifu/aoiwaifu/admin/removeall.py").read_text(encoding="utf-8"))
+        self.assertIn("coins, dollars, profile", (ROOT / "waifu/aoiwaifu/admin/removeall.py").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

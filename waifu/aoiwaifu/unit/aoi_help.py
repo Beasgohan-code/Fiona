@@ -39,7 +39,7 @@ HELP_DATA = {
         "HELP_NAME": "Economy",
         "HELP": (
             "Manage your coins and rewards:\n\n"
-            "• `/balance` or `/bal` — Check your Coins & Tokens\n"
+            "• `/balance` or `/bal` — Check your Coins & Dollars\n"
             "• `/dailygift` or `/daily` — Claim your daily coin reward and build a streak\n"
             "• `/streak` — View your current and longest daily reward streak\n"
             "• `/spin` — Claim one 24-hour coin spin\n"
@@ -48,7 +48,20 @@ HELP_DATA = {
             "• `/shop` — Buy characters with coins\n"
             "• `/sell <character_id>` — Sell one extra copy while keeping your last copy safe\n"
             "• `/sellall` — Preview duplicate-sale value; `/sellall confirm` sells duplicates only\n"
-            "• `/hclaim` or `/claim` — Claim your daily character"
+            "• `/hclaim` or `/claim` — Claim your daily character (in the claim group set by the owner)"
+        ),
+    },
+    "store": {
+        "HELP_NAME": "Store",
+        "HELP": (
+            "Heist gear and boosters with a 24h expiry on every purchase:\n\n"
+            "• `/market` — Browse the store; buy with coins\n"
+            "• `/inv` (alias `/inventory`) — View your backpack and premium status\n"
+            "• `/bomb <reply/ID/@user>` — Steal a random character from another collector's harem (24h cooldown)\n"
+            "• `/steal <reply/ID/@user>` — Heist coins from a collector (1h cooldown)\n"
+            "• `/skipticket <1|2|3>` — Reset your `/daily` cooldown, load a Bomb Shield, or load a Steal Shield (uses a Skip Ticket)\n"
+            "• `/pinfo` — Check your premium membership\n"
+            "• Premium (granted via the owner) — free store items, 2× daily claims, boosted high-rarity claim odds"
         ),
     },
     "trade": {
@@ -82,7 +95,7 @@ HELP_DATA = {
             "• `/sips` or `/search <name>` — Search characters by name with inline preview\n"
             "• `/rarity` or `/rarities` — View every rarity currently in the catalog\n"
             "• `/total` — Total characters in the database\n"
-            "• `/addchar <name> <anime>` — Reply to an image, choose ImgBB/Catbox, then request review\n"
+            "• `/addchar <name> <anime>` — Reply to a photo, GIF, or video, choose ImgBB/Catbox, then request review\n"
             "• Inline mode: type `@BotUsername <query>` in any chat"
         ),
     },
@@ -97,8 +110,8 @@ HELP_DATA = {
         "HELP_NAME": "Admin",
         "HELP": (
             "Available owner and admin controls:\n\n"
-            "• `/add <name> <anime> <rarity-id> <image-url>` — Add from a Catbox/ImgBB/Endtrz HTTPS image URL\n"
-            "• `/gupload <name> <anime> <rarity>` — Choose ImgBB/Catbox; uploads and posts to the character channel\n"
+            "• `/add <name> <anime> <rarity-id> <media-url>` — Add from a Catbox/ImgBB/Endtrz HTTPS image or video URL\n"
+            "• `/gupload <name> <anime> <rarity>` — Reply to a photo, GIF, or video; choose ImgBB/Catbox (videos go to Catbox); posts to the character channel\n"
             "• `/update` or `/gupdate <id> <field> <value>` — Update character data/image\n"
             "• `/deletechar <id>` or `/gdelete <id>` — Delete a character and remove it from collections\n"
             "• `/maxupdate`, `/rdelete` — Bulk update or rarity administration\n"
@@ -106,7 +119,8 @@ HELP_DATA = {
             "• `/ctime <count>` or `/changetime <count>` — Set group character spawn message threshold\n"
             "• `/spawn` — Manually start a character round (owner & VIP staff)\n"
             "• `/chance <rarity_id> <weight>` / `/chancelist` — Set relative automatic spawn weights (0–1,000,000) and view estimated odds (owner only; weight 0 disables that rarity)\n"
-            "• `/setclaim <rarity_id> <weight>` / `/claimweights` — Set daily claim weights (0–1,000,000) and view configured odds (owner only; weight 0 disables a rarity)\n"
+            "• `/setclaim <rarity_id> <weight>` / `/claimweights` — Set daily claim weights as percentages (0.1–100; weight 0 disables a rarity) and view configured odds (owner only)\n"
+            "• `/allowclaim` — Use in a group to make it the only `/hclaim` claim group; `/allowclaim off` clears (owner only)\n"
             "• `/givemoney <user_id> <amount>` / `/rmmoney <user_id> <amount>` — Adjust collector coins (owner only).\n"
             "• `/give <character_id>` — Reply to a user to grant a character (owner only).\n"
             "• `/removeall <user_id>` — Clear a user's character collection after owner confirmation; their economy/profile are preserved.\n"
