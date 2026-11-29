@@ -8,7 +8,6 @@ from aoiwaifu.unit.rich_ui import (
     premium_button,
     premium_text,
     rich_card,
-    rich_divider,
 )
 from AoiMusic.utils.premium_emoji import pe
 import asyncio
@@ -412,7 +411,7 @@ async def show_help(client, query: CallbackQuery):
         module_label = html.escape(tr(module_data.get("HELP_NAME", module_name.upper()), lang))
         emoji_key = HELP_MODULE_EMOJIS.get(module_name, "INFO")
         buttons = [[premium_button(t("btn_back", lang), emoji="BACK_ARROW", callback_data="open_help")]]
-        full_text = f"<b>{pe(emoji_key)} {module_label}</b>\n{rich_divider()}\n{help_text}"
+        full_text = f"<b>{pe(emoji_key)} {module_label}</b>\n{help_text}"
         await edit_panel(
             query.message,
             full_text,

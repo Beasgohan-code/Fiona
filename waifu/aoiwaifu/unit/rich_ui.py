@@ -18,27 +18,12 @@ from aoiwaifu.unit.media_kind import media_kind
 # (modules/admin stay test-clean). Deliberately box-art free everywhere.
 _SPARK = "✨"
 _SPARK_SOFT = "💫"
-_DIAMOND = "💎"
 _FLOWER = "🌸"
-_DOT = "・"
-
-
-def rich_divider(char: str = _SPARK, width: int = 18) -> str:
-    """Sparkle divider for manual card composition."""
-    try:
-        width = max(6, min(28, int(width)))
-    except (TypeError, ValueError):
-        width = 18
-    glyph = str(char or _SPARK)[:1]
-    cycle = glyph + _DOT + _SPARK_SOFT + _DOT
-    out = (cycle * ((width // len(cycle)) + 1))[:width]
-    stripped = out.rstrip(_DOT).rstrip(_SPARK_SOFT).rstrip(_DOT)
-    return stripped or glyph * 3
 
 
 def rich_section(title: str, emoji: str = _FLOWER) -> str:
     """Ornate in-card section divider for multi-part panels."""
-    return f"<b>{_SPARK_SOFT} {emoji} {rich_esc(title)} {emoji} {_SPARK_SOFT}</b>"
+    return f"<b>{emoji} {rich_esc(title)}</b>"
 
 
 def premium_text(text: str) -> str:
@@ -59,7 +44,7 @@ def premium_button(text: str, emoji: str = None, **kwargs):
 
 def rich_heading(title: str, emoji: str = "✨") -> str:
     """Render a parse-mode-safe sparkling heading with safely escaped title text."""
-    return f"<b>{_SPARK} {emoji} {rich_esc(title)} {emoji} {_SPARK}</b>"
+    return f"<b>{emoji} {rich_esc(title)}</b>"
 
 
 def rich_quote(text: str) -> str:
@@ -98,10 +83,10 @@ def rich_table(headers, rows) -> str:
     bullet separators (sparkle-delimited columns) and plain line breaks instead of drawing borders.
     Cell values may contain trusted HTML such as <code> or <b> tags.
     """
-    header = f" {_DIAMOND} ".join(str(cell) for cell in headers)
-    lines = [f"<b>{_DIAMOND} {header} {_DIAMOND}</b>"]
+    header = " · ".join(str(cell) for cell in headers)
+    lines = [f"<b>{header}</b>"]
     for row in rows:
-        lines.append(f" {_SPARK_SOFT} ".join(str(cell) for cell in row))
+        lines.append(" · ".join(str(cell) for cell in row))
     return "\n".join(lines)
 
 
@@ -109,7 +94,7 @@ def rich_card(title: str, body: str, emoji: str = "✨") -> str:
     """Render a compact borderless Fiona panel using Richgram-compatible tags."""
     body = str(body or "").strip()
     if not body:
-        return f"<b>{_SPARK} {emoji} {rich_esc(str(title or 'Fiona'))} {emoji} {_SPARK}</b>"
+        return f"<b>{emoji} {rich_esc(str(title or 'Fiona'))}</b>"
     heading = rich_heading(str(title or "Fiona"), emoji)
     return "\n".join((heading, body))
 
@@ -121,7 +106,7 @@ def rich_showcase_panel(title: str, body: str, emoji: str = "✨") -> str:
     escaped so user-provided names cannot inject markup.
     """
     body = str(body or "").strip()
-    heading = f"<h4>{emoji} {rich_esc(str(title or 'Fiona'))} {emoji}</h4>"
+    heading = f"<h4>{emoji} {rich_esc(str(title or 'Fiona'))}</h4>"
     if not body:
         return heading
     return f"{heading}\n{body}"
