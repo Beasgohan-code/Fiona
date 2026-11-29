@@ -45,43 +45,23 @@ def _until_midnight_utc(now: datetime) -> tuple[int, int]:
     return hours, remainder // 60
 
 
-def _rules_line() -> str:
-    return (
-        f"<i>{JACKPOT_MIN_SCORE}+ = <b>{JACKPOT_REWARD:,} coins</b> jackpot · "
-        f"otherwise {JACKPOT_MULTIPLIER}× your score · max {JACKPOT_DAILY_LIMIT} plays per day</i>"
-    )
-
-
 def _result_card(first_name: str, score: int, payout: int, jackpot: bool, balance: int, plays_left: int):
     first = html.escape(first_name or "Collector")
+    paragraphs = []
     if jackpot:
-        verdict = f"🎉 <b>{first} — JACKPOT!</b>"
-        reward_line = f"🏆 <b>Jackpot</b> · <code>+{payout:,} coins</code>"
-    else:
-        verdict = f"💫 <b>Nice spin, {first}!</b>"
-        reward_line = f"💸 <b>Payout</b> · {JACKPOT_MULTIPLIER} × <code>{score}</code> = <code>+{payout:,} coins</code>"
-    body = "\n".join((
-        verdict,
-        f"🎯 <b>SCORE</b> · <code>{score}</code>",
-        reward_line,
-        f"💰 <b>Wallet</b> · <code>{balance:,} coins</code>",
-        f"🎲 <b>Plays left</b> · <code>{plays_left} / {JACKPOT_DAILY_LIMIT}</code>",
-    ))
-    body = (
-        f"<blockquote>{body}</blockquote>\n"
-        f"<p>{_rules_line()}</p>"
-    )
-    return rich_card("JACKPOT", body, "🎰")
+        paragraphs.append(f"🎉 <b>JACKPOT, {first}!</b>")
+    paragraphs.append(f"Score: <b>{score}</b> | Earned: <b>+{payout:,} Coins</b>")
+    paragraphs.append(f"💰 Balance: <code>{balance:,}</code> | Plays Left: <code>{plays_left}</code>")
+    return rich_card("Jackpot Result", "\n\n".join(paragraphs), "🏓")
 
 
 def _limit_card(now: datetime):
     hours, minutes = _until_midnight_utc(now)
     body = (
-        f"<blockquote>🕓 <b>Daily limit reached</b> · <code>{JACKPOT_DAILY_LIMIT} / {JACKPOT_DAILY_LIMIT}</code> plays used\n"
-        f"🔓 <b>Next jackpot</b> · in <b>{hours}h {minutes}m</b> (00:00 UTC)</blockquote>\n"
-        f"<p>{_rules_line()}</p>"
+        f"🕓 <b>Daily limit reached</b> · <code>{JACKPOT_DAILY_LIMIT} / {JACKPOT_DAILY_LIMIT}</code> plays used\n\n"
+        f"🔓 Next slot unlocks in <b>{hours}h {minutes}m</b> (00:00 UTC)"
     )
-    return rich_card("JACKPOT", body, "⏳")
+    return rich_card("Jackpot Result", body, "⏳")
 
 
 def _roll_keyboard(user_id: int, plays_left: int):
@@ -155,9 +135,8 @@ async def _attempt_roll(user_id: int, first_name: str, score: int):
         # Lost the race against a parallel tap/message; treat as no roll consumed.
         return (
             rich_card(
-                "JACKPOT",
-                "<blockquote>⏳ <b>Hold on</b> · a roll was already recorded for you this moment.\n"
-                "Try again in a second.</blockquote>",
+                "Jackpot Result",
+                "⏳ <b>Hold on</b> — a roll was already recorded for you this moment.\nTry again in a second.",
                 "⏳",
             ),
             0,
