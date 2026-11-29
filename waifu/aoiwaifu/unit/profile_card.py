@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from html import unescape
 from io import BytesIO
+import math
+from pathlib import Path
 import random
 
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
@@ -18,10 +20,38 @@ from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
 WIDTH, HEIGHT = 1600, 900
 MAX_SOURCE_PIXELS = 20_000_000
 
+# Bundled brand fonts (same assets the music side ships); Pillow's built-in
+# default keeps rendering portable when they are unavailable.
+_ASSETS = Path(__file__).resolve().parents[3] / "music" / "assets"
+_FONT_FILES = {True: "font2.ttf", False: "font.ttf"}  # Raleway Bold / Poppins SemiBold
+_FONT_CACHE: dict = {}
+
 
 def _font(size: int, bold: bool = False) -> ImageFont.ImageFont:
-    # Pillow's bundled font keeps rendering portable in minimal containers.
-    return ImageFont.load_default(size=size)
+    key = (int(size), bool(bold))
+    cached = _FONT_CACHE.get(key)
+    if cached is not None:
+        return cached
+    font = None
+    try:
+        font = ImageFont.truetype(str(_ASSETS / _FONT_FILES[key[1]]), key[0])
+    except (OSError, ValueError):
+        try:
+            font = ImageFont.load_default(size=key[0])
+        except TypeError:
+            font = ImageFont.load_default()
+    _FONT_CACHE[key] = font
+    return font
+
+
+def _star(draw: ImageDraw.ImageDraw, cx: float, cy: float, radius: float, fill) -> None:
+    """Five-point star polygon — PIL has no star glyph in the bundled fonts."""
+    points = []
+    for index in range(10):
+        angle = -math.pi / 2 + index * math.pi / 5
+        r = radius if index % 2 == 0 else radius * 0.42
+        points.append((cx + r * math.cos(angle), cy + r * math.sin(angle)))
+    draw.polygon(points, fill=fill)
 
 
 def _fit_text(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont, max_width: int) -> str:
@@ -107,6 +137,50 @@ def _featured_portrait(image_bytes: bytes | None, size: int = 288) -> Image.Imag
     return portrait
 
 
+def _initials(name) -> str:
+    """Monogram for profiles without a photo — first letters of the first two words."""
+    parts = [part for part in unescape(str(name or "")).replace("_", " ").split() if part]
+    if not parts:
+        return "F"
+    if len(parts) == 1:
+        return parts[0][:2].upper()
+    return (parts[0][0] + parts[1][0]).upper()
+
+
+def _paste_avatar(image: Image.Image, cx: int, cy: int, radius: int,
+                  profile_image: bytes | None, initials: str) -> Image.Image:
+    """Gold-ringed circular avatar chip for the identity panel (photo or monogram)."""
+    ring = Image.new("RGBA", image.size, (0, 0, 0, 0))
+    ring_draw = ImageDraw.Draw(ring)
+    ring_draw.ellipse(
+        (cx - radius - 11, cy - radius - 11, cx + radius + 11, cy + radius + 11),
+        outline=(242, 201, 107, 70), width=3,
+    )
+    ring_draw.ellipse(
+        (cx - radius - 4, cy - radius - 4, cx + radius + 4, cy + radius + 4),
+        fill="#14102a", outline=(242, 201, 107, 235), width=4,
+    )
+    image = Image.alpha_composite(image, ring)
+
+    source = _source_image(profile_image)
+    if source is not None:
+        avatar = ImageOps.fit(source, (radius * 2, radius * 2), method=Image.Resampling.LANCZOS)
+        mask = Image.new("L", (radius * 2, radius * 2), 0)
+        ImageDraw.Draw(mask).ellipse((0, 0, radius * 2 - 1, radius * 2 - 1), fill=255)
+        avatar.putalpha(mask)
+        image.alpha_composite(avatar, (cx - radius, cy - radius))
+        return image
+
+    disc = Image.new("RGBA", (radius * 2, radius * 2), (0, 0, 0, 0))
+    disc_draw = ImageDraw.Draw(disc)
+    disc_draw.ellipse((0, 0, radius * 2 - 1, radius * 2 - 1), fill="#33234f")
+    disc_draw.ellipse((0, 0, radius * 2 - 1, radius * 2 - 1), outline=(255, 255, 255, 26), width=1)
+    disc_draw.text((radius, radius + 2), initials, font=_font(int(radius * 0.85), True),
+                   fill="#f2c96b", anchor="mm")
+    image.alpha_composite(disc, (cx - radius, cy - radius))
+    return image
+
+
 def _gradient_bar(width: int, height: int, stops: tuple[tuple[int, int, int], ...], radius: int) -> Image.Image:
     """Horizontal multi-stop colour gradient clipped to a rounded-rectangle."""
     bar = Image.new("RGBA", (width, height), (0, 0, 0, 0))
@@ -160,8 +234,14 @@ def _text_width(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont)
     return draw.textbbox((0, 0), text, font=font)[2]
 
 
-def build_profile_card(stats: dict, featured_image: bytes | None = None) -> BytesIO:
-    """Render the collector profile as a wide PNG card."""
+def build_profile_card(stats: dict, featured_image: bytes | None = None,
+                       profile_image: bytes | None = None) -> BytesIO:
+    """Render the collector profile as a wide PNG card.
+
+    ``profile_image`` is the user's Telegram profile photo for the small avatar
+    chip in the identity panel; when it is the same object as ``featured_image``
+    (portrait_kind == "profile") it is not drawn twice.
+    """
     background = _blurred_backdrop(featured_image)
     veil = Image.new("RGBA", (WIDTH, HEIGHT), (8, 6, 22, 74))
     image = Image.alpha_composite(background, veil)
@@ -189,30 +269,39 @@ def build_profile_card(stats: dict, featured_image: bytes | None = None) -> Byte
 
     # --- left panel: identity ---
     draw.text((88, 96), _track("FIONA · COLLECTOR PROFILE"), font=_font(19, True), fill="#f2c96b")
-    name = _fit_text(draw, unescape(str(stats.get("first_name", "Collector"))), _font(56, True), 880)
-    draw.text((86, 150), name, font=_font(56, True), fill="#ffffff")
+
+    avatar_cx, avatar_cy, avatar_radius = 152, 214, 56
+    avatar_image = profile_image if (profile_image is not None and profile_image is not featured_image) else None
+    image = _paste_avatar(image, avatar_cx, avatar_cy, avatar_radius,
+                          avatar_image, _initials(stats.get("first_name")))
+    draw = ImageDraw.Draw(image)
+
+    name_x = avatar_cx + avatar_radius + 30
+    name_width = 952 - name_x
+    name = _fit_text(draw, unescape(str(stats.get("first_name", "Collector"))), _font(50, True), name_width)
+    draw.text((name_x, 192), name, font=_font(50, True), fill="#ffffff", anchor="lm")
 
     username = str(stats.get("username") or "").strip().lstrip("@")
     identity = f"@{username}   ·   ID {stats.get('user_id', '—')}" if username else f"ID {stats.get('user_id', '—')}"
-    draw.text((88, 262), _fit_text(draw, identity, _font(20), 880), font=_font(20), fill="#c9b8e3")
+    draw.text((name_x, 246), _fit_text(draw, identity, _font(19), name_width), font=_font(19), fill="#c9b8e3", anchor="lm")
 
     rank = stats.get("rank")
-    chip_left, chip_top, chip_right, chip_bottom = 88, 320, 430, 376
+    chip_left, chip_top, chip_right, chip_bottom = 88, 318, 452, 378
     draw.rounded_rectangle(
-        (chip_left, chip_top, chip_right, chip_bottom), radius=28,
+        (chip_left, chip_top, chip_right, chip_bottom), radius=30,
         fill="#241a38", outline="#f2c96b", width=2,
     )
+    _star(draw, chip_left + 36, (chip_top + chip_bottom) // 2, 15, "#f2c96b")
     rank_label = "GLOBAL RANK"
-    label_font, value_font = _font(15, True), _font(27, True)
-    draw.text((chip_left + 22, chip_top + 28), rank_label, font=label_font, fill="#ffd98a", anchor="lm")
-    label_width = _text_width(draw, rank_label, label_font)
+    label_font, value_font = _font(14, True), _font(27, True)
+    draw.text((chip_left + 62, chip_top + 21), rank_label, font=label_font, fill="#ffd98a", anchor="lm")
     rank_text = f"#{rank}" if rank else "UNRANKED"
-    draw.text((chip_left + 40 + label_width, chip_top + 29), rank_text, font=value_font, fill="#ffffff", anchor="lm")
+    draw.text((chip_left + 62, chip_top + 42), rank_text, font=value_font, fill="#ffffff", anchor="lm")
 
     # --- left panel: metric tiles ---
     cards = (
         ("COINS", f"{int(stats.get('balance', 0)):,}"),
-        ("DOLLARS", f"${int(stats.get('tokens', 0)):,}"),
+        ("STARS", f"{int(stats.get('tokens', 0)):,}"),
         ("CARDS", f"{int(stats.get('character_count', 0)):,}"),
         ("UNIQUE", f"{int(stats.get('unique_character_count', 0)):,}"),
     )
@@ -222,7 +311,7 @@ def build_profile_card(stats: dict, featured_image: bytes | None = None) -> Byte
         draw.text((left + 18, tile_top + 26), _track(label), font=label_font, fill="#d7bdf2")
         shown = _fit_text(draw, value, value_font, tile_width - 36)
         draw.text((left + 18, tile_top + 82), shown, font=value_font, fill="#ffffff")
-        sublabels = {"COINS": "vault balance", "DOLLARS": "shop currency", "CARDS": "total snatches", "UNIQUE": "distinct catalog"}
+        sublabels = {"COINS": "vault balance", "STARS": "shop currency", "CARDS": "total snatches", "UNIQUE": "distinct catalog"}
         draw.text((left + 18, tile_top + 116), sublabels.get(label, ""), font=_font(12), fill="#8f7fae")
 
     # --- left panel: catalog progress ---
@@ -333,13 +422,21 @@ def build_profile_card(stats: dict, featured_image: bytes | None = None) -> Byte
     if not rows:
         draw.text((panel_center, 722), "No cards yet - catch your first!", font=_font(16), fill="#a794c4", anchor="mm")
     else:
-        row_height, row_top = 33, 648
+        row_height, row_top = 33, 644
+        max_count = max(count for _, count in rows)
+        bar_left, bar_right = 1112, 1518
         for row_index, (label, count) in enumerate(rows):
             y = row_top + row_index * row_height
             dot_color = _rarity_color(label)
-            draw.ellipse((1084, y + 5, 1100, y + 21), fill=dot_color)
-            draw.text((1112, y + 13), _fit_text(draw, label, _font(16), 285), font=_font(16), fill="#e9ddf7", anchor="lm")
-            draw.text((1518, y + 13), f"{count:,}", font=_font(16, True), fill="#ffffff", anchor="rm")
+            draw.ellipse((1084, y + 3, 1100, y + 19), fill=dot_color)
+            draw.text((1112, y + 11), _fit_text(draw, label, _font(16), 285), font=_font(16), fill="#e9ddf7", anchor="lm")
+            draw.text((1518, y + 11), f"{count:,}", font=_font(16, True), fill="#ffffff", anchor="rm")
+            bar_y = y + 22
+            # Pre-blended track — PIL's draw does not alpha-composite onto the canvas.
+            draw.rounded_rectangle((bar_left, bar_y, bar_right, bar_y + 4), radius=2, fill="#262040")
+            fill_right = bar_left + int((bar_right - bar_left) * (count / max_count))
+            if fill_right > bar_left:
+                draw.rounded_rectangle((bar_left, bar_y, fill_right, bar_y + 4), radius=2, fill=dot_color)
 
     output = BytesIO()
     output.name = "fiona-profile.png"

@@ -93,6 +93,58 @@ class ImageAssetTests(unittest.TestCase):
             self.assertEqual(rendered.size, (1600, 900))
             self.assertEqual(rendered.format, "PNG")
 
+    def test_profile_card_renders_with_telegram_avatar_and_with_no_images(self):
+        try:
+            from PIL import Image
+        except ImportError:
+            self.skipTest("Pillow is an application dependency and is not installed in this test environment")
+
+        module_path = ROOT / "waifu/aoiwaifu/unit/profile_card.py"
+        spec = importlib.util.spec_from_file_location("fiona_profile_card_avatar_test", module_path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+
+        avatar = BytesIO()
+        Image.new("RGB", (160, 160), "#2f5f8a").save(avatar, format="PNG")
+        featured = BytesIO()
+        Image.new("RGB", (240, 240), "#5a2f8a").save(featured, format="PNG")
+
+        # Favourite rail + separate Telegram avatar chip for the identity panel.
+        card = module.build_profile_card(
+            {
+                "first_name": "Avatar Tester",
+                "username": "avatar",
+                "user_id": 99,
+                "rank": 12,
+                "character_count": 10,
+                "unique_character_count": 8,
+                "total_characters": 500,
+                "progress_percentage": 1.6,
+                "portrait_kind": "favorite",
+                "featured_character": {"name": "Hero", "anime": "Series"},
+            },
+            featured_image=featured.getvalue(),
+            profile_image=avatar.getvalue(),
+        )
+        with Image.open(card) as rendered:
+            self.assertEqual(rendered.size, (1600, 900))
+
+        # No images at all — the monogram fallback still renders.
+        card = module.build_profile_card(
+            {
+                "first_name": "Mono Gram",
+                "user_id": 100,
+                "rank": None,
+                "character_count": 0,
+                "unique_character_count": 0,
+                "total_characters": 500,
+                "progress_percentage": 0.0,
+                "rarity_counts": {},
+            },
+        )
+        with Image.open(card) as rendered:
+            self.assertEqual(rendered.size, (1600, 900))
+
 
 if __name__ == "__main__":
     unittest.main()

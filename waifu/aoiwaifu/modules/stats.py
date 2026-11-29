@@ -8,7 +8,6 @@ from aoiwaifu.unit.rich_ui import (
     premium_text,
     rich_card,
     rich_table,
-    sans_bold,
 )
 import html
 import re
@@ -70,18 +69,14 @@ async def _fetch_featured_image(url: str | None) -> bytes | None:
         return None
 
 
-async def _resolve_profile_portrait(client: Client, user_id: int, favorite_url: str | None):
-    """Prefer favorite artwork, then the target user's Telegram profile photo."""
-    favorite_image = await _fetch_featured_image(favorite_url)
-    if favorite_image:
-        return favorite_image, "favorite"
-
+async def _download_telegram_photo(client: Client, user_id: int) -> bytes | None:
+    """Download the target user's Telegram profile photo; fail closed on any error."""
     try:
         telegram_user = await client.get_users(user_id)
         photo = getattr(telegram_user, "photo", None)
         file_id = getattr(photo, "big_file_id", None) or getattr(photo, "small_file_id", None)
         if not file_id:
-            return None, None
+            return None
         downloaded = await client.download_media(file_id, in_memory=True)
         if hasattr(downloaded, "getvalue"):
             image_data = downloaded.getvalue()
@@ -90,10 +85,26 @@ async def _resolve_profile_portrait(client: Client, user_id: int, favorite_url: 
         else:
             image_data = None
         if image_data and len(image_data) <= MAX_FEATURED_IMAGE_BYTES:
-            return image_data, "profile"
+            return image_data
     except Exception:
         pass
-    return None, None
+    return None
+
+
+async def _resolve_profile_portrait(client: Client, user_id: int, favorite_url: str | None):
+    """Resolve (featured artwork, portrait kind, Telegram avatar bytes).
+
+    Prefer favorite artwork for the rail portrait, then the user's Telegram
+    profile photo. The avatar bytes are returned separately so the identity
+    panel can always show the user's own photo next to their name.
+    """
+    favorite_image = await _fetch_featured_image(favorite_url)
+    profile_image = await _download_telegram_photo(client, user_id)
+    if favorite_image:
+        return favorite_image, "favorite", profile_image
+    if profile_image:
+        return profile_image, "profile", profile_image
+    return None, None, None
 
 
 def _date_value(value):
@@ -224,13 +235,13 @@ def _build_profile_view(stats: dict, lang: str = "en") -> tuple[str, InlineKeybo
     if username:
         identity += f"  ·  @{html.escape(username)}"
     caption = rich_card(
-        sans_bold("PROFILE"),
+        "Profile",
         "\n".join((
             f"🏓 <b>{stats['first_name']}</b>",
             identity,
             "",
             f"💰 <b>Balance:</b> <code>{stats['balance']:,}</code>",
-            f"💵 <b>Dollars:</b> <code>${stats['tokens']:,}</code>",
+            f"⭐ <b>Stars:</b> <code>{stats['tokens']:,}</code>",
             "",
             f"⚡ <b>Cards:</b> <code>{stats['character_count']:,}</code>  ·  Unique <code>{stats['unique_character_count']:,} / {stats['total_characters']:,}</code>",
             f"🌍 <b>Harem:</b> <code>{stats['unique_character_count']:,} / {stats['total_characters']:,}</code> ({stats['progress_percentage']:.1f}%)",
@@ -244,7 +255,7 @@ def _build_profile_view(stats: dict, lang: str = "en") -> tuple[str, InlineKeybo
     if non_zero_rarities:
         non_zero_rarities.sort(key=lambda item: item[1], reverse=True)
         shown = non_zero_rarities[:10]
-        caption += f"\n\n<b>{sans_bold('RARITY BREAKDOWN')}</b>\n"
+        caption += "\n\n<b>RARITY BREAKDOWN</b>\n"
         caption += rich_table(
             ('RARITY', 'CHARACTERS'),
             [
@@ -256,7 +267,7 @@ def _build_profile_view(stats: dict, lang: str = "en") -> tuple[str, InlineKeybo
         if extra > 0:
             caption += f"\n<i>+{extra} more {'rarity' if extra == 1 else 'rarities'} — see /harem</i>"
 
-    caption += f"\n\n<b>{sans_bold('GLOBAL RANK')}</b>\n🏆 <b>Position:</b> <code>{global_rank}</code>"
+    caption += f"\n\n<b>GLOBAL RANK</b>\n🏆 <b>Position:</b> <code>{global_rank}</code>"
 
 
     uid = stats["user_id"]
@@ -333,11 +344,11 @@ async def profile_and_stats_handler(client: Client, message: Message):
 
     caption, keyboard = _build_profile_view(stats, lang=lang)
     try:
-        featured_image, portrait_kind = await _resolve_profile_portrait(
+        featured_image, portrait_kind, profile_image = await _resolve_profile_portrait(
             client, target_user_id, stats.get("featured_photo_url")
         )
         stats["portrait_kind"] = portrait_kind
-        card = build_profile_card(stats, featured_image=featured_image)
+        card = build_profile_card(stats, featured_image=featured_image, profile_image=profile_image)
         await reply_photo_panel(message,
             photo=card,
             caption=caption,
@@ -371,11 +382,11 @@ async def profile_refresh_callback(client: Client, callback_query: CallbackQuery
         if error or not stats:
             return
         caption, keyboard = _build_profile_view(stats, lang=lang)
-        featured_image, portrait_kind = await _resolve_profile_portrait(
+        featured_image, portrait_kind, profile_image = await _resolve_profile_portrait(
             client, target_user_id, stats.get("featured_photo_url")
         )
         stats["portrait_kind"] = portrait_kind
-        card = build_profile_card(stats, featured_image=featured_image)
+        card = build_profile_card(stats, featured_image=featured_image, profile_image=profile_image)
         try:
             await callback_query.message.edit_media(
                 media=InputMediaPhoto(

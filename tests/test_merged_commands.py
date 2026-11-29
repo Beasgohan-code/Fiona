@@ -391,7 +391,7 @@ class MergedCommandTests(unittest.TestCase):
     def test_profile_uses_generated_card_and_keeps_photo_fallback(self):
         profile = (WAIFU / "modules/stats.py").read_text(encoding="utf-8")
         card = (WAIFU / "unit/profile_card.py").read_text(encoding="utf-8")
-        self.assertIn("build_profile_card(stats, featured_image=featured_image)", profile)
+        self.assertIn("build_profile_card(stats, featured_image=featured_image, profile_image=profile_image)", profile)
         self.assertIn('photo=stats["photo_url"] or STATS_IMG[0]', profile)
         self.assertIn('await _resolve_profile_portrait(', profile)
         self.assertIn('await client.download_media(file_id, in_memory=True)', profile)
