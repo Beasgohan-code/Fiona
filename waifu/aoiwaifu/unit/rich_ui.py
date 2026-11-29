@@ -8,7 +8,7 @@ from pyrogram.enums import ParseMode
 
 from AoiMusic.utils.rich_msg import send_rich
 
-from AoiMusic.utils.premium_emoji import pbtn
+from AoiMusic.utils.premium_emoji import pbtn, pe, _normalize_tg_emoji_html
 from AoiMusic.utils.rich_msg import edit_rich, premiumize_html, rich_esc
 
 from aoiwaifu.unit.media_kind import media_kind
@@ -105,6 +105,48 @@ def rich_table(headers, rows) -> str:
     return "\n".join(lines)
 
 
+def character_info_card(
+    name,
+    anime,
+    rarity,
+    character_id,
+    *,
+    heading: str,
+    heading_icon: str = "🎴",
+    collector=None,
+    extra_lines=(),
+    footer: str | None = None,
+) -> str:
+    """Fiona's premium Summon-style character card.
+
+    A short bold heading over a blockquote of single-emoji label lines — the
+    Summon-bot card, but with guaranteed premium custom emojis, bold name and
+    rarity (the two things collectors flex), an accent-dot separator and a
+    monospace ID chip.
+
+    ``collector`` may carry ``(user_id, display_name, count)`` to prepend the
+    owning-collector line (used by the inline collection results). ``extra_lines``
+    are appended inside the blockquote after the ID line; ``footer`` is trusted
+    HTML appended after the blockquote. Values are escaped here; there are no
+    column headers and no divider rules.
+    """
+    lines = []
+    if collector is not None:
+        owner_id, owner_name, count = collector
+        lines.append(
+            f"{pe('CROWN_OWNER')} <b>Collector</b> · <a href='tg://user?id={int(owner_id)}'>{rich_esc(str(owner_name))}</a> · <code>×{int(count)}</code>"
+        )
+    lines.append(f"{pe('USER')} <b>Name</b> · <b>{rich_esc(str(name))}</b>")
+    lines.append(f"🎌 <b>Anime</b> · {rich_esc(str(anime))}")
+    lines.append(f"{pe('SPARKLES_AI')} <b>Rarity</b> · <b>{rich_esc(str(rarity))}</b>")
+    lines.append(f"{pe('GRID')} <b>ID</b> · <code>#{rich_esc(str(character_id))}</code>")
+    lines.extend(extra_lines)
+    body = "<blockquote>" + "\n".join(lines) + "</blockquote>"
+    if footer:
+        body += "\n" + str(footer)
+    return f"<b>{heading_icon} {rich_esc(str(heading))}</b>\n{body}"
+
+
 def rich_card(title: str, body: str, emoji: str = "✨") -> str:
     """Render a compact borderless Fiona panel using Richgram-compatible tags."""
     body = str(body or "").strip()
@@ -160,8 +202,15 @@ _TAG_RE = _re.compile(r"<[^>]+>")
 
 
 def _native_caption(text: str) -> str:
-    """Caption safe for native Telegram media: keep structural tags, drop rich-only ones."""
-    cleaned = _TG_EMOJI_RE.sub(r"\1", str(text or ""))
+    """Caption safe for native Telegram media: keep structural tags, drop rich-only ones.
+
+    ``<tg-emoji>`` tags are normalised to Kurigram's native ``<emoji id="…">``
+    form (the runtime shim prefers that form anyway), so video/GIF captions keep
+    their premium custom emoji instead of degrading to the fallback glyphs.
+    """
+    cleaned = _normalize_tg_emoji_html(str(text or ""))
+    # Strip any unparsed leftovers the normalizer did not recognise.
+    cleaned = _TG_EMOJI_RE.sub(r"\1", cleaned)
     cleaned = _IMG_TAG_RE.sub("", cleaned)
     return cleaned
 

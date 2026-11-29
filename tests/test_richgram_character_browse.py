@@ -21,13 +21,18 @@ class RichgramCharacterBrowseTests(unittest.TestCase):
 
     def test_character_dossier_and_owner_list_are_structured_richgram_panels(self):
         source = (ROOT / "waifu/aoiwaifu/modules/check.py").read_text(encoding="utf-8")
+        # /check renders the Summon-bot-style card via the shared helper.
+        self.assertIn("character_info_card(", source)
+        self.assertIn("Character Info", source)
+        # Owners list stays a structured showcase panel.
         self.assertIn("rich_showcase_panel(", source)
-        self.assertIn("CHARACTER DOSSIER", source)
         self.assertIn("COLLECTOR OWNERS", source)
-        self.assertIn("<blockquote>", source)
         self.assertIn("<p><i>Tap the button below", source)
         self.assertIn("reply_photo_panel(", source)
         self.assertIn("reply_video_panel(", source)
+        rich_ui = (ROOT / "waifu/aoiwaifu/unit/rich_ui.py").read_text(encoding="utf-8")
+        self.assertIn("def character_info_card(", rich_ui)
+        self.assertIn("<blockquote>", rich_ui)
 
     def test_collection_card_matches_summon_bot_layout(self):
         harem = (ROOT / "waifu/aoiwaifu/modules/harem.py").read_text(encoding="utf-8")
@@ -45,10 +50,10 @@ class RichgramCharacterBrowseTests(unittest.TestCase):
         self.assertIn("'🚫'", harem)
         self.assertIn("WELCOME TO SHOP", shop)
         self.assertIn("SELECT RARITY", shop)
-        self.assertIn("SHOP CHARACTER", shop)
-        self.assertIn("PURCHASE SUCCESSFUL", shop)
+        self.assertIn("Shop Character", shop)
+        self.assertIn("Purchase Successful", shop)
+        self.assertIn("character_info_card(", shop)
         self.assertIn("open_shop", shop)
-        self.assertIn("<blockquote>", shop)
         self.assertIn("purchase_hint", shop)
         self.assertIn("reply_photo_panel(", shop)
 

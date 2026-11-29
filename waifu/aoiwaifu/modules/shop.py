@@ -1,4 +1,5 @@
 from aoiwaifu.unit.rich_ui import (
+    character_info_card,
     reply_photo_panel,
     premium_button,
     premium_text,
@@ -144,19 +145,19 @@ async def show_character(client, msg, user_id):
         if balance >= price
         else f"You need {price - balance:,} more coins to afford this character."
     )
-    caption = rich_showcase_panel(
-        "SHOP CHARACTER",
-        "<blockquote>" + "\n".join((
-            f"🆔 <b>ID:</b> <code>{html.escape(str(char.get('id', '?')))}</code>",
-            f"💎 <b>Name:</b> {html.escape(str(char.get('name', 'Unknown')))}",
-            f"🏯 <b>Anime:</b> {html.escape(str(char.get('anime', 'Unknown')))}",
-            f"✨ <b>Rarity:</b> {html.escape(str(char.get('rarity', 'Unknown')))}",
-            f"💰 <b>Price:</b> <code>{price:,}</code> coins",
-            f"👛 <b>Your wallet:</b> <code>{balance:,}</code> coins",
-            f"📦 <b>Already owned:</b> <code>{owned}</code>",
-        )) + "</blockquote>\n"
-        f"<p><i>{html.escape(purchase_hint)}</i></p>",
-        "🛍️",
+    caption = character_info_card(
+        char.get('name', 'Unknown'),
+        char.get('anime', 'Unknown'),
+        char.get('rarity', 'Unknown'),
+        char.get('id', '?'),
+        heading="Shop Character",
+        heading_icon="🛍️",
+        extra_lines=[
+            f"💰 <b>Price</b> · <code>{price:,}</code> coins",
+            f"👛 <b>Your wallet</b> · <code>{balance:,}</code> coins",
+            f"📦 <b>Already owned</b> · <code>{owned}</code>",
+        ],
+        footer=f"<p><i>{html.escape(purchase_hint)}</i></p>",
     )
     keyboard = [
         [
@@ -271,17 +272,18 @@ async def claim_character(client, callback_query):
             return await callback_query.answer(tr('❌ Not enough coins or not registered!', lang), show_alert=True)
         new_balance = int(updated_user.get('balance', 0) or 0)
         buyer_name = html.escape(str(callback_query.from_user.first_name or 'Collector'))
-        success_caption = rich_showcase_panel(
-            'PURCHASE SUCCESSFUL',
-            "<blockquote>" + "\n".join((
-                f"👤 <a href='tg://user?id={int(user_id)}'>{buyer_name}</a>",
-                f"🎴 <b>Character:</b> {html.escape(str(char.get('name', 'Unknown')))}",
-                f"🏯 <b>Anime:</b> {html.escape(str(char.get('anime', 'Unknown')))}",
-                f"✨ <b>Rarity:</b> {html.escape(str(char.get('rarity', 'Unknown')))}",
-                f"💰 <b>Spent:</b> <code>{price:,}</code> coins",
-                f"👛 <b>New wallet:</b> <code>{new_balance:,}</code> coins",
-            )) + "</blockquote>",
-            '✅',
+        success_caption = character_info_card(
+            char.get('name', 'Unknown'),
+            char.get('anime', 'Unknown'),
+            char.get('rarity', 'Unknown'),
+            char.get('id', '?'),
+            heading="Purchase Successful",
+            heading_icon="✅",
+            extra_lines=[
+                f"👑 <b>Buyer</b> · <a href='tg://user?id={int(user_id)}'>{buyer_name}</a>",
+                f"💰 <b>Spent</b> · <code>{price:,}</code> coins",
+                f"👛 <b>New wallet</b> · <code>{new_balance:,}</code> coins",
+            ],
         )
         success_keyboard = InlineKeyboardMarkup([[
             premium_button('Back to shop', emoji='LEFT_CHEVRON', callback_data='open_shop'),

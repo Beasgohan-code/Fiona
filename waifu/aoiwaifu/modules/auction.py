@@ -20,6 +20,7 @@ from aoiwaifu import app, db, user_collection
 from aoiwaifu.admin.blocklist import is_user_blocklisted
 from aoiwaifu.unit.aoi_lang import get_effective_lang, tr
 from aoiwaifu.unit.rich_ui import (
+    character_info_card,
     edit_panel,
     premium_button,
     premium_text,
@@ -166,33 +167,41 @@ def _list_keyboard(auctions: list):
     return InlineKeyboardMarkup(rows) if rows else None
 
 
-def _auction_body(auction: dict, *, include_footer: bool = True) -> str:
+def _auction_caption(auction: dict, lang: str, *, heading: str, heading_icon: str, include_footer: bool = True) -> str:
+    """Premium Summon-style character card with the auction state appended."""
     character = auction.get("character") or {}
-    name = _character_name(character)
-    anime = html.escape(str(character.get("anime") or "Unknown series"))
-    rarity = _character_rarity(character)
-    seller_id = html.escape(str(auction.get("seller_id") or ""))
+    seller_id = str(auction.get("seller_id") or "").strip()
+    seller_id = seller_id if seller_id.isdigit() else "0"
     high_bidder = auction.get("highest_bidder_id")
     current_bid = _format_coins(auction.get("current_bid") or auction.get("start_price"))
     remaining = _time_left(float(auction.get("ends_at") or 0) - _now())
     code = _auction_code(auction.get("auction_id"))
     if high_bidder:
         leader_name = html.escape(str(auction.get("highest_bidder_name") or "Collector"))
-        leader = f"👑 Leading: <b>{leader_name}</b>"
+        leader = f"👑 <b>Leading</b> · <b>{leader_name}</b>"
     else:
-        leader = "👑 Leading: <i>No bids yet</i>"
-    lines = [
-        f"🎴 <b>{name}</b>\n⛩️ <i>{anime}</i>\n⭐ Rarity: <b>{rarity}</b>\n",
-        f"🏷 Starting bid: <code>{_format_coins(auction.get('start_price'))}</code> 🪙",
-        f"🔨 Current bid: <code>{current_bid}</code> 🪙",
-        f"👤 Seller: <a href='tg://user?id={seller_id}'>Seller</a>",
-        f"🔖 Auction ID: <code>#{code}</code>",
-        f"⏳ Time left: <b>{remaining}</b>",
-        leader,
-    ]
+        leader = "👑 <b>Leading</b> · <i>No bids yet</i>"
+    footer = None
     if include_footer:
-        lines.append("\nTap a quick bid below, or use <code>/bid " + code + " &lt;amount&gt;</code>.")
-    return "\n".join(lines)
+        footer = "<p><i>Tap a quick bid below, or use <code>/bid " + code + " &lt;amount&gt;</code>.</i></p>"
+    card = character_info_card(
+        character.get("name") or "Unknown character",
+        character.get("anime") or "Unknown series",
+        character.get("rarity") or "Unknown rarity",
+        character.get("id") or "?",
+        heading=heading,
+        heading_icon=heading_icon,
+        extra_lines=[
+            f"🏷 <b>Starting bid</b> · <code>{_format_coins(auction.get('start_price'))}</code> 🪙",
+            f"🔨 <b>Current bid</b> · <code>{current_bid}</code> 🪙",
+            f"📤 <b>Seller</b> · <a href='tg://user?id={seller_id}'>Seller</a>",
+            f"🔖 <b>Auction ID</b> · <code>#{code}</code>",
+            f"⏳ <b>Time left</b> · <b>{remaining}</b>",
+            leader,
+        ],
+        footer=footer,
+    )
+    return premium_text(tr(card, lang))
 
 
 async def _ensure_auction_indexes() -> None:
@@ -582,7 +591,7 @@ async def _place_bid(target, user, auction_id: str, *, increment: int | None = N
         "ends_at": new_end,
     }
     keyboard = _bid_keyboard(auction_id)
-    caption = premium_text(rich_card("Live auction", rich_quote(tr(_auction_body(updated), lang)), "🔨"))
+    caption = _auction_caption(updated, lang, heading="Live auction", heading_icon="🔨")
     return bool(await _show_bid_result(target, caption, keyboard, bid_target, anti_snipe, lang))
 
 
@@ -622,11 +631,7 @@ async def _show_bid_result(target, caption: str, keyboard, bid_target: int, anti
 
 async def _send_auction_detail(message, auction: dict, lang: str) -> None:
     character = auction.get("character") or {}
-    caption = premium_text(rich_card(
-        "Live auction",
-        rich_quote(tr(_auction_body(auction), lang)),
-        "🔨",
-    ))
+    caption = _auction_caption(auction, lang, heading="Live auction", heading_icon="🔨")
     keyboard = _bid_keyboard(str(auction.get("auction_id")))
     image_url = (character.get("vid_url") or character.get("img_url") or character.get("image") or character.get("url") or "").strip()
     if image_url:
@@ -745,7 +750,7 @@ async def create_auction(client, message):
         await _deliver_escrow_copy(user_id, escrow_character, auction_id)
         return await reply_notice(message, tr("⚠️ The auction could not be created. Your character was returned safely.", lang))
 
-    caption = premium_text(rich_card("Auction listed", rich_quote(tr(_auction_body(auction), lang)), "🏺"))
+    caption = _auction_caption(auction, lang, heading="Auction listed", heading_icon="🏺")
     keyboard = _bid_keyboard(auction_id)
     image_url = (escrow_character.get("vid_url") or escrow_character.get("img_url") or escrow_character.get("image") or escrow_character.get("url") or "").strip()
     try:
@@ -893,7 +898,7 @@ async def auction_callbacks(client, callback_query):
             if data.startswith("auction_refresh_"):
                 await edit_panel(
                     callback_query.message,
-                    premium_text(rich_card("Live auction", rich_quote(tr(_auction_body(auction), lang)), "🔨")),
+                    _auction_caption(auction, lang, heading="Live auction", heading_icon="🔨"),
                     reply_markup=_bid_keyboard(auction_id),
                 )
                 return await callback_query.answer(tr("Refreshed", lang))

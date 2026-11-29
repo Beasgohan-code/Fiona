@@ -20,6 +20,7 @@ from aoiwaifu import app as Client
 from aoiwaifu import OWNER_ID, user_collection
 from aoiwaifu.config import WAIFU_SHOP_IMAGE
 from aoiwaifu.unit.rich_ui import (
+    character_info_card,
     edit_panel,
     premium_button,
     premium_text,
@@ -372,16 +373,22 @@ async def bomb_command(client, message):
         )
         await store_db.set_cooldown(user_id, "bomb", store_logic.COOLDOWN_BOMB)
 
-    char_name = _esc(stolen.get("name") if isinstance(stolen, dict) else stolen)
-    char_rarity = _esc(stolen.get("rarity", "Unknown")) if isinstance(stolen, dict) else "Unknown"
-    char_anime = _esc(stolen.get("anime", "Unknown")) if isinstance(stolen, dict) else "Unknown"
-    await reply_notice(
+    if isinstance(stolen, dict):
+        char_name = str(stolen.get("name") or "Unknown")
+        char_rarity = str(stolen.get("rarity") or "Unknown")
+        char_anime = str(stolen.get("anime") or "Unknown")
+        char_id = stolen.get("id", "?")
+    else:
+        char_name, char_rarity, char_anime, char_id = str(stolen), "Unknown", "Unknown", "?"
+    bomb_card = character_info_card(
+        char_name, char_anime, char_rarity, char_id,
+        heading="BOOM!",
+        heading_icon="💥",
+        footer=f"<i>Snatched from {safe_target}’s harem.</i>",
+    )
+    await reply_panel(
         message,
-        tr_panel(
-            f"💥 <b>BOOM!</b>\n\nYou sneaked into {safe_target}’s harem and hijacked:\n\n"
-            f"🎴 <b>{char_name}</b>\n🌸 Anime: <b>{char_anime}</b>\n💎 Rarity: {char_rarity}",
-            lang,
-        ),
+        tr_panel(bomb_card, lang),
         parse_mode=enums.ParseMode.HTML,
     )
 

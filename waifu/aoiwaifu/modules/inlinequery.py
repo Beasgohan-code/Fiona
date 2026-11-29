@@ -1,7 +1,6 @@
 from aoiwaifu.unit.rich_ui import (
+    character_info_card,
     premium_text,
-    rich_card,
-    rich_table,
 )
 from aoiwaifu.unit.aoi_lang import get_user_lang, get_chat_lang, get_effective_lang, set_user_lang, set_chat_lang, has_user_set_lang, t, tr
 import re
@@ -155,28 +154,20 @@ async def inlinequery(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     results = []
 
     for character in characters:
-        char_name = escape(str(character.get("name", "Unknown")))
-        char_anime = escape(str(character.get("anime", "Unknown")))
-        char_rarity = escape(str(character.get("rarity", "Unknown")))
         char_id = escape(str(character.get("id", "Unknown")))
 
-        details = [
-            ('Name', f"<b>{char_name}</b>"),
-            ('Anime', char_anime),
-            ('Rarity', char_rarity),
-            ('ID', f"<code>#{char_id}</code>"),
-        ]
+        collector = None
         if user:
             user_character_count = (user_char_counts or {}).get(str(character.get("id")), 0)
-            owner_name = escape(str(user.get("first_name", "Collector")))
-            details.insert(0, (
-                'Collector',
-                f"<a href='tg://user?id={user['id']}'>{owner_name}</a> · x{user_character_count}",
-            ))
-        caption = premium_text(rich_card(
-            'Waifu character card',
-            rich_table(('DETAIL', 'VALUE'), details),
-            '🎴',
+            collector = (user["id"], str(user.get("first_name", "Collector")), user_character_count)
+        caption = premium_text(character_info_card(
+            character.get("name", "Unknown"),
+            character.get("anime", "Unknown"),
+            character.get("rarity", "Unknown"),
+            character.get("id", "?"),
+            heading="Waifu Character Card",
+            heading_icon="🎴",
+            collector=collector,
         ))
 
         result_id = f"{character.get('id', 'unknown')}_{time.time_ns()}"

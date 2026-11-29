@@ -8,7 +8,7 @@ from aoiwaifu import app, user_collection
 from aoiwaifu.admin.blocklist import is_user_blocklisted
 from aoiwaifu.modules.shop import RARITY_PRICE
 from aoiwaifu.unit.aoi_lang import get_effective_lang, tr
-from aoiwaifu.unit.rich_ui import premium_text, reply_notice, reply_panel, rich_card, rich_quote
+from aoiwaifu.unit.rich_ui import character_info_card, premium_text, reply_notice, reply_panel, rich_card, rich_quote
 
 _SELL_RATIO = 0.10
 _UNKNOWN_SHOP_PRICE = 1000
@@ -122,8 +122,7 @@ async def sell_duplicate(client, message):
 
     remaining, character = sale
     amount = _sale_price(character)
-    name = html.escape(str(character.get("name") or "Unknown character"))
-    rarity = html.escape(str(character.get("rarity") or "Unknown rarity"))
+    raw_name = str(character.get("name") or "Unknown character")
     result = await user_collection.update_one(
         {"_id": user["_id"], "characters": characters},
         {"$set": {"characters": remaining}, "$inc": {"balance": amount}},
@@ -135,15 +134,22 @@ async def sell_duplicate(client, message):
         )
     updated = await user_collection.find_one({"_id": user["_id"]}, {"balance": 1}) or {}
     balance = int(updated.get("balance", 0) or 0)
-    body = (
-        f"<b>{name}</b> · {rarity}\n"
-        f"🪙 Sale value: <b>+{amount:,} coins</b>\n"
-        f"👛 New balance: <b>{balance:,}</b>\n\n"
-        "One copy remains safely in your collection."
+    body = character_info_card(
+        raw_name,
+        character.get("anime") or "Unknown series",
+        character.get("rarity") or "Unknown rarity",
+        character.get("id", "?"),
+        heading="Duplicate sold",
+        heading_icon="💰",
+        extra_lines=[
+            f"🪙 <b>Sale value</b> · <b>+{amount:,} coins</b>",
+            f"👛 <b>New balance</b> · <b>{balance:,}</b>",
+        ],
+        footer="<i>One copy remains safely in your collection.</i>",
     )
     await reply_panel(
         message,
-        premium_text(rich_card("Duplicate sold", rich_quote(tr(body, lang)), "💰")),
+        premium_text(tr(body, lang)),
         parse_mode=enums.ParseMode.HTML,
     )
 

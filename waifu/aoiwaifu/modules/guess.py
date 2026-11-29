@@ -1,10 +1,10 @@
 """Character catching commands (/guess, /protecc, /collect, /grab, /hunt)."""
 
 from aoiwaifu.unit.rich_ui import (
+    character_info_card,
     reply_panel,
     premium_button,
     premium_text,
-    rich_showcase_panel,
     reply_notice,
 )
 import asyncio
@@ -141,17 +141,19 @@ async def guess(client: Client, message: Message):
         new_balance = int((updated_user or {}).get("balance", 40) or 40)
 
         char = last_characters[chat_id]
-        caption = rich_showcase_panel(
-            "Character caught",
-            "<blockquote>" + "\n".join((
-                f"🎉 <b><a href='tg://user?id={user_id}'>{escape(message.from_user.first_name or 'Player')}</a></b> caught a character!",
-                f"💮 <b>Name:</b> {escape(str(char['name']))}",
-                f"🌸 <b>Anime:</b> {escape(str(char['anime']))}",
-                f"💎 <b>Rarity:</b> {escape(str(char['rarity']))}",
-                f"⏱ <b>Time:</b> {escape(time_taken_str)}",
-                f"💰 <b>Reward:</b> +{reward} coins{' (' + ' · '.join(boost_notes) + ')' if boost_notes else ''} (Total: {new_balance:,})",
-            )) + "</blockquote>",
-            "🎉",
+        first_name = message.from_user.first_name or 'Player'
+        caption = character_info_card(
+            char['name'],
+            char['anime'],
+            char['rarity'],
+            char.get('id', '?'),
+            heading="Character caught",
+            heading_icon="🎉",
+            extra_lines=[
+                f"⏱ <b>Time</b> · {escape(time_taken_str)}",
+                f"💰 <b>Reward</b> · +{reward} coins{' (' + ' · '.join(boost_notes) + ')' if boost_notes else ''} (Total: {new_balance:,})",
+            ],
+            footer=f"<i><a href='tg://user?id={user_id}'>{escape(first_name)}</a> caught a character!</i>",
         )
         keyboard = InlineKeyboardMarkup([[
             premium_button(t("btn_see_collection", lang), emoji='USERS_GROUP', style='PRIMARY', switch_inline_query_current_chat=f"collection.{user_id}")

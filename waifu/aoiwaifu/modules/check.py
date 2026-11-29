@@ -1,4 +1,5 @@
 from aoiwaifu.unit.rich_ui import (
+    character_info_card,
     reply_photo_panel,
     reply_video_panel,
     reply_panel,
@@ -46,16 +47,14 @@ async def check_character(client, message):
             callback_data=f'whohaveit_{stored_character_id}',
         )
     ]])
-    text = rich_showcase_panel(
-        'CHARACTER DOSSIER',
-        "<blockquote>"
-        f"🆔 <b>ID</b> · <code>{escape(str(stored_character_id))}</code>\n"
-        f"👤 <b>Name</b> · {escape(str(character.get('name', 'Unknown')))}\n"
-        f"🎌 <b>Anime</b> · {escape(str(character.get('anime', 'Unknown')))}\n"
-        f"✨ <b>Rarity</b> · {escape(str(character.get('rarity', 'Unknown')))}"
-        "</blockquote>\n"
-        "<p><i>Tap the button below to find collectors who own this character.</i></p>",
-        '🪪',
+    text = character_info_card(
+        character.get('name', 'Unknown'),
+        character.get('anime', 'Unknown'),
+        character.get('rarity', 'Unknown'),
+        stored_character_id,
+        heading='Character Info',
+        heading_icon='🔍',
+        footer="<p><i>Tap the button below to find collectors who own this character.</i></p>",
     )
     caption = premium_text(tr(text, lang))
     if character.get('vid_url'):

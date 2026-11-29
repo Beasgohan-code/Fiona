@@ -1,7 +1,10 @@
 """Admin redeem code generator (/cgen)."""
 
 from aoiwaifu.unit.rich_ui import (
+    character_info_card,
     reply_notice,
+    reply_panel,
+    premium_text,
 )
 import random
 import string
@@ -53,15 +56,21 @@ async def generate_redeem_code(client, message):
         }
     )
 
-    char_info = (
-        f"🎭 <b>Character:</b> <code>{character.get('name', 'Unknown')}</code>\n"
-        f"📺 <b>Anime:</b> <code>{character.get('anime', 'Unknown')}</code>\n"
-        f"🌟 <b>Rarity:</b> <code>{character.get('rarity', 'Unknown')}</code>\n"
-        f"🖼 <b>Image:</b> <a href=\"{character.get('img_url', '#')}\">Click Here</a>\n\n"
-        f"🔢 <b>Redeem Limit:</b> <code>{redeem_limit}</code>\n"
-        f"🎟 <b>Redeem Code:</b> <code>{redeem_code}</code>"
+    image_url = character.get('img_url') or character.get('vid_url') or '#'
+    char_info = character_info_card(
+        character.get('name', 'Unknown'),
+        character.get('anime', 'Unknown'),
+        character.get('rarity', 'Unknown'),
+        character.get('id', character_id),
+        heading="Redeem code generated",
+        heading_icon="🎟",
+        extra_lines=[
+            f"🖼 <b>Image</b> · <a href=\"{image_url}\">View media</a>",
+            f"🔢 <b>Redeem Limit</b> · <code>{redeem_limit}</code>",
+            f"🎟 <b>Redeem Code</b> · <code>{redeem_code}</code>",
+        ],
     )
-    await reply_notice(message,
-        tr(f"✅ <b>Redeem code generated!</b>\n\n{char_info}", lang),
+    await reply_panel(message,
+        premium_text(tr(char_info, lang)),
         parse_mode=enums.ParseMode.HTML,
     )

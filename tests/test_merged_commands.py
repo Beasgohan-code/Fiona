@@ -429,8 +429,7 @@ class MergedCommandTests(unittest.TestCase):
             self.assertIn("rich_ui", source, f"{module} should use shared card rendering")
             self.assertIn("premium_text", source, f"{module} should decorate card text")
         inline_query = (WAIFU / "modules/inlinequery.py").read_text(encoding="utf-8")
-        self.assertIn("rich_card", inline_query)
-        self.assertIn("rich_table", inline_query)
+        self.assertIn("character_info_card", inline_query)
         self.assertIn("premium_text", inline_query)
 
     def test_help_uses_the_unified_waifu_command_names(self):

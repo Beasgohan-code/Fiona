@@ -118,12 +118,14 @@ class SpawnCompatibilityTests(unittest.TestCase):
         self.assertIn("premium_text(rich_showcase_panel(", source)
         self.assertIn("<blockquote>", source)
         self.assertIn("<blockquote>", status)
-        self.assertIn("<blockquote>", guess)
-        self.assertIn("reply_panel(", manual)
+        # The catch card is built by the shared Summon-bot-style character_info_card.
+        self.assertIn("character_info_card(", guess)
         self.assertIn("<blockquote>", manual)
         rich_ui = (ROOT / "waifu/aoiwaifu/unit/rich_ui.py").read_text(encoding="utf-8")
         self.assertIn("def rich_showcase_panel(", rich_ui)
         self.assertIn('heading = f"<h4>{emoji}', rich_ui)
+        self.assertIn("def character_info_card(", rich_ui)
+        self.assertIn("<blockquote>", rich_ui)
 
 
 if __name__ == "__main__":

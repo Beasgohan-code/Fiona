@@ -1,11 +1,11 @@
 import logging
 from aoiwaifu.unit.rich_ui import (
+    character_info_card,
     reply_photo_panel,
     reply_panel,
     premium_button,
     premium_text,
     rich_card,
-    rich_table,
     reply_notice,
     user_mention,
 )
@@ -348,22 +348,21 @@ async def mclaim(_, message: t_types.Message):
             },
         )
         for character in unique_characters:
-            details = rich_table(
-                ('DETAIL', 'CHARACTER'),
-                [
-                    ('Name', f"<b>{html.escape(str(character.get('name', 'Unknown')))}</b>"),
-                    ('Rarity', html.escape(str(character.get('rarity', 'Unknown')))),
-                    ('Anime', html.escape(str(character.get('anime', 'Unknown')))),
-                    ('ID', f"<code>{html.escape(str(character.get('id', '?')))}</code>"),
-                ],
-            )
             tier = '👑 Premium' if premium else '⭐ Free'
-            caption = premium_text(rich_card(
-                'Daily character claimed',
-                f"Congratulations, {mention}!\n{details}\n"
-                f"{tier} claim ・ Claims today: <code>{claims_today + 1}/{max_claims}</code> ❖ Total claimed: <code>{total_claimed}</code>\n"
-                f"{'Your next claim unlocks tomorrow.' if claims_today + 1 >= max_claims else 'Your premium 2nd claim is ready — run /hclaim again!'}",
-                '🎁',
+            next_line = ('Your next claim unlocks tomorrow.'
+                         if claims_today + 1 >= max_claims
+                         else 'Your premium 2nd claim is ready — run /hclaim again!')
+            caption = premium_text(character_info_card(
+                character.get('name', 'Unknown'),
+                character.get('anime', 'Unknown'),
+                character.get('rarity', 'Unknown'),
+                character.get('id', '?'),
+                heading='Daily character claimed',
+                heading_icon='🎁',
+                extra_lines=[
+                    f"{tier} · <b>Claims today</b> <code>{claims_today + 1}/{max_claims}</code> · ❖ <b>Total claimed</b> <code>{total_claimed}</code>",
+                ],
+                footer=f"<i>Congratulations, {mention}! {next_line}</i>",
             ))
             media_url = character.get('vid_url') or character.get('img_url')
             if media_url:
@@ -377,7 +376,7 @@ async def mclaim(_, message: t_types.Message):
                     continue
                 except Exception:
                     pass
-            await reply_notice(message, tr(caption, lang), parse_mode='html')
+            await reply_panel(message, tr(caption, lang), parse_mode='html')
     except Exception as e:
         logger.warning(f'Error in mclaim command: {e}')
         await reply_panel(message,

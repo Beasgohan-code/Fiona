@@ -1,13 +1,11 @@
 """User character redeem command (/redeem)."""
 
 from aoiwaifu.unit.rich_ui import (
+    character_info_card,
     reply_panel,
     premium_text,
-    rich_card,
-    rich_table,
     reply_notice,
 )
-import html
 from pymongo import ReturnDocument
 from pyrogram import enums, filters
 
@@ -85,18 +83,14 @@ async def redeem_character(client, message):
         await user_collection.update_one(
             {"id": user_id}, {"$push": {"characters": character}}, upsert=True
         )
-        char_info = rich_card(
-            'Code redeemed',
-            rich_table(
-                ('DETAIL', 'CHARACTER'),
-                [
-                    ('Name', f"<b>{html.escape(str(character.get('name', 'Unknown')))}</b>"),
-                    ('Anime', html.escape(str(character.get('anime', 'Unknown')))),
-                    ('Rarity', html.escape(str(character.get('rarity', 'Unknown')))),
-                    ('ID', f"<code>{html.escape(str(character.get('id', '?')))}</code>"),
-                ],
-            ) + "\nThis character has been added to your collection.",
-            '🎟️',
+        char_info = character_info_card(
+            character.get('name', 'Unknown'),
+            character.get('anime', 'Unknown'),
+            character.get('rarity', 'Unknown'),
+            character.get('id', '?'),
+            heading='Code redeemed',
+            heading_icon='🎟️',
+            footer="<i>This character has been added to your collection.</i>",
         )
         await reply_panel(message,premium_text(tr(char_info, lang)), parse_mode=enums.ParseMode.HTML)
     finally:
