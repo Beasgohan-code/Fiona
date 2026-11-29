@@ -1,4 +1,4 @@
-"""User character submission workflow with per-request ImgBB/Catbox selection."""
+"""User character submission workflow with a per-request ImgBB/Catbox/Endtrz selection."""
 
 from aoiwaifu.unit.rich_ui import (
     send_media_panel,
@@ -25,6 +25,7 @@ from aoiwaifu.admin.upload import (
     find_available_id,
     format_character_upload_error,
     upload_to_catbox,
+    upload_to_endtrz,
     upload_to_imgbb,
 )
 from aoiwaifu.unit.aoi_lang import get_effective_lang, tr, tr_panel
@@ -54,11 +55,15 @@ def _prune_addchar_uploads():
             _pending_addchar_uploads.pop(token, None)
 
 
+HOST_LABELS = {"imgbb": "ImgBB", "catbox": "Catbox", "endtrz": "Endtrz"}
+
+
 def _addchar_host_keyboard(token):
     return InlineKeyboardMarkup([
         [
             premium_button("ImgBB", emoji="IMAGE_PHOTO", style="PRIMARY", callback_data=f"addcharhost:{token}:imgbb"),
             premium_button("Catbox", emoji="UPLOAD", style="PRIMARY", callback_data=f"addcharhost:{token}:catbox"),
+            premium_button("Endtrz", emoji="SHARE", style="PRIMARY", callback_data=f"addcharhost:{token}:endtrz"),
         ],
         [premium_button("Cancel", emoji="CLOSE", style="DANGER", callback_data=f"addcharhost:{token}:cancel")],
     ])
@@ -108,7 +113,7 @@ async def request_upload(client, message):
         _pending_addchar_uploads.pop(token, None)
 
 
-@ZYRO.on_callback_query(filters.regex(r"^addcharhost:([a-f0-9]{10}):(imgbb|catbox|cancel)$"))
+@ZYRO.on_callback_query(filters.regex(r"^addcharhost:([a-f0-9]{10}):(imgbb|catbox|endtrz|cancel)$"))
 async def choose_addchar_host(client, callback_query):
     lang = await get_effective_lang(callback_query)
     token, provider = callback_query.matches[0].group(1, 2)
@@ -131,7 +136,7 @@ async def choose_addchar_host(client, callback_query):
             ).lower().startswith("video/")
         )
         if src_video:
-            await callback_query.answer("Videos can only go to Catbox — ImgBB accepts images only. Pick Catbox instead.", show_alert=True)
+            await callback_query.answer("Videos can only go to Catbox or Endtrz — ImgBB accepts images only.", show_alert=True)
             return
 
     if provider == "cancel":
@@ -169,7 +174,7 @@ async def choose_addchar_host(client, callback_query):
             path = await pending["source_message"].download()
             if not path:
                 raise RuntimeError("Telegram did not return a local media file.")
-            upload_func = upload_to_imgbb if provider == "imgbb" else upload_to_catbox
+            upload_func = {"imgbb": upload_to_imgbb, "catbox": upload_to_catbox, "endtrz": upload_to_endtrz}[provider]
             img_url = await asyncio.to_thread(upload_func, path)
             reply_message = pending.get("source_message")
             doc = getattr(reply_message, "document", None)
@@ -185,7 +190,7 @@ async def choose_addchar_host(client, callback_query):
                 "anime": pending["anime"],
                 "img_url": img_url,
                 "media_type": media_type,
-                "image_host": "ImgBB" if provider == "imgbb" else "Catbox",
+                "image_host": HOST_LABELS.get(provider, "Catbox"),
                 "requested_by": {
                     "id": pending["user_id"],
                     "name": pending["user_name"],
@@ -214,7 +219,7 @@ async def choose_addchar_host(client, callback_query):
                             "Character submission pending",
                             f"<b>Name:</b> {html.escape(pending['name'])}\n"
                             f"<b>Anime:</b> {html.escape(pending['anime'])}\n"
-                            f"<b>Image host:</b> {'ImgBB' if provider == 'imgbb' else 'Catbox'}\n"
+                            f"<b>Image host:</b> {HOST_LABELS.get(provider, 'Catbox')}\n"
                             f"<b>Requested by:</b> <a href='tg://user?id={pending['user_id']}'>"
                             f"{html.escape(pending['user_name'])}</a>\n\n"
                             "Choose a rarity to approve or cancel this request.",

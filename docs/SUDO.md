@@ -98,8 +98,8 @@ Invariants and notes:
    inserted with a fresh ID.
 
 Prerequisites for uploads: `CHARA_CHANNEL_ID` (or `GLOG`) must be set and the
-bot must be able to post there, and `IMGBB_API_KEYS` must be configured for
-ImgBB uploads (Catbox needs no key).
+bot must be able to post there. ImgBB uploads need `IMGBB_API_KEYS`, Endtrz
+uploads need `ENDTRZ_API_KEY`; Catbox needs no key.
 
 ---
 

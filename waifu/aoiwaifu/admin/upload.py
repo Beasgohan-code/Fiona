@@ -1,4 +1,4 @@
-"""Admin character upload commands with a per-upload ImgBB/Catbox choice."""
+"""Admin character upload commands with a per-upload ImgBB/Catbox/Endtrz choice."""
 
 from aoiwaifu.unit.rich_ui import (
     send_media_panel,
@@ -11,6 +11,7 @@ from aoiwaifu.unit.rich_ui import (
 import asyncio
 import html
 import os
+import re
 import requests
 import time
 import uuid
@@ -191,6 +192,45 @@ def upload_to_imgbb(file_path: str) -> str:
     raise Exception("ImgBB upload failed: " + " | ".join(errors))
 
 
+def upload_to_endtrz(file_path: str) -> str:
+    """Upload a media file to the Endtrz host; key comes from ENDTRZ_API_KEY."""
+    if not file_path or not os.path.isfile(file_path):
+        raise Exception(f"Invalid file path: {file_path}")
+
+    api_key = os.getenv("ENDTRZ_API_KEY", "").strip()
+    if not api_key or not re.fullmatch(r"[A-Za-z0-9_-]+", api_key):
+        raise Exception(
+            "Endtrz API key is not configured. Set ENDTRZ_API_KEY in your environment."
+        )
+
+    with open(file_path, "rb") as media_file:
+        response = requests.post(
+            f"https://endtrz.vercel.app/api/{api_key}/upload",
+            files={"file": (os.path.basename(file_path), media_file)},
+            timeout=90,
+        )
+    if response.status_code != 200:
+        raise Exception(f"Endtrz upload failed: HTTP {response.status_code} - {(response.text or '')[:200]}")
+
+    try:
+        data = response.json()
+    except ValueError:
+        raise Exception("Endtrz returned an unreadable response.")
+
+    file_url = str((data or {}).get("url") or "").strip()
+    parsed = urlparse(file_url)
+    if (
+        parsed.scheme != "https"
+        or not parsed.hostname
+        or parsed.hostname != "endtrz.vercel.app"
+        or not parsed.path.strip("/")
+        or parsed.username
+        or parsed.password
+    ):
+        raise Exception(f"Endtrz returned an unexpected URL: {file_url[:120] or '(empty)'}")
+    return file_url
+
+
 CHARACTER_IMAGE_HOSTS = {"files.catbox.moe", "i.ibb.co", "endtrz.vercel.app"}
 
 
@@ -364,6 +404,7 @@ def _provider_keyboard(token: str) -> InlineKeyboardMarkup:
         [
             premium_button("ImgBB", emoji="IMAGE_PHOTO", style="PRIMARY", callback_data=f"gupload:{token}:imgbb"),
             premium_button("Catbox", emoji="UPLOAD", style="PRIMARY", callback_data=f"gupload:{token}:catbox"),
+            premium_button("Endtrz", emoji="SHARE", style="PRIMARY", callback_data=f"gupload:{token}:endtrz"),
         ],
         [premium_button("Cancel", emoji="CLOSE", style="DANGER", callback_data=f"gupload:{token}:cancel")],
     ])
@@ -371,7 +412,7 @@ def _provider_keyboard(token: str) -> InlineKeyboardMarkup:
 
 async def _finish_upload(client, status_message, pending, provider: str, lang: str) -> None:
     path = None
-    provider_name = "ImgBB" if provider == "imgbb" else "Catbox"
+    provider_name = {"imgbb": "ImgBB", "catbox": "Catbox", "endtrz": "Endtrz"}.get(provider, "Catbox")
     try:
         await edit_notice(
             status_message,
@@ -384,7 +425,7 @@ async def _finish_upload(client, status_message, pending, provider: str, lang: s
         if not path:
             raise RuntimeError("Telegram did not return a local media file.")
 
-        upload_func = upload_to_imgbb if provider == "imgbb" else upload_to_catbox
+        upload_func = {"imgbb": upload_to_imgbb, "catbox": upload_to_catbox, "endtrz": upload_to_endtrz}[provider]
         file_url = await asyncio.to_thread(upload_func, path)
         media_type = _media_type_label(pending.get("source_message"), file_url)
         available_id = await find_available_id()
@@ -510,7 +551,7 @@ async def ul_main(client, message):
         _pending_uploads.pop(token, None)
 
 
-@ZYRO.on_callback_query(filters.regex(r"^gupload:([a-f0-9]{10}):(imgbb|catbox|cancel)$"))
+@ZYRO.on_callback_query(filters.regex(r"^gupload:([a-f0-9]{10}):(imgbb|catbox|endtrz|cancel)$"))
 @require_power("add_character")
 async def choose_upload_provider(client, callback_query):
     lang = await get_effective_lang(callback_query)
@@ -525,7 +566,7 @@ async def choose_upload_provider(client, callback_query):
         return
 
     if provider == "imgbb" and _is_video_reply(pending.get("source_message")):
-        await callback_query.answer("Videos can only go to Catbox — ImgBB accepts images only. Pick Catbox instead.", show_alert=True)
+        await callback_query.answer("Videos can only go to Catbox or Endtrz — ImgBB accepts images only.", show_alert=True)
         return
 
     if provider == "cancel":

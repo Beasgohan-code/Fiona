@@ -21,6 +21,19 @@ def load_catbox_uploader(requests):
     return namespace["upload_to_catbox"]
 
 
+def load_endtrz_uploader(requests):
+    import re as _re
+
+    tree = ast.parse(UPLOAD_FILE.read_text(encoding="utf-8"))
+    helper = next(
+        node for node in tree.body
+        if isinstance(node, ast.FunctionDef) and node.name == "upload_to_endtrz"
+    )
+    namespace = {"os": os, "re": _re, "requests": requests, "urlparse": urlparse}
+    exec(compile(ast.Module(body=[helper], type_ignores=[]), str(UPLOAD_FILE), "exec"), namespace)
+    return namespace["upload_to_endtrz"]
+
+
 def load_chat_target_parser():
     tree = ast.parse(CONFIG_FILE.read_text(encoding="utf-8"))
     helper = next(
@@ -148,10 +161,79 @@ class CatboxUploadTests(unittest.TestCase):
             with self.subTest(url=url), self.assertRaises(ValueError):
                 validate(url)
 
+    def test_endtrz_upload_happy_path_and_key_validation(self):
+        import unittest.mock as mock
+
+        with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as image:
+            image.write(b"fake-image")
+            image_path = image.name
+
+        calls = []
+
+        class Response:
+            status_code = 200
+            text = "{}"
+
+            @staticmethod
+            def json():
+                return {"url": "https://endtrz.vercel.app/1f17d589.jpg"}
+
+        class Requests:
+            @staticmethod
+            def post(url, files=None, timeout=None, **kwargs):
+                calls.append((url, files, timeout))
+                return Response()
+
+        try:
+            with mock.patch.dict(os.environ, {"ENDTRZ_API_KEY": "testkey123"}):
+                result = load_endtrz_uploader(Requests)(image_path)
+            self.assertEqual(result, "https://endtrz.vercel.app/1f17d589.jpg")
+            self.assertEqual(calls[0][0], "https://endtrz.vercel.app/api/testkey123/upload")
+            self.assertIn("file", calls[0][1])
+
+            # Hostile key material is rejected before any HTTP happens.
+            with mock.patch.dict(os.environ, {"ENDTRZ_API_KEY": "../escape?x="}):
+                with self.assertRaises(Exception):
+                    load_endtrz_uploader(Requests)(image_path)
+
+            # Non-endtrz file URLs are rejected after upload.
+            class EvilResponse(Response):
+                @staticmethod
+                def json():
+                    return {"url": "https://evil.example/1f17d589.jpg"}
+
+            class EvilRequests(Requests):
+                @staticmethod
+                def post(url, files=None, timeout=None, **kwargs):
+                    return EvilResponse()
+
+            with mock.patch.dict(os.environ, {"ENDTRZ_API_KEY": "testkey123"}):
+                with self.assertRaises(Exception):
+                    load_endtrz_uploader(EvilRequests)(image_path)
+        finally:
+            os.unlink(image_path)
+
+    def test_endtrz_upload_requires_configured_key(self):
+        import unittest.mock as mock
+
+        class Requests:
+            @staticmethod
+            def post(*args, **kwargs):
+                raise AssertionError("HTTP must not be attempted without a key")
+
+        env = {key: value for key, value in os.environ.items() if key != "ENDTRZ_API_KEY"}
+        with mock.patch.dict(os.environ, env, clear=True):
+            with tempfile.NamedTemporaryFile(suffix=".jpg") as image:
+                with self.assertRaises(Exception) as ctx:
+                    load_endtrz_uploader(Requests)(image.name)
+        self.assertIn("ENDTRZ_API_KEY", str(ctx.exception))
+
     def test_upload_command_offers_each_host_and_sends_to_character_channel(self):
         source = UPLOAD_FILE.read_text(encoding="utf-8")
         self.assertIn('callback_data=f"gupload:{token}:imgbb"', source)
         self.assertIn('callback_data=f"gupload:{token}:catbox"', source)
+        self.assertIn('callback_data=f"gupload:{token}:endtrz"', source)
+        self.assertIn("upload_to_endtrz", source)
         self.assertIn("@ZYRO.on_callback_query", source)
         self.assertIn("chat_id=CHARA_CHANNEL_ID", source)
         self.assertIn('"img_url": file_url', source)
@@ -159,6 +241,8 @@ class CatboxUploadTests(unittest.TestCase):
         addchar_source = (ROOT / "waifu/aoiwaifu/modules/addchar.py").read_text(encoding="utf-8")
         self.assertIn('callback_data=f"addcharhost:{token}:imgbb"', addchar_source)
         self.assertIn('callback_data=f"addcharhost:{token}:catbox"', addchar_source)
+        self.assertIn('callback_data=f"addcharhost:{token}:endtrz"', addchar_source)
+        self.assertIn("upload_to_endtrz", addchar_source)
         self.assertIn('"ImgBB"', addchar_source)
         self.assertIn('"Catbox"', addchar_source)
         self.assertIn("upload_to_catbox", addchar_source)
