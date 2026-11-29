@@ -50,6 +50,48 @@ def _daily_streak_after_claim(last_daily, current_streak, today):
     return 1
 
 
+async def _daily_claimed_panel(message, lang):
+    await reply_panel(message,
+        premium_text(rich_card(
+            t("daily_claimed_title", lang),
+            rich_quote(t("daily_claimed_tomorrow", lang)),
+            "🎁",
+        )),
+        parse_mode=enums.ParseMode.HTML,
+    )
+
+
+async def _claim_gate(user_id, field, window_start):
+    """Atomically mark `field` as used for this window.
+
+    Returns True when this invocation owns the claim, False when the window
+    was already used. A brand-new profile is created on the fly (its insert
+    is the claim); a concurrent creator makes the upsert match instead of
+    insert, which is treated as losing the race.
+    """
+    now = datetime.now()
+    # {field: None} matches both missing and explicit-null legacy docs;
+    # anything already set to a date >= window_start blocks the claim.
+    claim_filter = {
+        "id": user_id,
+        "$or": [{field: {"$lt": window_start}}, {field: None}],
+    }
+    gate = await user_collection.update_one(claim_filter, {"$set": {field: now}})
+    if gate.matched_count:
+        return True, now
+    exists = await user_collection.find_one({"id": user_id}, {"id": 1})
+    if exists:
+        return False, now  # window already used
+    upsert = await user_collection.update_one(
+        {"id": user_id},
+        {"$setOnInsert": {field: now}},
+        upsert=True,
+    )
+    # Winning the insert means this call owns the claim; matching the fresh
+    # doc someone else inserted means we lost the create race — don't pay.
+    return upsert.upserted_id is not None, now
+
+
 async def get_balance(user_id):
     uid = int(user_id)
     user_data = await user_collection.find_one({"id": uid}, {"balance": 1, "tokens": 1})
@@ -112,14 +154,15 @@ async def daily_gift(client: Client, message: Message):
     today = now.date()
     last_daily = _as_date(user_data.get("last_daily"))
     if last_daily == today:
-        await reply_panel(message,
-            premium_text(rich_card(
-                t("daily_claimed_title", lang),
-                rich_quote(t("daily_claimed_tomorrow", lang)),
-                "🎁",
-            )),
-            parse_mode=enums.ParseMode.HTML,
-        )
+        await _daily_claimed_panel(message, lang)
+        return
+
+    # Hard claim gate — atomically claim today *before* paying or consuming
+    # items, so concurrent /dailygift taps can't double-credit or eat a magnet.
+    today_start = datetime.combine(today, time.min)
+    claimed, now = await _claim_gate(user_id, "last_daily", today_start)
+    if not claimed:
+        await _daily_claimed_panel(message, lang)
         return
 
     daily_amount = 100
@@ -133,16 +176,14 @@ async def daily_gift(client: Client, message: Message):
     )
     best_streak = max(streak, int(user_data.get("longest_daily_streak", 0) or 0))
     await user_collection.update_one(
-        {"id": user_id},
+        {"id": user_id, "last_daily": now},
         {
             "$inc": {"balance": daily_amount},
             "$set": {
-                "last_daily": now,
                 "daily_streak": streak,
                 "longest_daily_streak": best_streak,
             },
         },
-        upsert=True,
     )
     new_balance, _ = await get_balance(user_id)
     card = rich_card(
@@ -198,8 +239,11 @@ async def weekly_gift(client: Client, message: Message):
     if user_data and "last_weekly" in user_data:
         last_weekly = user_data["last_weekly"]
         if isinstance(last_weekly, str):
-            last_weekly = datetime.fromisoformat(last_weekly)
-        if last_weekly >= week_start:
+            try:
+                last_weekly = datetime.fromisoformat(last_weekly)
+            except ValueError:
+                last_weekly = None
+        if last_weekly and last_weekly >= week_start:
             next_week = week_start + timedelta(days=7)
             days_left = max(1, (next_week - now).days)
             await reply_panel(message,
@@ -208,11 +252,20 @@ async def weekly_gift(client: Client, message: Message):
             )
             return
 
+    claimed, now = await _claim_gate(user_id, "last_weekly", week_start)
+    if not claimed:
+        next_week = week_start + timedelta(days=7)
+        days_left = max(1, (next_week - datetime.now()).days)
+        await reply_panel(message,
+            premium_text(rich_card("Weekly reward claimed", rich_quote(f"Your next reward is available in <b>{days_left} days</b>."), "🎁")),
+            parse_mode=enums.ParseMode.HTML,
+        )
+        return
+
     weekly_amount = 2000
     await user_collection.update_one(
-        {"id": user_id},
-        {"$inc": {"balance": weekly_amount}, "$set": {"last_weekly": datetime.now()}},
-        upsert=True,
+        {"id": user_id, "last_weekly": now},
+        {"$inc": {"balance": weekly_amount}},
     )
     new_balance, _ = await get_balance(user_id)
     card = rich_card(
