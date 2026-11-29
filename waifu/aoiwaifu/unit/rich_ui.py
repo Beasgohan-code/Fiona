@@ -25,6 +25,22 @@ def rich_section(title: str, emoji: str = _FLOWER) -> str:
     return f"<b>{emoji} {rich_esc(title)}</b>"
 
 
+def sans_bold(text: str) -> str:
+    """Map ASCII letters/digits to Unicode Mathematical Sans-Serif Bold glyphs."""
+    out = []
+    for ch in str(text or ""):
+        o = ord(ch)
+        if "A" <= ch <= "Z":
+            out.append(chr(0x1D5D4 + o - ord("A")))
+        elif "a" <= ch <= "z":
+            out.append(chr(0x1D5EE + o - ord("a")))
+        elif "0" <= ch <= "9":
+            out.append(chr(0x1D7EC + o - ord("0")))
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
 def premium_text(text: str) -> str:
     """Decorate supported emoji in rich HTML while preserving standard fallbacks."""
     try:
@@ -82,7 +98,7 @@ def rich_table(headers, rows) -> str:
     bullet separators (sparkle-delimited columns) and plain line breaks instead of drawing borders.
     Cell values may contain trusted HTML such as <code> or <b> tags.
     """
-    header = " · ".join(str(cell) for cell in headers)
+    header = " · ".join(sans_bold(str(cell)) for cell in headers)
     lines = [f"<b>{header}</b>"]
     for row in rows:
         lines.append(" · ".join(str(cell) for cell in row))

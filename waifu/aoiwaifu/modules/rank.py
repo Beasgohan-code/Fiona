@@ -6,6 +6,7 @@ from aoiwaifu.unit.rich_ui import (
     premium_text,
     rich_card,
     rich_table,
+    sans_bold,
 )
 from aoiwaifu.unit.aoi_lang import get_effective_lang, tr_panel
 from pyrogram import Client, filters, enums
@@ -23,7 +24,7 @@ def _medal(rank):
 
 
 def leaderboard_header(title, subtitle):
-    return rich_card(title, f"<i>{html.escape(str(subtitle))}</i>", "🏆") + "\n\n"
+    return rich_card(sans_bold(str(title)), f"<i>{html.escape(str(subtitle))}</i>", "🏆") + "\n\n"
 
 
 def leaderboard_buttons(active_button=None):
@@ -38,7 +39,7 @@ def leaderboard_buttons(active_button=None):
         premium_button(
             f"✓ {label}" if active_button == key else label,
             emoji=icon,
-            style='PRIMARY' if active_button == key else None,
+            style='SUCCESS' if active_button == key else 'PRIMARY',
             callback_data=key,
         )
         for key, label, icon in specs
