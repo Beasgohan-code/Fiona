@@ -16,11 +16,10 @@ from pyrogram import filters
 from pyrogram.errors import UserAlreadyParticipant
 from pyrogram.types import Message
 
-from AoiMusic import app
+from AoiMusic import app, userbot
 from AoiMusic.misc import SUDOERS
-from AoiMusic.core.userbot import assistants, assistantids, userbot
+from AoiMusic.core.userbot import assistants, assistantids
 from AoiMusic.core.mongo import mongodb
-from AoiMusic.utils.database.assistantdatabase import get_assistant
 from AoiMusic.utils.rich_msg import reply_note, send_rich
 
 _USAGE = (
@@ -101,21 +100,32 @@ def _parse_target(raw: str):
     return "@" + raw
 
 
+async def _assigned_client(chat_id: int):
+    """The assistant assigned to this chat, or None — read-only.
+
+    Never calls set_assistant (that writes a fresh assignment to Mongo), so
+    using this for a read-only action cannot reroute voice chats.
+    """
+    try:
+        saved = await mongodb.assistants.find_one({"chat_id": int(chat_id)})
+    except Exception:
+        return None
+    num = saved.get("assistant") if saved else None
+    if isinstance(num, str) and num.isdigit():
+        num = int(num)
+    if isinstance(num, int) and 1 <= num <= len(userbot.clients):
+        return num, userbot.clients[num - 1]
+    return None
+
+
 async def _pick_client(target):
-    """Reply target -> (assistant_index, client). Uses the chat's assigned
-    assistant for numeric chat ids, otherwise the first healthy assistant."""
+    """Target -> (assistant_index, client). Numeric chat ids use the chat's
+    assigned assistant; anything else (or no assignment) uses the first
+    healthy assistant."""
     if isinstance(target, int):
-        try:
-            index = assistants[0] if assistants else None
-            client = await get_assistant(target)
-            if client is not None:
-                # get_assistant returns the client itself (or a PyTgCalls wrapper? no — the Client)
-                for i, c in enumerate(userbot.clients, start=1):
-                    if c is client:
-                        return i, client
-                return None, client
-        except Exception:
-            pass
+        assigned = await _assigned_client(target)
+        if assigned is not None:
+            return assigned
     return _first_ready_client()
 
 
