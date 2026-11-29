@@ -28,6 +28,7 @@ from aoiwaifu.admin.upload import (
     upload_to_imgbb,
 )
 from aoiwaifu.unit.aoi_lang import get_effective_lang, tr, tr_panel
+from aoiwaifu.unit.media_kind import media_kind
 WRONG_FORMAT_TEXT = (
     "Wrong ❌ format...\n"
     "eg. /addchar muzan-kibutsuji Demon-slayer\n\n"
@@ -170,10 +171,20 @@ async def choose_addchar_host(client, callback_query):
                 raise RuntimeError("Telegram did not return a local media file.")
             upload_func = upload_to_imgbb if provider == "imgbb" else upload_to_catbox
             img_url = await asyncio.to_thread(upload_func, path)
+            reply_message = pending.get("source_message")
+            doc = getattr(reply_message, "document", None)
+            doc_mime = (getattr(doc, "mime_type", "") or "").lower() if doc else ""
+            if getattr(reply_message, "animation", None) or doc_mime == "image/gif" or media_kind(img_url) == "gif":
+                media_type = "GIF"
+            elif getattr(reply_message, "video", None) or doc_mime.startswith("video/") or media_kind(img_url) == "video":
+                media_type = "VIDEO"
+            else:
+                media_type = "PHOTO"
             upload_data = {
                 "name": pending["name"],
                 "anime": pending["anime"],
                 "img_url": img_url,
+                "media_type": media_type,
                 "image_host": "ImgBB" if provider == "imgbb" else "Catbox",
                 "requested_by": {
                     "id": pending["user_id"],
@@ -250,6 +261,12 @@ async def approve_upload(client, callback_query):
 
     rarity_text = rarity_map.get(rarity_key, rarity_map[1])
     available_id = await find_available_id()
+    media_type = str(upload_data.get("media_type") or "PHOTO").upper()
+    if media_type not in ("PHOTO", "VIDEO", "GIF"):
+        media_type = "PHOTO"
+    if media_type == "PHOTO":
+        kind_from_url = media_kind(str(upload_data.get("img_url") or ""))
+        media_type = {"gif": "GIF", "video": "VIDEO"}.get(kind_from_url or "", "PHOTO")
     character = {
         "name": upload_data["name"],
         "anime": upload_data["anime"],
@@ -257,6 +274,8 @@ async def approve_upload(client, callback_query):
         "id": available_id,
         "img_url": upload_data["img_url"],
     }
+    if media_type != "PHOTO":
+        character["vid_url"] = upload_data["img_url"]
     await collection.insert_one(character)
     await upload_collection.delete_one({"_id": ObjectId(upload_id)})
     requested = upload_data.get("requested_by") or {}
@@ -272,6 +291,7 @@ async def approve_upload(client, callback_query):
             uploader_name=requested.get("name") or "Admin",
             approved_by_id=approver.id,
             approved_by_name=approver.first_name or "Admin",
+            media_type=media_type,
         ),
         reply_markup=None,
     )

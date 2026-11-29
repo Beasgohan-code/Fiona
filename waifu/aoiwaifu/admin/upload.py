@@ -27,8 +27,37 @@ from aoiwaifu import (
     require_power,
 )
 from aoiwaifu.unit.aoi_lang import get_effective_lang, tr
+from aoiwaifu.unit.media_kind import media_kind
+from AoiMusic.utils.premium_emoji import pe
 
 IMGBB_UPLOAD_URL = "https://api.imgbb.com/1/upload"
+
+
+def _media_type_label(source_message=None, url: str = "") -> str:
+    """Classify an upload as PHOTO/VIDEO/GIF from the source message, then the URL."""
+    reply = source_message
+    if reply is not None:
+        if getattr(reply, "animation", None):
+            return "GIF"
+        if getattr(reply, "video", None):
+            return "VIDEO"
+        document = getattr(reply, "document", None)
+        mime = (getattr(document, "mime_type", "") or "").lower() if document else ""
+        if mime.startswith("video/"):
+            return "VIDEO"
+        if mime == "image/gif":
+            return "GIF"
+        if mime.startswith("image/"):
+            return "PHOTO"
+    kind = media_kind(url or "")
+    return {"photo": "PHOTO", "gif": "GIF", "video": "VIDEO"}.get(kind or "", "PHOTO")
+
+
+_MEDIA_TYPE_ICONS = {
+    "PHOTO": "IMAGE_PHOTO",
+    "VIDEO": "VIDEO_ON",
+    "GIF": "VIDEO_STREAM",
+}
 
 
 def character_channel_target_error(target) -> str | None:
@@ -67,26 +96,32 @@ def _uploaded_character_panel(
     uploader_name,
     approved_by_id=None,
     approved_by_name=None,
+    media_type: str = "PHOTO",
 ):
-    """Format the shared channel announcement for every accepted photo upload.
+    """Format the shared channel announcement for every accepted upload.
 
-    ``approved_by_id``/``approved_by_name`` add an optional "Approved By" line
-    for the /addchar review flow; direct uploads leave it out.
+    ``media_type`` is PHOTO/VIDEO/GIF (detected from the source message or the
+    hosted URL); videos and GIFs announce themselves correctly. ``approved_by_*``
+    add the optional "Approved By" line for the /addchar review flow.
     """
+    media_type = str(media_type or "PHOTO").upper()
+    if media_type not in _MEDIA_TYPE_ICONS:
+        media_type = "PHOTO"
+    type_icon = pe(_MEDIA_TYPE_ICONS[media_type])
     lines = [
-        f"🆔 <b>ID:</b> <code>{html.escape(str(character_id))}</code>",
-        f"🎌 <b>Anime:</b> {html.escape(str(anime))}",
-        f"👤 <b>Name:</b> {html.escape(str(name))}",
-        f"✨ <b>Rarity:</b> {html.escape(str(rarity))}",
-        "📂 <b>Type:</b> PHOTO",
-        f"👑 <b>Uploaded By:</b> <a href=\"tg://user?id={int(uploader_id)}\">{html.escape(str(uploader_name or 'Admin'))}</a>",
+        f"{pe('GRID')} <b>ID:</b> <code>{html.escape(str(character_id))}</code>",
+        f"{pe('ANIME_COOL')} <b>Anime:</b> {html.escape(str(anime))}",
+        f"{pe('USER')} <b>Name:</b> {html.escape(str(name))}",
+        f"{pe('SPARKLES_AI')} <b>Rarity:</b> {html.escape(str(rarity))}",
+        f"{type_icon} <b>Type:</b> {media_type}",
+        f"{pe('CROWN_OWNER')} <b>Uploaded By:</b> <a href=\"tg://user?id={int(uploader_id)}\">{html.escape(str(uploader_name or 'Admin'))}</a>",
     ]
     if approved_by_id is not None:
         lines.append(
-            f"✅ <b>Approved By:</b> <a href=\"tg://user?id={int(approved_by_id)}\">{html.escape(str(approved_by_name or 'Admin'))}</a>"
+            f"{pe('CHECK_CIRCLE')} <b>Approved By:</b> <a href=\"tg://user?id={int(approved_by_id)}\">{html.escape(str(approved_by_name or 'Admin'))}</a>"
         )
     body = "<blockquote>\n" + "\n".join(lines) + "\n</blockquote>"
-    return premium_text(rich_showcase_panel("NEW CHARACTER UPLOADED", body, "📝"))
+    return premium_text(rich_showcase_panel("NEW CHARACTER UPLOADED", body, pe("NEW_BADGE")))
 
 
 WRONG_FORMAT_TEXT = (
@@ -278,6 +313,7 @@ async def add_character_command(client, message):
         return
     async with lock:
         available_id = await find_available_id()
+        media_type = _media_type_label(None, image_url)
         character = {
             "name": name,
             "anime": anime,
@@ -285,6 +321,8 @@ async def add_character_command(client, message):
             "id": available_id,
             "img_url": image_url,
         }
+        if media_type != "PHOTO":
+            character["vid_url"] = image_url
         try:
             await send_media_panel(client,
                 chat_id=CHARA_CHANNEL_ID,
@@ -296,6 +334,7 @@ async def add_character_command(client, message):
                     rarity,
                     message.from_user.id,
                     message.from_user.first_name,
+                    media_type=media_type,
                 ),
                 parse_mode="html",
             )
@@ -347,6 +386,7 @@ async def _finish_upload(client, status_message, pending, provider: str, lang: s
 
         upload_func = upload_to_imgbb if provider == "imgbb" else upload_to_catbox
         file_url = await asyncio.to_thread(upload_func, path)
+        media_type = _media_type_label(pending.get("source_message"), file_url)
         available_id = await find_available_id()
         character = {
             "name": pending["name"],
@@ -355,6 +395,9 @@ async def _finish_upload(client, status_message, pending, provider: str, lang: s
             "id": available_id,
             "img_url": file_url,
         }
+        if media_type != "PHOTO":
+            # Keep vid_url in sync so video cards/spawns/awards route natively.
+            character["vid_url"] = file_url
         await send_media_panel(client,
             chat_id=CHARA_CHANNEL_ID,
             photo=file_url,
@@ -365,6 +408,7 @@ async def _finish_upload(client, status_message, pending, provider: str, lang: s
                 pending["rarity"],
                 pending["user_id"],
                 pending["user_name"],
+                media_type=media_type,
             ),
             parse_mode="html",
         )

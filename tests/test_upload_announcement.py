@@ -7,32 +7,51 @@ ROOT = Path(__file__).resolve().parents[1]
 UPLOAD = ROOT / "waifu/aoiwaifu/admin/upload.py"
 
 
-def load_panel_builder():
+def _extract_fn():
     tree = ast.parse(UPLOAD.read_text(encoding="utf-8"))
-    fn = next(
+    return next(
         node for node in tree.body
         if isinstance(node, ast.FunctionDef) and node.name == "_uploaded_character_panel"
     )
+
+
+def load_panel_builder():
+    fn = _extract_fn()
     namespace = {
         "html": html,
         "rich_showcase_panel": lambda title, body, emoji: f"<{emoji}>{title}</{emoji}>\\n{body}",
         "premium_text": lambda text: text,
+        "pe": lambda key, fallback=None: f"<emoji:{key}>",
+        "_MEDIA_TYPE_ICONS": {"PHOTO": "IMAGE_PHOTO", "VIDEO": "VIDEO_ON", "GIF": "VIDEO_STREAM"},
     }
     exec(compile(ast.Module(body=[fn], type_ignores=[]), str(UPLOAD), "exec"), namespace)
     return namespace["_uploaded_character_panel"]
 
 
 class UploadAnnouncementTests(unittest.TestCase):
+    def test_announcement_video_and_gif_types_use_their_icons(self):
+        panel = load_panel_builder()(
+            "16", "Beast Gohan", "Dragon Ball", "🎥 AMV Edition", 42,
+            "Uploader", media_type="VIDEO",
+        )
+        self.assertIn("<emoji:VIDEO_ON> <b>Type:</b> VIDEO", panel)
+        self.assertNotIn("<b>Type:</b> PHOTO", panel)
+        gif_panel = load_panel_builder()(
+            "16", "Beast Gohan", "Dragon Ball", "🎥 AMV Edition", 42,
+            "Uploader", media_type="GIF",
+        )
+        self.assertIn("<emoji:VIDEO_STREAM> <b>Type:</b> GIF", gif_panel)
+
     def test_announcement_has_requested_labels_order_and_photo_type(self):
         panel = load_panel_builder()("16", "Ganyu", "Genshin Impact", "💮 Special Edition", 42, "Uploader")
         expected = [
             "NEW CHARACTER UPLOADED",
-            "🆔 <b>ID:</b> <code>16</code>",
-            "🎌 <b>Anime:</b> Genshin Impact",
-            "👤 <b>Name:</b> Ganyu",
-            "✨ <b>Rarity:</b> 💮 Special Edition",
-            "📂 <b>Type:</b> PHOTO",
-            '👑 <b>Uploaded By:</b> <a href="tg://user?id=42">Uploader</a>',
+            "<emoji:GRID> <b>ID:</b> <code>16</code>",
+            "<emoji:ANIME_COOL> <b>Anime:</b> Genshin Impact",
+            "<emoji:USER> <b>Name:</b> Ganyu",
+            "<emoji:SPARKLES_AI> <b>Rarity:</b> 💮 Special Edition",
+            "<emoji:IMAGE_PHOTO> <b>Type:</b> PHOTO",
+            '<emoji:CROWN_OWNER> <b>Uploaded By:</b> <a href="tg://user?id=42">Uploader</a>',
         ]
         positions = [panel.index(text) for text in expected]
         self.assertEqual(positions, sorted(positions))
@@ -47,39 +66,19 @@ class UploadAnnouncementTests(unittest.TestCase):
         self.assertEqual(source.count("caption=_uploaded_character_panel("), 2)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
-def load_approval_panel():
-    src = UPLOAD.read_text(encoding="utf-8")
-    tree = ast.parse(src)
-    fn = next(
-        node for node in tree.body
-        if isinstance(node, ast.FunctionDef) and node.name == "_uploaded_character_panel"
-    )
-    namespace = {
-        "html": html,
-        "rich_showcase_panel": lambda title, body, emoji: f"<{emoji}>{title}</{emoji}>\\n{body}",
-        "premium_text": lambda text: text,
-    }
-    exec(compile(ast.Module(body=[fn], type_ignores=[]), str(UPLOAD), "exec"), namespace)
-    return namespace["_uploaded_character_panel"]
-
-
 class ApprovalCardTests(unittest.TestCase):
     def test_approved_by_line_is_opt_in(self):
-        panel = load_approval_panel()(
+        panel = load_panel_builder()(
             "02", "Gohan", "Dragon Ball Z", "🔵 Rare", 111, "Submitter",
             approved_by_id=222, approved_by_name="Approver",
         )
-        self.assertIn("👑 <b>Uploaded By:</b> <a href=\"tg://user?id=111\">Submitter</a>", panel)
-        self.assertIn("✅ <b>Approved By:</b> <a href=\"tg://user?id=222\">Approver</a>", panel)
-        plain = load_approval_panel()("02", "Gohan", "Dragon Ball Z", "🔵 Rare", 111, "Submitter")
+        self.assertIn('<emoji:CROWN_OWNER> <b>Uploaded By:</b> <a href="tg://user?id=111">Submitter</a>', panel)
+        self.assertIn('<emoji:CHECK_CIRCLE> <b>Approved By:</b> <a href="tg://user?id=222">Approver</a>', panel)
+        plain = load_panel_builder()("02", "Gohan", "Dragon Ball Z", "🔵 Rare", 111, "Submitter")
         self.assertNotIn("Approved By", plain)
 
     def test_approved_by_name_is_escaped(self):
-        panel = load_approval_panel()(
+        panel = load_panel_builder()(
             "02", "Gohan", "Dragon Ball Z", "🔵 Rare", 111, "Submitter",
             approved_by_id=222, approved_by_name="<Approve> & Approve",
         )
@@ -90,5 +89,9 @@ class ApprovalCardTests(unittest.TestCase):
         src = (ROOT / "waifu" / "aoiwaifu" / "modules" / "addchar.py").read_text(encoding="utf-8")
         self.assertIn("_uploaded_character_panel(", src)
         self.assertIn("approved_by_id=approver.id", src)
-        # The old approval card (plain rich_card headed "Character approved") is gone.
+        self.assertIn("media_type=media_type", src)
         self.assertNotIn('"Character approved",', src)
+
+
+if __name__ == "__main__":
+    unittest.main()
