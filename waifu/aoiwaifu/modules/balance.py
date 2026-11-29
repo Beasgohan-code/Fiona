@@ -22,6 +22,10 @@ from aoiwaifu.unit.aoi_lang import get_effective_lang, t, tr, tr_panel
 from aoiwaifu.unit import store_db as _store_db
 from aoiwaifu.unit import store_logic as _store_logic
 
+# Stars → Coins exchange: 1 Star = 1,000 coins; minimum 100 Stars per trade.
+STARS_PER_COIN = 1000
+MIN_EXCHANGE_STARS = 100
+
 pay_in_flight = set()
 lock = {}
 
@@ -411,3 +415,66 @@ async def pay(client: Client, message: Message):
             pass
     finally:
         pay_in_flight.discard(sender_id)
+
+
+@app.on_message(filters.command(["exchange", "exch"]))
+async def exchange_stars(client: Client, message: Message):
+    """Convert Stars to Coins: /exchange <stars> (min 100 ⭐, 1 ⭐ = 1,000 coins)."""
+    if not message.from_user:
+        return
+    lang = await get_effective_lang(message)
+    user_id = message.from_user.id
+    args = list((message.command or [])[1:])
+    amount = None
+    if args:
+        raw = args[0].replace(",", "").strip()
+        if raw.isdigit():
+            amount = int(raw)
+    if amount is None:
+        body = (
+            "💱 <b>Stars → Coins exchange</b>\n\n"
+            "<code>/exchange &lt;stars&gt;</code> — convert Stars into coins.\n"
+            f"• <b>Rate:</b> 1 ⭐ = <code>{STARS_PER_COIN:,}</code> coins\n"
+            f"• <b>Minimum:</b> <code>{MIN_EXCHANGE_STARS}</code> ⭐ per exchange\n"
+            f"• Example: <code>/exchange {MIN_EXCHANGE_STARS}</code> → <code>{MIN_EXCHANGE_STARS * STARS_PER_COIN:,}</code> coins"
+        )
+        return await reply_panel(
+            message,
+            premium_text(rich_card("Exchange", rich_quote(tr(body, lang)), "💱")),
+            parse_mode=enums.ParseMode.HTML,
+        )
+    if amount < MIN_EXCHANGE_STARS:
+        return await reply_notice(
+            message,
+            tr(f"❌ Minimum exchange is {MIN_EXCHANGE_STARS} ⭐ (you tried {amount} ⭐).", lang),
+        )
+    earned = amount * STARS_PER_COIN
+    # Atomic debit: only succeeds when the wallet actually holds `amount` Stars.
+    result = await user_collection.update_one(
+        {"id": user_id, "tokens": {"$gte": amount}},
+        {"$inc": {"tokens": -amount, "balance": earned}},
+    )
+    if result.matched_count == 0:
+        _, current_stars = await get_balance(user_id)
+        return await reply_panel(
+            message,
+            premium_text(rich_card(
+                "Not enough Stars",
+                rich_quote(tr(f"You have ⭐ <b>{current_stars:,}</b> Stars. You need <b>{amount:,}</b> ⭐ — earn more from referrals (/refer).", lang)),
+                "⚠️",
+            )),
+            parse_mode=enums.ParseMode.HTML,
+        )
+    new_coins, new_stars = await get_balance(user_id)
+    body = (
+        f"💱 <b>Exchange complete!</b>\n\n"
+        f"⭐ <b>-{amount:,} Stars</b>\n"
+        f"💰 <b>+{earned:,} Coins</b>\n\n"
+        f"⭐ Stars left: <code>{new_stars:,}</code>\n"
+        f"💰 Coins: <code>{new_coins:,}</code>"
+    )
+    return await reply_panel(
+        message,
+        premium_text(rich_card("Exchange complete", rich_quote(tr(body, lang)), "💱")),
+        parse_mode=enums.ParseMode.HTML,
+    )
