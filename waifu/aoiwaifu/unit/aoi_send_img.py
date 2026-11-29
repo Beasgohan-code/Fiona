@@ -29,30 +29,31 @@ from pyrogram.types import InlineKeyboardMarkup
 logger = logging.getLogger(__name__)
 system_random = random.SystemRandom()
 SPAWN_TIMEOUT_SECONDS = 120
-MAX_SPAWN_WEIGHT = 1_000_000
+MAX_SPAWN_WEIGHT = 100.0
+MIN_POSITIVE_SPAWN_WEIGHT = 0.1
 
-# Relative weights mirror Summon-bot's default distribution. The second value
-# lets the owner disable a rarity from automatic drops without hiding it from
-# the catalog, collection, or manual /spawn.
+# Percentage-scale weights (relative odds; the picker normalises by their sum).
+# The second value lets the owner disable a rarity from automatic drops without
+# hiding it from the catalog, collection, or manual /spawn. 0 disables.
 RARITY_WEIGHTS = {
-    "⚪ Common": (4500.0, True),
-    "🔵 Rare": (2500.0, True),
-    "💮 Special Edition": (1200.0, True),
-    "⭐ Legendary": (600.0, True),
-    "🛸 Mythic Edition": (300.0, True),
-    "💝 Valentine Edition": (50.0, True),
-    "🏖️ Summer Edition": (50.0, True),
-    "🌧️ Rainy Edition": (50.0, True),
-    "🎃 Halloween Edition": (50.0, True),
-    "🎄 Christmas Edition": (50.0, True),
-    "❄️ Winter Edition": (50.0, True),
-    "🎇 New Year Edition": (50.0, True),
-    "🎍 Festival Edition": (40.0, True),
-    "🎥 AMV Edition": (100.0, True),
-    "🔞 Ecchi": (100.0, True),
-    "🌌 Celestial Edition": (40.0, True),
-    "💎 Luxury Edition": (30.0, True),
-    "🔮 Limited Edition": (20.0, True),
+    "⚪ Common": (46.0, True),
+    "🔵 Rare": (25.0, True),
+    "💮 Special Edition": (12.0, True),
+    "⭐ Legendary": (6.0, True),
+    "🛸 Mythic Edition": (3.0, True),
+    "💝 Valentine Edition": (0.5, True),
+    "🏖️ Summer Edition": (0.5, True),
+    "🌧️ Rainy Edition": (0.5, True),
+    "🎃 Halloween Edition": (0.5, True),
+    "🎄 Christmas Edition": (0.5, True),
+    "❄️ Winter Edition": (0.5, True),
+    "🎇 New Year Edition": (0.5, True),
+    "🎍 Festival Edition": (1.0, True),
+    "🎥 AMV Edition": (0.5, True),
+    "🔞 Ecchi": (1.0, True),
+    "🌌 Celestial Edition": (1.0, True),
+    "💎 Luxury Edition": (0.5, True),
+    "🔮 Limited Edition": (0.5, True),
 }
 
 # Track recent character IDs to avoid repeats within a chat and across groups.
@@ -71,7 +72,7 @@ def active_spawn_rarities(rarities_list: list[str]) -> list[str]:
             weight = float(weight)
         except (TypeError, ValueError, OverflowError):
             continue
-        if enabled and math.isfinite(weight) and 0 < weight <= MAX_SPAWN_WEIGHT:
+        if enabled and math.isfinite(weight) and 0 < weight <= MAX_SPAWN_WEIGHT:  # 0 disables
             active.append(rarity)
     return active
 
@@ -131,8 +132,19 @@ async def load_spawn_weight_overrides() -> None:
                 continue
             if not isinstance(rarity, str) or not rarity.strip():
                 continue
-            if not math.isfinite(weight) or not 0 <= weight <= MAX_SPAWN_WEIGHT:
+            if not math.isfinite(weight):
                 continue
+            if weight > MAX_SPAWN_WEIGHT:
+                # Legacy Summon-scale overrides: clamp instead of dropping them.
+                logger.warning(
+                    "Spawn weight %g for rarity %r exceeds %g%%; clamping to %g%%",
+                    weight, rarity, MAX_SPAWN_WEIGHT, MAX_SPAWN_WEIGHT,
+                )
+                weight = MAX_SPAWN_WEIGHT
+            if weight < 0:
+                continue
+            if 0 < weight < MIN_POSITIVE_SPAWN_WEIGHT:
+                weight = MIN_POSITIVE_SPAWN_WEIGHT
             enabled = bool(item.get("enabled", weight > 0)) and weight > 0
             RARITY_WEIGHTS[rarity] = (weight, enabled)
         _spawn_weights_loaded = True
@@ -141,17 +153,21 @@ async def load_spawn_weight_overrides() -> None:
         _spawn_weights_loaded = True
 
 
-async def set_spawn_weight(rarity_id: int, rarity: str, weight: int, updated_by: int) -> None:
-    """Persist and immediately apply an owner-configured auto-spawn weight."""
+async def set_spawn_weight(rarity_id: int, rarity: str, weight: float, updated_by: int) -> None:
+    """Persist and immediately apply an owner-configured auto-spawn weight (percentage scale)."""
     global _spawn_weights_loaded
     try:
-        weight = int(weight)
+        weight = float(weight)
         rarity_id = int(rarity_id)
         updated_by = int(updated_by)
     except (TypeError, ValueError, OverflowError) as exc:
-        raise ValueError("Rarity ID, weight, and owner ID must be whole numbers.") from exc
-    if not 0 <= weight <= MAX_SPAWN_WEIGHT:
-        raise ValueError(f"Spawn weight must be between 0 and {MAX_SPAWN_WEIGHT}.")
+        raise ValueError("Rarity ID, weight, and owner ID must be valid numbers.") from exc
+    if not math.isfinite(weight) or not 0 <= weight <= MAX_SPAWN_WEIGHT:
+        raise ValueError(f"Spawn weight must be between 0 and {MAX_SPAWN_WEIGHT:g}.")
+    if 0 < weight < MIN_POSITIVE_SPAWN_WEIGHT:
+        raise ValueError(
+            f"Spawn weight must be at least {MIN_POSITIVE_SPAWN_WEIGHT:g} (0.1%); use 0 to disable the rarity."
+        )
     if not isinstance(rarity, str) or not rarity.strip():
         raise ValueError("A valid rarity name is required.")
     enabled = weight > 0
@@ -160,7 +176,7 @@ async def set_spawn_weight(rarity_id: int, rarity: str, weight: int, updated_by:
         {"$set": {
             "rarity_id": int(rarity_id),
             "rarity": rarity,
-            "weight": int(weight),
+            "weight": float(weight),
             "enabled": enabled,
             "updated_by": int(updated_by),
             "updated_at": time.time(),
@@ -284,7 +300,7 @@ async def spawn_character(bot, chat_id: int, *, manual: bool = False) -> str:
         "name": str(character.get("name") or "Unknown"),
         "anime": str(character.get("anime") or "").strip() or "Unknown",
         "rarity": raw_rarity or "Unknown",
-        "img_url": character.get("img_url") or character.get("image") or character.get("url"),
+        "img_url": character.get("vid_url") or character.get("img_url") or character.get("image") or character.get("url"),
         "timestamp": time.time(),
         "message_id": None,
         "ranaway": False,

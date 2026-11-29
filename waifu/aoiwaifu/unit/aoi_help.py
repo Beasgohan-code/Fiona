@@ -118,7 +118,7 @@ HELP_DATA = {
             "• `/find`, `/findani` — Find next available ID or search anime\n"
             "• `/ctime <count>` or `/changetime <count>` — Set group character spawn message threshold\n"
             "• `/spawn` — Manually start a character round (owner & VIP staff)\n"
-            "• `/chance <rarity_id> <weight>` / `/chancelist` — Set relative automatic spawn weights (0–1,000,000) and view estimated odds (owner only; weight 0 disables that rarity)\n"
+            "• `/chance <rarity_id> <weight>` / `/chancelist` — Set automatic spawn weights as percentages (0.1–100; 0 disables; AMV 0.5% by default) and view estimated odds (owner only)\n"
             "• `/setclaim <rarity_id> <weight>` / `/claimweights` — Set daily claim weights as percentages (0.1–100; weight 0 disables a rarity) and view configured odds (owner only)\n"
             "• `/allowclaim` — Use in a group to make it the only `/hclaim` claim group; `/allowclaim off` clears (owner only)\n"
             "• `/givemoney <user_id> <amount>` / `/rmmoney <user_id> <amount>` — Adjust collector coins (owner only).\n"

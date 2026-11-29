@@ -8,6 +8,7 @@ from pyrogram import filters
 from aoiwaifu import OWNER_ID, app, rarity_map
 from aoiwaifu.unit.aoi_send_img import (
     MAX_SPAWN_WEIGHT,
+    MIN_POSITIVE_SPAWN_WEIGHT,
     RARITY_WEIGHTS,
     load_spawn_weight_overrides,
     set_spawn_weight,
@@ -29,21 +30,24 @@ async def set_spawn_chance(client, message):
         return
     try:
         rarity_id = int(message.command[1])
-        weight = int(message.command[2])
+        weight = float(message.command[2])
     except (TypeError, ValueError):
-        await reply_notice(message, "Both the rarity ID and weight must be whole numbers.")
+        await reply_notice(message, "Rarity ID must be a whole number; weight can be a decimal percentage.")
         return
     if rarity_id not in rarity_map:
         await reply_notice(message, f"Unknown rarity ID. Choose from 1 to {len(rarity_map)}.")
         return
     if not 0 <= weight <= MAX_SPAWN_WEIGHT:
-        await reply_notice(message, f"Weight must be between 0 and {MAX_SPAWN_WEIGHT:,}. Use 0 to disable this rarity in automatic drops.")
+        await reply_notice(message, f"Weight must be between 0% and {MAX_SPAWN_WEIGHT:g}%. Use 0 to disable this rarity in automatic drops.")
+        return
+    if 0 < weight < MIN_POSITIVE_SPAWN_WEIGHT:
+        await reply_notice(message, f"Weight must be at least {MIN_POSITIVE_SPAWN_WEIGHT:g}% (0.1%). Set it to 0 to disable the rarity entirely.")
         return
 
     await load_spawn_weight_overrides()
     rarity = rarity_map[rarity_id]
     await set_spawn_weight(rarity_id, rarity, weight, message.from_user.id)
-    state = "disabled for automatic drops" if weight == 0 else f"set to <code>{weight}</code> relative weight"
+    state = "disabled for automatic drops" if weight == 0 else f"set to <code>{weight:g}%</code> of the spawn pool"
     await reply_panel(
         message,
         rich_card("Spawn weight updated", f"{html.escape(str(rarity))} is {state}.\nManual <code>/spawn</code> can still select any catalog rarity.", "🎯"),
@@ -72,7 +76,7 @@ async def list_spawn_chances(client, message):
     total_weight = sum(weight for _rarity_id, _rarity, weight, active in entries if active)
     rows = []
     for rarity_id, rarity, weight, active in entries:
-        weight_label = f"<code>{weight:g}</code>" if active else "OFF"
+        weight_label = f"<code>{weight:g}%</code>" if active else "OFF"
         odds_label = f"{(weight / total_weight * 100):.2f}%" if active and total_weight else "—"
         rows.append((f"<code>{rarity_id}</code> · {html.escape(str(rarity))}", weight_label, odds_label))
 
@@ -80,8 +84,8 @@ async def list_spawn_chances(client, message):
         message,
         rich_card(
             "Automatic spawn weights",
-            "Relative weights determine the approximate odds shown; odds change when any weight changes. "
-            f"Use <code>/chance &lt;rarity_id&gt; &lt;weight&gt;</code> (0–{MAX_SPAWN_WEIGHT:,}); set 0 to disable an automatic drop.\n\n"
+            "Weights are percentages of the spawn pool; odds change when any weight changes. "
+            f"Use <code>/chance &lt;rarity_id&gt; &lt;weight&gt;</code> (0.1–{MAX_SPAWN_WEIGHT:g}; 0 disables an automatic drop).\n\n"
             + rich_table(("RARITY", "WEIGHT", "ODDS"), rows),
             "🎲",
         ),

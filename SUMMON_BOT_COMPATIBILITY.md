@@ -42,7 +42,7 @@ are not copied wholesale.
 | `/add`, `/update`, `/deletechar` | Fiona's `/add`, `/update`, `/deletechar`, with existing aliases `/gupload`, `/gupdate`, and `/gdelete` retained |
 | Admin character uploads | `/add` accepts direct Catbox, ImgBB, or Endtrz HTTPS image URLs; `/gupload` asks per upload whether to use ImgBB or Catbox, then posts image and metadata to `CHARA_CHANNEL_ID` (falls back to `GLOG`) |
 | `/checkspawn`, `/changetime` | `/checkspawn` shows a Richgram blockquote dashboard with a chat-bound live refresh button, group threshold, progress, and catch-round state; `/changetime <count>` aliases Fiona's admin-authorized `/ctime <count>` |
-| `/spawn`, `/chance`, `/chancelist` | Manual group spawn for owner & VIP staff; persistent relative rarity weights for automatic drops (0–1,000,000), configurable with `/chance <rarity_id> <weight>`; `/chancelist` displays current weights and estimated odds |
+| `/spawn`, `/chance`, `/chancelist` | Manual group spawn for owner & VIP staff; persistent percentage rarity weights for automatic drops (0.1–100; 0 disables; AMV Edition 0.5%; legacy stored weights above 100 clamp to 100 with a warning), configurable with `/chance <rarity_id> <weight>`; `/chancelist` displays current weights and estimated odds |
 | `/ban`, `/unban`, `/warn` | Existing Fiona group moderation commands |
 | `/broadcast` | Owner/Sudo-only `/waifubcast` and `/waifubroadcast` |
 | `/owner`, `/panel` | Private, `OWNER_ID`-gated interactive Richgram owner overview with character, economy, spawn/claim, and safety sections; callback navigation is owner-only and admin commands retain their own checks |
