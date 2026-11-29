@@ -1,5 +1,5 @@
 #
-#  Fiona Music - Atmospheric, cover-derived now-playing poster generator.
+#  Nyxa Music - Atmospheric, cover-derived now-playing poster generator.
 #
 #  Pillow renders an original record-sleeve layout with blurred cover art,
 #  fitted track metadata, requester details, and a decorative waveform. Live
@@ -401,7 +401,7 @@ def _render_pillow_card(
     out_png: Path,
     elapsed: str = "00:00",
 ) -> Path:
-    """Render Fiona's atmospheric sleeve-and-vinyl now-playing poster."""
+    """Render Nyxa's atmospheric sleeve-and-vinyl now-playing poster."""
     seed = f"{title}|{artist}|{requester}"
     source = None
     if song_thumb_path and song_thumb_path.exists():
@@ -466,7 +466,7 @@ def _render_pillow_card(
     # Brand header and legible, cleanly fitted track metadata.
     draw.rounded_rectangle((78, 66, 95, 83), radius=5, fill=(*accent, 255))
     draw.rounded_rectangle((101, 66, 108, 83), radius=3, fill=(255, 255, 255, 200))
-    draw.text((124, 60), "FIONA  /  NOW PLAYING", font=font(20, True), fill=(246, 246, 251, 240))
+    draw.text((124, 60), "NYXA  /  NOW PLAYING", font=font(20, True), fill=(246, 246, 251, 240))
     draw.text((650, 163), "NOW IN THE ROOM", font=font(16, True), fill=(*accent, 255))
 
     title_font = font(46, True)
@@ -505,10 +505,10 @@ def _render_pillow_card(
         draw.text((650, title_y), line, font=title_font, fill=(250, 250, 252, 255))
         title_y += 55
     artist_font = font(25)
-    artist_text = str(artist or "Fiona Music")
+    artist_text = str(artist or "Nyxa Music")
     while artist_text and draw.textbbox((0, 0), artist_text + "…", font=artist_font)[2] > 550:
         artist_text = artist_text[:-1]
-    if artist_text != str(artist or "Fiona Music"):
+    if artist_text != str(artist or "Nyxa Music"):
         artist_text = artist_text.rstrip() + "…"
     draw.text((652, 278 if len(title_lines) < 2 else 315), artist_text, font=artist_font, fill=(208, 211, 222, 240))
 
@@ -546,7 +546,7 @@ def _render_pillow_card(
         x = wave_x + index * 12
         draw.rounded_rectangle((x, wave_y - level // 2, x + 7, wave_y + level // 2), radius=3,
                                fill=(*accent, 190 if index < bars * 0.42 else 74))
-    draw.text((652, 616), f"FIONA MUSIC  ·  {str(elapsed or '00:00')[:10]} / {str(duration or 'LIVE')[:10]}",
+    draw.text((652, 616), f"NYXA MUSIC  ·  {str(elapsed or '00:00')[:10]} / {str(duration or 'LIVE')[:10]}",
               font=font(12, True), fill=(172, 178, 194, 235))
 
     out_png.parent.mkdir(parents=True, exist_ok=True)
@@ -580,10 +580,10 @@ async def build_now_playing_card(
     elapsed: str = "00:00",
     bot_avatar_override: Optional[Path] = None,
 ) -> Optional[str]:
-    """Generate Fiona's cover-art now-playing poster, with a thumbnail fallback."""
+    """Generate Nyxa's cover-art now-playing poster, with a thumbnail fallback."""
     _CACHE_DIR.mkdir(parents=True, exist_ok=True)
     clean_title = normalize_fancy_telegram_name(title, max_len=180)
-    clean_artist = normalize_fancy_telegram_name(artist or "Fiona Music", max_len=100)
+    clean_artist = normalize_fancy_telegram_name(artist or "Nyxa Music", max_len=100)
     clean_req = normalize_fancy_telegram_name(requester or "Music lover", max_len=64)
     clean_dur = str(duration or "00:00").strip()[:10]
     clean_el = str(elapsed or "00:00").strip()[:10]

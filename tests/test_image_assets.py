@@ -11,9 +11,9 @@ ROOT = Path(__file__).resolve().parents[1]
 class ImageAssetTests(unittest.TestCase):
     def test_generated_assets_are_bundled_and_small_enough_for_telegram(self):
         assets = (
-            ROOT / "music/assets/fiona_start_ping.jpg",
-            ROOT / "waifu/assets/fiona_collection.jpg",
-            ROOT / "waifu/assets/fiona_shop.jpg",
+            ROOT / "music/assets/nyxa_start_ping.jpg",
+            ROOT / "waifu/assets/nyxa_collection.jpg",
+            ROOT / "waifu/assets/nyxa_shop.jpg",
         )
         for asset in assets:
             with self.subTest(asset=asset.name):
@@ -28,11 +28,11 @@ class ImageAssetTests(unittest.TestCase):
         ping = (ROOT / "music/AoiMusic/plugins/tools/ping.py").read_text(encoding="utf-8")
         rank = (ROOT / "waifu/aoiwaifu/modules/rank.py").read_text(encoding="utf-8")
         shop = (ROOT / "waifu/aoiwaifu/modules/shop.py").read_text(encoding="utf-8")
-        self.assertIn('"fiona_start_ping.jpg"', music_config)
+        self.assertIn('"nyxa_start_ping.jpg"', music_config)
         self.assertIn("PING_IMG_URL", ping)
-        self.assertIn('"fiona_start_ping.jpg"', waifu_config)
-        self.assertIn('"fiona_collection.jpg"', waifu_config)
-        self.assertIn('"fiona_shop.jpg"', waifu_config)
+        self.assertIn('"nyxa_start_ping.jpg"', waifu_config)
+        self.assertIn('"nyxa_collection.jpg"', waifu_config)
+        self.assertIn('"nyxa_shop.jpg"', waifu_config)
         self.assertIn("from aoiwaifu import PHOTO_URL", rank)
         self.assertIn("SHOP_IMAGE_URL = WAIFU_SHOP_IMAGE", shop)
 
@@ -67,7 +67,7 @@ class ImageAssetTests(unittest.TestCase):
             self.skipTest("Pillow is an application dependency and is not installed in this test environment")
 
         module_path = ROOT / "waifu/aoiwaifu/unit/profile_card.py"
-        spec = importlib.util.spec_from_file_location("fiona_profile_card_test", module_path)
+        spec = importlib.util.spec_from_file_location("nyxa_profile_card_test", module_path)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
 
@@ -75,8 +75,8 @@ class ImageAssetTests(unittest.TestCase):
         Image.new("RGB", (160, 160), "#ee80cc").save(portrait, format="PNG")
         card = module.build_profile_card(
             {
-                "first_name": "Fiona Collector",
-                "username": "fiona",
+                "first_name": "Nyxa Collector",
+                "username": "nyxa",
                 "user_id": 1234,
                 "rank": 7,
                 "character_count": 28,
@@ -100,7 +100,7 @@ class ImageAssetTests(unittest.TestCase):
             self.skipTest("Pillow is an application dependency and is not installed in this test environment")
 
         module_path = ROOT / "waifu/aoiwaifu/unit/profile_card.py"
-        spec = importlib.util.spec_from_file_location("fiona_profile_card_avatar_test", module_path)
+        spec = importlib.util.spec_from_file_location("nyxa_profile_card_avatar_test", module_path)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
 

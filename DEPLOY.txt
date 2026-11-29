@@ -1,4 +1,4 @@
-FIONA DEPLOYMENT
+NYXA DEPLOYMENT
 ================
 
 Unified deployment: one Compose service runs the music and character-collection
@@ -21,7 +21,7 @@ FIRST START
 4. From this directory, run:
 
    docker compose up --build -d
-   docker compose logs -f fiona
+   docker compose logs -f nyxa
 
 STOP / UPDATE
 -------------
@@ -55,7 +55,7 @@ a health check or self-ping cannot override the hosting provider's sleep limits.
 
 BUNDLED BOT ARTWORK
 -------------------
-Fiona now ships local, optimized artwork for the Music start/ping cards and
+Nyxa now ships local, optimized artwork for the Music start/ping cards and
 Waifu start, collection, leaderboard/stat, rank, and shop fallbacks. Waifu start
 screens rotate between the bundled welcome and collection images. Optional
 WAIFU_START_IMAGE, WAIFU_COLLECTION_IMAGE, WAIFU_SHOP_IMAGE, START_IMG_URL, and
@@ -72,19 +72,19 @@ instead of failing the command. If you set START_MEDIA in Render, replace dead
 or protected URLs with stable public HTTPS media URLs. START_MEDIA accepts a
 comma-separated list of image, GIF, or MP4 URLs.
 
-FIONA EVENT LOGGING
+NYXA EVENT LOGGING
 -------------------
-Set GLOG to the shared audit destination. Fiona sends startup/shutdown, first-
+Set GLOG to the shared audit destination. Nyxa sends startup/shutdown, first-
 time private user starts, and bot group-added/group-left events there. If
 LOGGER_ID is also configured, lifecycle events are sent there too; membership
 and first-user events are also sent there while the Music LOG switch is enabled.
-If both IDs point to the same chat, Fiona de-duplicates the notification.
+If both IDs point to the same chat, Nyxa de-duplicates the notification.
 
 FIXING `PEER_ID_INVALID` FOR GLOG
 ---------------------------------
-This error means Telegram could not resolve the configured log chat, or Fiona
+This error means Telegram could not resolve the configured log chat, or Nyxa
 cannot access it. In Render Environment, check that GLOG is the correct chat ID
-(usually a `-100...` channel/supergroup ID). Add Fiona to that group/channel;
+(usually a `-100...` channel/supergroup ID). Add Nyxa to that group/channel;
 for a channel, grant permission to post. A public channel username such as
 `@channelname` can also be used. After changing GLOG or access, redeploy. Event
 log delivery is best-effort and failures are recorded locally without stopping
@@ -93,13 +93,13 @@ bot commands or group-membership handling.
 TELEGRAM MEDIA STORE (OPTIONAL)
 -------------------------------
 Set STORE_ID to a private Telegram channel ID (usually a numeric -100... id)
-that Fiona can post in. Audio-only `/play` tracks are cached there after the
+that Nyxa can post in. Audio-only `/play` tracks are cached there after the
 first successful local download. A later request searches that Store channel by
 the exact YouTube video ID, downloads the cached audio, and plays it without a
 second YouTube download. No MongoDB records are created for this cache. Set
 STORE_MAX_MB (default 45) to cap file uploads. Channel search is tried through
 the bot first; if the installed Telegram client does not expose channel search
-to bots, Fiona automatically tries the first configured assistant user session.
+to bots, Nyxa automatically tries the first configured assistant user session.
 In that case add the assistant account to the same private Store channel too.
 If neither client can search, playback automatically falls back to the
 configured media API, YouTube stream, and yt-dlp flow. Direct stream URLs that never produce a local file are not
@@ -109,7 +109,7 @@ you are allowed to store that content.
 
 YOUTUBE MEDIA API (OPTIONAL)
 ----------------------------
-Fiona can use the configured media API before falling back to yt-dlp. The
+Nyxa can use the configured media API before falling back to yt-dlp. The
 merged config defaults MEDIA_API_URL to the supplied Vercel API base; override
 it if you use another endpoint. Set MEDIA_API_KEY as a private environment
 secret (for Render, add it in the service Environment settings; render.yaml
@@ -126,7 +126,7 @@ share, or paste this file into chat; it is equivalent to a login credential.
 On Render, open the service's Environment settings and add a Secret File named
 "youtube-cookies.txt". Render mounts it at /etc/secrets/youtube-cookies.txt;
 keep YT_COOKIES set to that exact path (the supplied render.yaml already does).
-Redeploy after adding or replacing the secret file. Fiona copies the read-only
+Redeploy after adding or replacing the secret file. Nyxa copies the read-only
 secret into a private writable runtime file before yt-dlp uses it, since yt-dlp
 may refresh its cookie jar. Do not chmod or edit the Render secret itself.
 Cookie files can expire and may need re-exporting. Cookies are optional; leave
@@ -135,7 +135,7 @@ requirements install Node.js 22 for yt-dlp's JavaScript challenge solver; do not
 remove the pinned `nodejs-wheel` dependency unless another supported JS runtime
 is installed and available on PATH.
 
-The container runs as the non-root fiona user. MongoDB holds bot data; local
+The container runs as the non-root nyxa user. MongoDB holds bot data; local
 cache/download files are container-local and may be discarded on replacement.
 The image has not been built in this environment; validate it on a Docker host
 before relying on it in production.

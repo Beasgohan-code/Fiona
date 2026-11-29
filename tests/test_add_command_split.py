@@ -1,4 +1,4 @@
-"""Fiona has a single /add command shared by two features:
+"""Nyxa has a single /add command shared by two features:
 
 - the economy admin action:    /add c|b <amount> [target]
 - the character admin action:  /add <name> <anime> <rarity-id> <url>

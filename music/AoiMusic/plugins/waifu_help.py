@@ -1,4 +1,4 @@
-"""Help catalogue entry for Waifu features in the unified Fiona runtime."""
+"""Help catalogue entry for Waifu features in the unified Nyxa runtime."""
 
 __MODULE__ = "Character Collection"
 __HELP__ = """

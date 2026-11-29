@@ -133,7 +133,7 @@ def _personal_line(standing):
 async def _collector_caption(client, highlight_id=None):
     blocked = await _blocked_ids()
     data = await _top_collectors(blocked)
-    caption = leaderboard_header('GLOBAL COLLECTOR RANK', 'The top 10 Fiona collectors')
+    caption = leaderboard_header('GLOBAL COLLECTOR RANK', 'The top 10 Nyxa collectors')
     if not data:
         caption += '🌸 <i>No collectors yet. Be the first to claim the crown!</i>\n'
     else:
@@ -251,7 +251,7 @@ async def tokens_callback_legacy(client, callback_query):
 async def dollars_callback(client, callback_query):
     blocked_ids = await _blocked_ids()
     top_users = await user_collection.find({'id': {'$nin': blocked_ids}}).sort('tokens', -1).limit(10).to_list(length=10)
-    caption = leaderboard_header('STAR LEADERBOARD', 'Top holders of Fiona stars')
+    caption = leaderboard_header('STAR LEADERBOARD', 'Top holders of Nyxa stars')
     highlight = callback_query.from_user.id if callback_query.from_user else None
     if not top_users:
         caption += '🌸 <i>No star rankings available yet.</i>\n'

@@ -35,7 +35,7 @@ class KeepAliveTests(unittest.TestCase):
             self.assertTrue(payload["ok"])
             self.assertEqual(payload["status"], "ok")
             self.assertTrue(payload["ready"])
-            self.assertEqual(payload["bot"], "Fiona")
+            self.assertEqual(payload["bot"], "Nyxa")
             self.assertIn("heartbeat_timeout_seconds", payload)
             self.assertIn("checked_at", payload)
             self.assertEqual(payload["components"], {"telegram_bot": True, "assistant_session": True})
@@ -89,7 +89,7 @@ class KeepAliveTests(unittest.TestCase):
             self.assertEqual(response.exception.read(), b"")
 
             with urlopen(base_url, timeout=2) as response:
-                self.assertEqual(response.read(), b"Fiona is running\n")
+                self.assertEqual(response.read(), b"Nyxa is running\n")
         finally:
             keep_alive.stop_server(server)
 
@@ -100,12 +100,12 @@ class KeepAliveTests(unittest.TestCase):
             {
                 "KEEP_ALIVE_SELF_PING": "true",
                 "KEEP_ALIVE_PING_URL": "",
-                "RENDER_EXTERNAL_URL": "https://fiona.example.test/",
+                "RENDER_EXTERNAL_URL": "https://nyxa.example.test/",
             },
         ):
             self.assertEqual(
                 implementation._self_ping_target(10000),
-                ("https://fiona.example.test/live", "public"),
+                ("https://nyxa.example.test/live", "public"),
             )
 
     def test_self_ping_start_delay_defaults_and_parsing(self):
@@ -151,7 +151,7 @@ class KeepAliveTests(unittest.TestCase):
                 self.assertEqual(payload["keepalive"]["consecutive_failures"], 0)
             finally:
                 keep_alive.stop_server(server)
-            self.assertFalse(server._fiona_self_ping_thread.is_alive())
+            self.assertFalse(server._nyxa_self_ping_thread.is_alive())
 
     def test_watchdog_logs_stale_and_component_failure_recovery_once(self):
         implementation = keep_alive._IMPLEMENTATION
@@ -162,7 +162,7 @@ class KeepAliveTests(unittest.TestCase):
             implementation._last_heartbeat = time.monotonic() - implementation._heartbeat_timeout() - 1
 
         with patch.object(implementation, "_watchdog_interval", return_value=0.01):
-            with self.assertLogs("fiona.keepalive", level="INFO") as captured:
+            with self.assertLogs("nyxa.keepalive", level="INFO") as captured:
                 watchdog = threading.Thread(
                     target=implementation._watchdog_loop,
                     args=(stop_event,),

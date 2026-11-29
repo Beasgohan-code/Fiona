@@ -1,4 +1,4 @@
-"""Mongo plumbing for Fiona's item store and premium (Summon-bot port).
+"""Mongo plumbing for Nyxa's item store and premium (Summon-bot port).
 
 Store state lives in dedicated collections, mirroring Summon-bot's SQL tables:
 
@@ -11,7 +11,7 @@ Earlier builds embedded ``inventory`` / ``premium_until`` / ``bomb_cd_until`` /
 ``steal_cd_until`` on the user document; those legacy fields are migrated into
 the collections lazily, the first time each user touches the store.
 
-Inventory mutations run under a per-user in-process lock (Fiona is a
+Inventory mutations run under a per-user in-process lock (Nyxa is a
 single-process bot, the same assumption its spawn/guess state makes).
 """
 

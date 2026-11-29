@@ -95,12 +95,12 @@ async def start_comm(client, message: Message, _):
             await send_event_logs(
                 client,
                 destinations,
-                "<b>🌱 New user started Fiona</b>\n\n"
+                "<b>🌱 New user started Nyxa</b>\n\n"
                 + actor_details(message.from_user, label="User"),
-                logger_name="Fiona.UserEvents",
+                logger_name="Nyxa.UserEvents",
             )
         except Exception as exc:
-            LOGGER("Fiona.UserEvents").warning(
+            LOGGER("Nyxa.UserEvents").warning(
                 "New-user event logging failed (%s).", type(exc).__name__
             )
     async def _loading():

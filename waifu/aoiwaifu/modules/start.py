@@ -96,7 +96,7 @@ async def generate_start_message(client, message, lang: str = None):
         )
         lang = await get_user_lang(uid)
     bot_user = await client.get_me()
-    bot_name = getattr(bot_user, "first_name", None) or "Fiona"
+    bot_name = getattr(bot_user, "first_name", None) or "Nyxa"
     bot_username = getattr(bot_user, "username", None) or ""
     msg_ts = (
         message.date.timestamp()
@@ -233,7 +233,7 @@ async def _download_start_media(url: str) -> tuple[str, str]:
                 raise ValueError(f"unsupported start-media content type: {content_type or 'unknown'}")
 
             kind = "animation" if suffix == ".gif" else "video" if suffix == ".mp4" else "photo"
-            fd, path = tempfile.mkstemp(prefix="fiona-start-", suffix=suffix)
+            fd, path = tempfile.mkstemp(prefix="nyxa-start-", suffix=suffix)
             total = 0
             try:
                 with os.fdopen(fd, "wb") as output:

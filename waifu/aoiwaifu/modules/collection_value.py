@@ -1,4 +1,4 @@
-"""Collector-side collection value summary based on Fiona rarity prices."""
+"""Collector-side collection value summary based on Nyxa rarity prices."""
 
 import html
 from collections import Counter
@@ -74,7 +74,7 @@ async def collection_value(client, message):
         f"🪙 Estimated collection value: <b>{_coins(total_value)}</b>\n"
         f"⭐ Most common rarity: <b>{top_rarity}</b> × <b>{top_rarity_count:,}</b>\n"
         f"💎 Highest-value card: <b>{highest_name}</b> · {highest_rarity} · <code>{_coins(highest_price)}</code>\n\n"
-        "Value uses Fiona's rarity prices; it is an estimate, not a sale guarantee."
+        "Value uses Nyxa's rarity prices; it is an estimate, not a sale guarantee."
     )
     await reply_panel(
         message,

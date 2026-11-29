@@ -151,7 +151,7 @@ async def load_claim_rarity_weights():
 
 
 async def set_claim_rarity_weight(rarity_id: int, weight: float, updated_by: int):
-    """Persist one claim rarity weight and apply it without restarting Fiona."""
+    """Persist one claim rarity weight and apply it without restarting Nyxa."""
     global _claim_weights_loaded
     rarity_id = int(rarity_id)
     weight = float(weight)

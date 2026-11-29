@@ -24,10 +24,10 @@ def _format_uptime():
 async def pyro_ping(client, message):
     lang = await get_effective_lang(message)
     start_time = time.time()
-    msg = await reply_notice(message, tr("🌸 <i>Pinging Fiona servers...</i>", lang), parse_mode=enums.ParseMode.HTML)
+    msg = await reply_notice(message, tr("🌸 <i>Pinging Nyxa servers...</i>", lang), parse_mode=enums.ParseMode.HTML)
     elapsed_time = round((time.time() - start_time) * 1000, 2)
     response_text = rich_card(
-        'Fiona service health',
+        'Nyxa service health',
         rich_table(
             ('CHECK', 'RESULT'),
             [
@@ -43,10 +43,10 @@ async def pyro_ping(client, message):
 async def ping(update: Update, context: CallbackContext) -> None:
     lang = await get_effective_lang(update)
     start_time = time.time()
-    message = await reply_notice(update.message, tr("🌸 <i>Pinging Fiona servers...</i>", lang), parse_mode="HTML")
+    message = await reply_notice(update.message, tr("🌸 <i>Pinging Nyxa servers...</i>", lang), parse_mode="HTML")
     elapsed_time = round((time.time() - start_time) * 1000, 2)
     response_text = rich_card(
-        'Fiona service health',
+        'Nyxa service health',
         rich_table(
             ('CHECK', 'RESULT'),
             [

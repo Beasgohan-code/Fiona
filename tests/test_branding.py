@@ -17,7 +17,7 @@ def string_values(value):
 
 
 class BrandingTests(unittest.TestCase):
-    def test_waifu_ui_strings_use_fiona_branding(self):
+    def test_waifu_ui_strings_use_nyxa_branding(self):
         locale_dir = ROOT / "waifu/aoiwaifu/langs"
         for locale_file in locale_dir.glob("*.json"):
             with self.subTest(locale=locale_file.name):

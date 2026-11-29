@@ -126,7 +126,7 @@ def _stage_cookie_file(source_path: str) -> str | None:
             source_stat.st_mtime_ns,
             source_stat.st_size,
         )
-        cache_dir = os.path.join(tempfile.gettempdir(), "fiona-cookie-cache")
+        cache_dir = os.path.join(tempfile.gettempdir(), "nyxa-cookie-cache")
         os.makedirs(cache_dir, mode=0o700, exist_ok=True)
         try:
             os.chmod(cache_dir, 0o700)

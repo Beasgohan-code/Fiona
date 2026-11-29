@@ -13,7 +13,7 @@ HELP = ROOT / "music" / "AoiMusic" / "plugins" / "bot" / "help.py"
 INLINE_QUERY = ROOT / "music" / "AoiMusic" / "utils" / "inlinequery.py"
 
 
-class FionaFeatureBundleTests(unittest.TestCase):
+class NyxaFeatureBundleTests(unittest.TestCase):
     def test_new_modules_compile(self):
         with tempfile.NamedTemporaryFile(suffix=".pyc") as compiled:
             for path in (GROUP_INFO, COLLECTION_VALUE, AUCTION_HISTORY):
@@ -30,7 +30,7 @@ class FionaFeatureBundleTests(unittest.TestCase):
         self.assertIn("mgmt_reply", source)
         self.assertNotIn("check_admin_and_bot", source, "/ginfo should be read-only for group members")
 
-    def test_collection_value_uses_Fiona_rarity_prices(self):
+    def test_collection_value_uses_Nyxa_rarity_prices(self):
         source = COLLECTION_VALUE.read_text(encoding="utf-8")
         self.assertIn("from aoiwaifu.modules.shop import RARITY_PRICE", source)
         self.assertIn('filters.command(["collectionvalue", "colvalue", "haremvalue"])', source)

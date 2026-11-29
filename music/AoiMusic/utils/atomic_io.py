@@ -1,6 +1,6 @@
 """Crash-safe local file helpers.
 
-Fiona persists a little state on disk (command/audio/video settings, the bot
+Nyxa persists a little state on disk (command/audio/video settings, the bot
 session string, cached media). A torn ``open(path, "w")`` + ``json.dump`` can
 leave a truncated file behind; for modules that read these files at import
 time that used to mean the bot could not start until someone deleted the file

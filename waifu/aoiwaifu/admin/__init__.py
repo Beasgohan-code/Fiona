@@ -1,4 +1,4 @@
-"""Admin command modules loader for Fiona."""
+"""Admin command modules loader for Nyxa."""
 
 import glob
 import logging

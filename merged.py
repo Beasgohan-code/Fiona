@@ -201,7 +201,7 @@ async def run() -> None:
             if inspect.isawaitable(result):
                 await asyncio.wait_for(result, timeout=timeout)
         except Exception as exc:
-            LOGGER("Fiona").warning(
+            LOGGER("Nyxa").warning(
                 "Shutdown step '%s' failed (%s).", name, type(exc).__name__
             )
 
@@ -216,15 +216,15 @@ async def run() -> None:
             for user_id in await asyncio.wait_for(get_banned_users(), timeout=15):
                 config.BANNED_USERS.add(user_id)
         except Exception as exc:
-            LOGGER("Fiona").warning("Could not preload bans (%s).", type(exc).__name__)
+            LOGGER("Nyxa").warning("Could not preload bans (%s).", type(exc).__name__)
 
         try:
             await asyncio.wait_for(validate_db(app), timeout=20)
         except Exception as exc:
-            LOGGER("Fiona").warning("Premium emoji validation skipped (%s).", type(exc).__name__)
+            LOGGER("Nyxa").warning("Premium emoji validation skipped (%s).", type(exc).__name__)
 
         music_loaded = _install_music_modules(MUSIC_MODULES, AoiMusic.HELPABLE)
-        LOGGER("Fiona").info(
+        LOGGER("Nyxa").info(
             "Loaded %d music plugins and %d collection/group plugins on one bot client.",
             music_loaded,
             waifu_loaded,
@@ -244,25 +244,25 @@ async def run() -> None:
             }
         )
         heartbeat_task = asyncio.create_task(
-            _health_heartbeat(app, userbot), name="fiona-health-heartbeat"
+            _health_heartbeat(app, userbot), name="nyxa-health-heartbeat"
         )
         try:
             await _set_unified_menu(app)
         except Exception as exc:
-            LOGGER("Fiona").warning("Could not update Telegram command menus (%s).", type(exc).__name__)
+            LOGGER("Nyxa").warning("Could not update Telegram command menus (%s).", type(exc).__name__)
 
         set_ready(True)
         service_ready = True
-        LOGGER("Fiona").info("Fiona is online: music, group tools, and character collection share one bot.")
+        LOGGER("Nyxa").info("Nyxa is online: music, group tools, and character collection share one bot.")
         await send_event_logs(
             app,
             [aoiwaifu.GLOG, config.LOGGER_ID],
-            "<b>🟢 Fiona started</b>\n"
+            "<b>🟢 Nyxa started</b>\n"
             "Music, group management, and Waifu features are online.\n"
             f"<b>Time (UTC):</b> {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')}",
-            logger_name="Fiona.Lifecycle",
+            logger_name="Nyxa.Lifecycle",
         )
-        shutdown_trigger = await _wait_for_shutdown_signal(LOGGER("Fiona"))
+        shutdown_trigger = await _wait_for_shutdown_signal(LOGGER("Nyxa"))
     finally:
         set_ready(False)
         if service_ready:
@@ -274,11 +274,11 @@ async def run() -> None:
                 lambda: send_event_logs(
                     app,
                     [aoiwaifu.GLOG, config.LOGGER_ID],
-                    "<b>🔴 Fiona stopping</b>\n"
+                    "<b>🔴 Nyxa stopping</b>\n"
                     f"<b>Uptime:</b> {hours}h {minutes}m {seconds}s\n"
                     f"<b>Shutdown trigger:</b> {shutdown_trigger or 'runtime exit'}\n"
                     f"<b>Time (UTC):</b> {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')}",
-                    logger_name="Fiona.Lifecycle",
+                    logger_name="Nyxa.Lifecycle",
                 ),
                 timeout=10,
             )
@@ -326,7 +326,7 @@ async def run() -> None:
                         f"music database client {client_name}", client.close, timeout=5
                     )
         except Exception as exc:
-            LOGGER("Fiona").debug(
+            LOGGER("Nyxa").debug(
                 "Music database cleanup unavailable (%s).", type(exc).__name__
             )
 
@@ -337,7 +337,7 @@ def main() -> None:
     except KeyboardInterrupt:
         pass
     except Exception as exc:
-        print(f"Fiona exited with an unhandled error: {type(exc).__name__}: {exc}", file=sys.stderr)
+        print(f"Nyxa exited with an unhandled error: {type(exc).__name__}: {exc}", file=sys.stderr)
         raise
 
 

@@ -17,15 +17,15 @@ class EventLoggerTests(unittest.TestCase):
     def test_actor_identity_is_html_escaped_and_includes_user_id(self):
         class User:
             id = 73
-            first_name = "<Fiona>"
+            first_name = "<Nyxa>"
             last_name = "& Bot"
             username = "name_test"
 
         rendered = NAMESPACE["actor_details"](User())
-        self.assertIn("&lt;Fiona&gt; &amp; Bot", rendered)
+        self.assertIn("&lt;Nyxa&gt; &amp; Bot", rendered)
         self.assertIn("@name_test", rendered)
         self.assertIn("<code>73</code>", rendered)
-        self.assertNotIn("<Fiona>", rendered)
+        self.assertNotIn("<Nyxa>", rendered)
 
     def test_log_sender_normalizes_numeric_chat_ids_and_survives_api_errors(self):
         class Client:
@@ -63,16 +63,16 @@ class EventLoggerTests(unittest.TestCase):
     def test_lifecycle_and_first_user_start_events_are_wired(self):
         merged = (ROOT / "merged.py").read_text(encoding="utf-8")
         music_start = (ROOT / "music/AoiMusic/plugins/bot/start.py").read_text(encoding="utf-8")
-        self.assertIn("Fiona started", merged)
-        self.assertIn("Fiona stopping", merged)
+        self.assertIn("Nyxa started", merged)
+        self.assertIn("Nyxa stopping", merged)
         self.assertIn("is_first_start = await add_served_user", music_start)
-        self.assertIn("New user started Fiona", music_start)
+        self.assertIn("New user started Nyxa", music_start)
 
     def test_group_join_and_leave_events_are_logged_once_to_both_configured_loggers(self):
         music_handler = (ROOT / "music/AoiMusic/plugins/misc/bot_add_left.py").read_text(encoding="utf-8")
         waifu_handler = (ROOT / "waifu/aoiwaifu/modules/joinlog.py").read_text(encoding="utf-8")
-        self.assertIn("Fiona added to a group", music_handler)
-        self.assertIn("Fiona left a group", music_handler)
+        self.assertIn("Nyxa added to a group", music_handler)
+        self.assertIn("Nyxa left a group", music_handler)
         merged = (ROOT / "merged.py").read_text(encoding="utf-8")
         self.assertIn("[aoiwaifu.GLOG, config.LOGGER_ID]", merged)
         self.assertIn("GLOG", music_handler)

@@ -1,4 +1,4 @@
-"""Static cross-module import consistency check for Fiona.
+"""Static cross-module import consistency check for Nyxa.
 
 The deploy crashed on: ``from AoiMusic.core.userbot import ... userbot`` —
 the module exists, the name doesn't. The plugins are glob-imported at boot,

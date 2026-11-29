@@ -1,6 +1,6 @@
 """Render modern collector profile cards with a blurred user/favourite image.
 
-Design v2: wide 16:9 canvas, Fiona-palette (deep purple/navy + gold accents),
+Design v2: wide 16:9 canvas, Nyxa-palette (deep purple/navy + gold accents),
 a glass stats panel on the left and a portrait + top-rarities rail on the
 right. Emoji are intentionally avoided in the artwork — rarity chips are
 coloured-dot legends so the render is portable across fonts.
@@ -268,7 +268,7 @@ def build_profile_card(stats: dict, featured_image: bytes | None = None,
     draw = ImageDraw.Draw(image)
 
     # --- left panel: identity ---
-    draw.text((88, 96), _track("FIONA · COLLECTOR PROFILE"), font=_font(19, True), fill="#f2c96b")
+    draw.text((88, 96), _track("NYXA · COLLECTOR PROFILE"), font=_font(19, True), fill="#f2c96b")
 
     avatar_cx, avatar_cy, avatar_radius = 152, 214, 56
     avatar_image = profile_image if (profile_image is not None and profile_image is not featured_image) else None
@@ -439,7 +439,7 @@ def build_profile_card(stats: dict, featured_image: bytes | None = None,
                 draw.rounded_rectangle((bar_left, bar_y, fill_right, bar_y + 4), radius=2, fill=dot_color)
 
     output = BytesIO()
-    output.name = "fiona-profile.png"
+    output.name = "nyxa-profile.png"
     image.convert("RGB").save(output, format="PNG", optimize=True)
     output.seek(0)
     return output

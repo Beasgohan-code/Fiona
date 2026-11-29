@@ -126,14 +126,14 @@ class CatboxUploadTests(unittest.TestCase):
     def test_chat_destination_numeric_ids_are_parsed_as_integer_peers(self):
         parse_target = load_chat_target_parser()
         self.assertEqual(parse_target("-1001234567890"), -1001234567890)
-        self.assertEqual(parse_target("@fiona_characters"), "@fiona_characters")
+        self.assertEqual(parse_target("@nyxa_characters"), "@nyxa_characters")
 
     def test_invalid_positive_or_phone_destination_is_rejected_before_upload(self):
         validate_target = load_character_channel_validator()
         self.assertIn("numeric chat ID", validate_target(123456789))
         self.assertIn("phone number", validate_target("+123456789"))
         self.assertEqual(validate_target(-1001234567890), "")
-        self.assertEqual(validate_target("@fiona_characters"), "")
+        self.assertEqual(validate_target("@nyxa_characters"), "")
 
     def test_phone_resolution_failure_has_actionable_channel_setup_guidance(self):
         format_error = load_character_upload_error_formatter()

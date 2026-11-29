@@ -1,5 +1,5 @@
 """
-Central localization engine for Fiona and its mini apps.
+Central localization engine for Nyxa and its mini apps.
 Supports:
   1. en - 🇺🇸 English
   2. ru - 🇷🇺 Русский

@@ -1,7 +1,7 @@
 """Telegram-only persistent audio cache backed by a private Store channel.
 
 The Store channel is both the file vault and the search index: uploads carry a
-``#FionaMediaCache`` marker plus the YouTube video id, and later playback
+``#NyxaMediaCache`` marker plus the YouTube video id, and later playback
 searches that channel before falling back to the normal download providers.
 MongoDB is deliberately not used for this cache.
 """
@@ -19,7 +19,7 @@ import config
 from AoiMusic import app
 
 
-_MARKER = "#FionaMediaCache"
+_MARKER = "#NyxaMediaCache"
 _VIDEO_ID_RE = re.compile(r"[^A-Za-z0-9_-]")
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
 _SUPPORTED_AUDIO_EXTS = {
@@ -83,7 +83,7 @@ def _message_has_video(message: Any, video_id: str) -> bool:
 
 
 def message_file_id(message: Any) -> tuple[str, str] | None:
-    """Return (file_id, file_name) for audio-like messages stored by Fiona."""
+    """Return (file_id, file_name) for audio-like messages stored by Nyxa."""
     audio = getattr(message, "audio", None)
     if audio and getattr(audio, "file_id", None):
         file_name = _clean_text(getattr(audio, "file_name", "") or f"{_video_id(getattr(audio, 'file_unique_id', 'audio'))}.mp3", 120)

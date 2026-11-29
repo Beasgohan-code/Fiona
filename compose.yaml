@@ -1,5 +1,5 @@
 services:
-  fiona:
+  nyxa:
     build:
       context: .
       dockerfile: Dockerfile

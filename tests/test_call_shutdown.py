@@ -14,8 +14,8 @@ class CallShutdownTests(unittest.TestCase):
 
         self.assertIn("await shutdown_step(\"voice calls\", AoiCall.stop, timeout=25)", merged)
         self.assertIn("await shutdown_step(\"assistant sessions\", userbot.stop, timeout=20)", merged)
-        self.assertIn("Fiona exited with an unhandled error:", merged)
-        self.assertNotIn("Fiona could not start:", merged)
+        self.assertIn("Nyxa exited with an unhandled error:", merged)
+        self.assertNotIn("Nyxa could not start:", merged)
         self.assertNotIn("call.stop() for call in AoiCall.calls", merged)
         self.assertIn("async def stop(self):", call_module)
         self.assertIn("self.stop_stream(chat_id)", call_module)

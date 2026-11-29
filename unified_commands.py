@@ -1,14 +1,14 @@
-"""Curated Telegram command menus for the combined Fiona bot.
+"""Curated Telegram command menus for the combined Nyxa bot.
 
 Keeping these lists centralized prevents commands from being advertised twice
 when music and collection features share one bot token.
 """
 
 PRIVATE_COMMANDS = (
-    ("start", "Open Fiona home"),
+    ("start", "Open Nyxa home"),
     ("help", "Browse music, moderation, and collection help"),
     ("ping", "Check bot and voice-service status"),
-    ("server", "View Fiona community stats"),
+    ("server", "View Nyxa community stats"),
     ("play", "Play audio in a voice chat"),
     ("queue", "Show the current queue"),
     ("song", "Find or download a song"),
@@ -18,7 +18,7 @@ PRIVATE_COMMANDS = (
     ("claimlist", "List characters you have collected"),
     ("wishlist", "View or add to your character wishlist"),
     ("unwish", "Remove a character from your wishlist"),
-    ("search", "Search Fiona's character catalog"),
+    ("search", "Search Nyxa's character catalog"),
     ("profile", "View a collector profile"),
     ("hstats", "View detailed collector stats"),
     ("me", "Open your collector profile"),

@@ -1,4 +1,4 @@
-"""Shared Telegram event-log helpers for Fiona's Music and Waifu features."""
+"""Shared Telegram event-log helpers for Nyxa's Music and Waifu features."""
 from __future__ import annotations
 
 import html
@@ -49,7 +49,7 @@ async def send_event_log(
     destination: int | str | None,
     text: str,
     *,
-    logger_name: str = "Fiona.EventLog",
+    logger_name: str = "Nyxa.EventLog",
 ) -> bool:
     """Best-effort send to the configured log chat; event logging never breaks handlers."""
     target = _normalized_target(destination)
@@ -77,7 +77,7 @@ async def send_event_logs(
     destinations: list[int | str | None] | tuple[int | str | None, ...],
     text: str,
     *,
-    logger_name: str = "Fiona.EventLog",
+    logger_name: str = "Nyxa.EventLog",
 ) -> int:
     """Send once to each configured unique destination and return success count."""
     unique: list[int | str] = []

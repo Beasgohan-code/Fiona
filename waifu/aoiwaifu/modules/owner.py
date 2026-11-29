@@ -1,4 +1,4 @@
-"""Interactive owner-only Richgram overview of Fiona's admin tools."""
+"""Interactive owner-only Richgram overview of Nyxa's admin tools."""
 
 import html
 
@@ -74,7 +74,7 @@ def _page_markup():
 
 def _home_text(owner_name):
     return rich_card(
-        "Fiona owner tools",
+        "Nyxa owner tools",
         f"Welcome, <b>{owner_name}</b>. Choose a section for command syntax and safety notes.\n\n"
         "Restricted commands continue to enforce their own owner or Sudo checks. Use <code>/help</code> for the public command guide.",
         "👑",

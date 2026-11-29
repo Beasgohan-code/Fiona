@@ -151,6 +151,6 @@ async def stats(client: Client, message: Message):
     )
     await reply_panel(
         message,
-        premium_text(tr_panel(rich_card("Fiona community", body, "📊"), lang)),
+        premium_text(tr_panel(rich_card("Nyxa community", body, "📊"), lang)),
         parse_mode=enums.ParseMode.HTML,
     )

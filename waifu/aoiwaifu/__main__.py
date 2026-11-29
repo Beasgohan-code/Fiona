@@ -46,7 +46,7 @@ async def _async_main() -> None:
     if inspect.isawaitable(start_res):
         await start_res
 
-    LOGGER("Fiona").info("🌸 Fiona bot started successfully — anime character catcher is online.")
+    LOGGER("Nyxa").info("🌸 Nyxa bot started successfully — anime character catcher is online.")
     await asyncio.to_thread(send_start_message)
 
     try:
@@ -71,7 +71,7 @@ def main() -> None:
     for admin_module_name in ALL_ADMIN_MODULES:
         importlib.import_module("aoiwaifu.admin." + admin_module_name)
 
-    LOGGER("Fiona").info(
+    LOGGER("Nyxa").info(
         "🌸 Loaded %d user modules and %d admin modules successfully!",
         len(ALL_MODULES),
         len(ALL_ADMIN_MODULES),

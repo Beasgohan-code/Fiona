@@ -472,7 +472,7 @@ async def _ensure_reaper() -> None:
     if _reaper_task is not None and not _reaper_task.done():
         return
     try:
-        _reaper_task = asyncio.create_task(_reaper_loop(), name="fiona-auction-reaper")
+        _reaper_task = asyncio.create_task(_reaper_loop(), name="nyxa-auction-reaper")
     except RuntimeError:
         pass
 
@@ -670,7 +670,7 @@ def _try_start_reaper_on_import() -> None:
     except RuntimeError:
         return
     if _reaper_task is None or _reaper_task.done():
-        _reaper_task = loop.create_task(_reaper_loop(), name="fiona-auction-reaper")
+        _reaper_task = loop.create_task(_reaper_loop(), name="nyxa-auction-reaper")
 
 
 _try_start_reaper_on_import()

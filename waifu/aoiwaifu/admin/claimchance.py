@@ -1,4 +1,4 @@
-"""Summon-compatible controls for Fiona's weighted daily character claims."""
+"""Summon-compatible controls for Nyxa's weighted daily character claims."""
 
 import html
 import math
@@ -76,7 +76,7 @@ async def list_claim_weights(client, message):
         message,
         rich_card(
             "Daily claim weights",
-            "Weights are percentages of the daily-claim pool. For each claim, Fiona excludes "
+            "Weights are percentages of the daily-claim pool. For each claim, Nyxa excludes "
             "rarities without eligible characters before drawing; 0 disables a rarity.\n\n"
             + rich_table(("RARITY", "WEIGHT", "ODDS"), rows),
             "🎁",

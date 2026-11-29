@@ -42,7 +42,7 @@ async def request_remove_all(client, message):
         {"characters": 1, "first_name": 1, "username": 1},
     )
     if not user:
-        await reply_notice(message, "No Fiona collector profile was found for that user ID.")
+        await reply_notice(message, "No Nyxa collector profile was found for that user ID.")
         return
 
     _prune_pending()

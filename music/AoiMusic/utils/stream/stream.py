@@ -216,7 +216,7 @@ def _youtube_download_error_hint(exc: Exception) -> str:
         "not available in your country",
     )
     if any(term in detail for term in unavailable_errors):
-        return "This video is unavailable to Fiona (private, removed, or region restricted). Try another track."
+        return "This video is unavailable to Nyxa (private, removed, or region restricted). Try another track."
     if "requested format is not available" in detail or "no video formats found" in detail:
         return (
             "YouTube returned no compatible format for this track, even after alternate client retries. "
@@ -251,7 +251,7 @@ async def play_youtube_source(vidid, video, mystic, play, instant=True, title=""
     if not video:
         cached_path = await download_cached_audio(vidid)
         if cached_path:
-            await _update_play_status(mystic, "⚡ Loading this track from Fiona’s Store…")
+            await _update_play_status(mystic, "⚡ Loading this track from Nyxa’s Store…")
             try:
                 await play(cached_path)
                 return cached_path
@@ -375,7 +375,7 @@ def _play_source_tag(stream_link) -> str | None:
         return None
     s = str(stream_link)
     if s.startswith("downloads/store_"):
-        return "Fiona Store"
+        return "Nyxa Store"
     if s.startswith("downloads/shizumusic/"):
         return "ShizuMusic API"
     if (

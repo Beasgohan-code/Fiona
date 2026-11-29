@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 user_shop_state = {}
 shop_claim_locks = set()
 SHOP_IMAGE_URL = WAIFU_SHOP_IMAGE
-# Summon-bot's configured purchase prices, keyed by Fiona's canonical rarity names.
+# Summon-bot's configured purchase prices, keyed by Nyxa's canonical rarity names.
 RARITY_PRICE = {
     "⚪ Common": 15000,
     "🔵 Rare": 25000,

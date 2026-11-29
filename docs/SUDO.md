@@ -1,6 +1,6 @@
-# Sudo & staff powers in Fiona
+# Sudo & staff powers in Nyxa
 
-Fiona has **two separate sudo systems** (one in the waifu collector package,
+Nyxa has **two separate sudo systems** (one in the waifu collector package,
 one in the music package). They do not share state. This page explains both.
 
 ---
@@ -35,7 +35,7 @@ All four commands require the `VIP` power (or `OWNER_ID`):
   invariant below.
 - **`/waifusudolist`** — owner-only; lists every sudo user with their enabled
   powers. (The music package owns the name `/sudolist` — it lists music
-  sudoers, so Fiona keeps this one prefixed to avoid a command collision in
+  sudoers, so Nyxa keeps this one prefixed to avoid a command collision in
   the merged bot.)
 
 ### What each power unlocks

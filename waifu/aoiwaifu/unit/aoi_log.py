@@ -6,13 +6,13 @@ from aoiwaifu import TOKEN, OWNER_ID, OWNER_USERNAME, WAIFU_START_IMAGE
 
 logger = logging.getLogger(__name__)
 CHAT_ID = OWNER_ID
-BOT_NAME = "Fiona"
+BOT_NAME = "Nyxa"
 IMAGE_URL = WAIFU_START_IMAGE
 
 def send_start_message():
     url = f"https://api.telegram.org/bot{TOKEN}/sendPhoto"
     caption = (
-        f"🌸 *Fiona is now online and operational\\!*\n\n"
+        f"🌸 *Nyxa is now online and operational\\!*\n\n"
         f"👑 *Owner ID:* `{OWNER_ID}`\n"
         f"🚀 *Status:* All modules loaded successfully\\!"
     )

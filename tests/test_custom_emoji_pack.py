@@ -30,7 +30,7 @@ class CustomEmojiPackTests(unittest.TestCase):
             "🎵": "5463107823946717464",
             "🔍": "5039649904264217620",
             "📂": "5341492148468465410",
-            # emoji_pack_fiona.json (user-supplied, November 2026)
+            # emoji_pack_nyxa.json (user-supplied, November 2026)
             "🛸": "5319139188744936824",
             "💮": "5389041512359145990",
             "🌌": "5319290706601204434",

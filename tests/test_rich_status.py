@@ -9,7 +9,7 @@ RICH_MSG = ROOT / "music/AoiMusic/utils/rich_msg.py"
 
 
 class RichStatusTests(unittest.TestCase):
-    def test_fiona_notice_uses_native_richgram_and_keeps_editable_message_result(self):
+    def test_nyxa_notice_uses_native_richgram_and_keeps_editable_message_result(self):
         ui_file = ROOT / "waifu/aoiwaifu/unit/rich_ui.py"
         tree = ast.parse(ui_file.read_text(encoding="utf-8"))
         rich_reply_helper = next(
@@ -38,7 +38,7 @@ class RichStatusTests(unittest.TestCase):
         namespace = {
             "send_rich": send_rich,
             "edit_rich": edit_rich,
-            "richgram_notice_card": lambda text, **kwargs: f"<h4>Fiona</h4><blockquote>{text}</blockquote>",
+            "richgram_notice_card": lambda text, **kwargs: f"<h4>Nyxa</h4><blockquote>{text}</blockquote>",
             "notice_card": lambda text, **kwargs: text,
             "ParseMode": types.SimpleNamespace(HTML="html"),
             "SimpleNamespace": types.SimpleNamespace,

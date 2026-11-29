@@ -18,7 +18,7 @@ GUARD = ROOT / "music" / "AoiMusic" / "utils" / "stream" / "call_guard.py"
 
 import importlib.util
 
-_spec = importlib.util.spec_from_file_location("fiona_call_guard_test", GUARD)
+_spec = importlib.util.spec_from_file_location("nyxa_call_guard_test", GUARD)
 _guard = importlib.util.module_from_spec(_spec)
 assert _spec.loader is not None
 _spec.loader.exec_module(_guard)

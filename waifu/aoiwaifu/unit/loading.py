@@ -2,7 +2,7 @@
 
 Summon-bot flashes "⏳ Loading…", edits it to "⚡ Connecting…", then "🚀
 Ready!" right before the real card lands. This module ports that beat to
-Fiona, using the bot's premium emoji pipeline and plain bold text.
+Nyxa, using the bot's premium emoji pipeline and plain bold text.
 
 Contract: best effort. Every step is optional — a failure to send/edit/
 delete never raises, because a cosmetic animation must never break the

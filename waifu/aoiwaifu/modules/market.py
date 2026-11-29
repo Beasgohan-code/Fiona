@@ -140,7 +140,7 @@ async def _market_caption(user_id: int) -> str:
     owned = await _owned_map(user_id, inventory)
     premium_until = await store_db.get_premium_until(user_id)
     caption = rich_card(
-        "Fiona Market",
+        "Nyxa Market",
         _market_text(int(doc.get("balance", 0) or 0), owned, premium_until),
         "🏪",
     )

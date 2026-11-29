@@ -8,7 +8,7 @@ ATOMIC_IO = ROOT / "music" / "AoiMusic" / "utils" / "atomic_io.py"
 
 import importlib.util
 
-_spec = importlib.util.spec_from_file_location("fiona_atomic_io_test", ATOMIC_IO)
+_spec = importlib.util.spec_from_file_location("nyxa_atomic_io_test", ATOMIC_IO)
 _module = importlib.util.module_from_spec(_spec)
 assert _spec.loader is not None
 _spec.loader.exec_module(_module)
@@ -29,8 +29,8 @@ class AtomicIoTests(unittest.TestCase):
 
     def test_atomic_write_text_round_trip_creates_parents(self):
         target = self.dir / "nested" / "state.txt"
-        atomic_write_text(target, "hello fiona")
-        self.assertEqual(target.read_text(), "hello fiona")
+        atomic_write_text(target, "hello nyxa")
+        self.assertEqual(target.read_text(), "hello nyxa")
         # No temp artifacts should remain behind
         leftovers = [p.name for p in self.dir.rglob("*.part")]
         self.assertEqual(leftovers, [])

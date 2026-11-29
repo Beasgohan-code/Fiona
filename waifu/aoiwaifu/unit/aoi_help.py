@@ -1,4 +1,4 @@
-"""Interactive help menu definitions for Fiona."""
+"""Interactive help menu definitions for Nyxa."""
 
 HELP_DATA = {
     "guess": {
@@ -32,7 +32,7 @@ HELP_DATA = {
             "• `/achievements` — Track collection, rarity, coin, and referral milestones\n"
             "• `/ctop` — Top collectors in the current group\n"
             "• `/TopGroups` — Top 10 groups globally\n"
-            "• `/server` — View Fiona community totals"
+            "• `/server` — View Nyxa community totals"
         ),
     },
     "balance": {

@@ -5,7 +5,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WAIFU = ROOT / "waifu" / "aoiwaifu"
 
 
-class FionaRichUiTests(unittest.TestCase):
+class NyxaRichUiTests(unittest.TestCase):
     def test_search_results_are_visual_cards_with_pagination_and_inline_bridge(self):
         source = (WAIFU / "modules" / "sips.py").read_text(encoding="utf-8")
         self.assertIn("reply_photo_panel(", source)

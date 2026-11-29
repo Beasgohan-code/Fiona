@@ -393,6 +393,52 @@ def _wrap_callback_answer(func):
     return wrapper
 
 
+# Extra prefixes accepted by every command, in addition to "/". The word
+# prefix lets users address the bot by name, e.g. "nyxa play believer".
+# Mirror of AoiMusic.errors_compat.EXTRA_COMMAND_PREFIXES (kept local so a
+# standalone waifu deployment works without the music package).
+EXTRA_COMMAND_PREFIXES = (
+    ".", "!", "?", ",", ";", "-", "+", "*",
+    "nyxa ", "Nyxa ", "NYXA ",
+)
+
+_PREFIX_PATCHED = False
+
+
+def install_command_prefix_patch():
+    """Make pyrogram.filters.command also accept EXTRA_COMMAND_PREFIXES.
+
+    Preserves callers that pass None/"" (no-prefix semantics) and unions the
+    extras into any explicit list. Idempotent; safe to call after the music
+    package installed its own wrapper (union is set-based).
+    """
+    global _PREFIX_PATCHED
+    if _PREFIX_PATCHED:
+        return
+    _PREFIX_PATCHED = True
+    try:
+        import pyrogram.filters as _filters
+    except Exception as exc:  # pragma: no cover - defensive
+        logger.debug("command prefix patch not installed: %s", exc)
+        return
+    _original_command = _filters.command
+
+    def _command(commands, prefixes="/", case_sensitive=False):
+        if prefixes == "" or prefixes is None:
+            return _original_command(commands, prefixes=prefixes, case_sensitive=case_sensitive)
+        if isinstance(prefixes, str):
+            base = {prefixes}
+        else:
+            try:
+                base = set(prefixes)
+            except TypeError:
+                base = {"/"}
+        base |= set(EXTRA_COMMAND_PREFIXES)
+        return _original_command(commands, prefixes=sorted(base), case_sensitive=case_sensitive)
+
+    _filters.command = _command
+
+
 _PATCHED = False
 
 def install_parse_mode_guard():

@@ -16,7 +16,7 @@ def _group_event_text(message: Message, *, added: bool, actor: str, members: int
     public_name = f"@{escape(username)}" if username else "Private group"
     link = f'\n<b>Link:</b> <a href="https://t.me/{escape(username, quote=True)}">Open group</a>' if username else ""
     member_line = f"\n<b>Members:</b> {members}" if members is not None else ""
-    heading = "➕ Fiona added to a group" if added else "➖ Fiona left a group"
+    heading = "➕ Nyxa added to a group" if added else "➖ Nyxa left a group"
     return (
         f"<b>{heading}</b>\n\n"
         f"<b>Group:</b> {title}\n"
@@ -35,7 +35,7 @@ async def _event_destinations():
         if LOGGER_ID and await is_on_off(LOG):
             destinations.append(LOGGER_ID)
     except Exception as exc:
-        LOGGER("Fiona.GroupEvents").warning(
+        LOGGER("Nyxa.GroupEvents").warning(
             "Could not read Music log setting (%s); still sending to GLOG.",
             type(exc).__name__,
         )
@@ -64,10 +64,10 @@ async def on_bot_added(_, message: Message):
             app,
             await _event_destinations(),
             _group_event_text(message, added=True, actor=adder, members=member_count),
-            logger_name="Fiona.GroupEvents",
+            logger_name="Nyxa.GroupEvents",
         )
     except Exception as exc:
-        LOGGER("Fiona.GroupEvents").warning(
+        LOGGER("Nyxa.GroupEvents").warning(
             "Could not prepare group-added log (%s).", type(exc).__name__
         )
 
@@ -77,7 +77,7 @@ async def on_bot_added(_, message: Message):
             userbot = await get_assistant(message.chat.id)
             await userbot.join_chat(username)
         except Exception as exc:
-            LOGGER("Fiona.GroupEvents").warning(
+            LOGGER("Nyxa.GroupEvents").warning(
                 "Assistant could not join group %s (%s).", message.chat.id, type(exc).__name__
             )
 
@@ -103,23 +103,23 @@ async def on_bot_kicked(_, message: Message):
             app,
             await _event_destinations(),
             _group_event_text(message, added=False, actor=remover),
-            logger_name="Fiona.GroupEvents",
+            logger_name="Nyxa.GroupEvents",
         )
     except Exception as exc:
-        LOGGER("Fiona.GroupEvents").warning(
+        LOGGER("Nyxa.GroupEvents").warning(
             "Could not prepare group-left log (%s).", type(exc).__name__
         )
 
     try:
         await delete_served_chat(message.chat.id)
     except Exception as exc:
-        LOGGER("Fiona.GroupEvents").warning(
+        LOGGER("Nyxa.GroupEvents").warning(
             "Could not delete served-chat record %s (%s).", message.chat.id, type(exc).__name__
         )
     try:
         userbot = await get_assistant(message.chat.id)
         await userbot.leave_chat(message.chat.id)
     except Exception as exc:
-        LOGGER("Fiona.GroupEvents").warning(
+        LOGGER("Nyxa.GroupEvents").warning(
             "Assistant could not leave group %s (%s).", message.chat.id, type(exc).__name__
         )

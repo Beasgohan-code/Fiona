@@ -1,4 +1,4 @@
-# Render Blueprint for the unified Fiona bot.
+# Render Blueprint for the unified Nyxa bot.
 # Choose a paid always-on instance for reliable long-running Telegram polling.
 # The optional public self-ping is best-effort; an always-on paid plan is recommended.
 services:

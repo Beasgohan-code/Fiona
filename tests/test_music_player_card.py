@@ -35,7 +35,7 @@ class MusicPlayerCardTests(unittest.TestCase):
             "AoiMusic.utils.rich_msg": rich_msg,
         }
         module_path = ROOT / "music/AoiMusic/utils/thumbnails.py"
-        spec = importlib.util.spec_from_file_location("fiona_music_thumbnails_test", module_path)
+        spec = importlib.util.spec_from_file_location("nyxa_music_thumbnails_test", module_path)
         cls.module = importlib.util.module_from_spec(spec)
         with patch.dict(sys.modules, cls._stubs):
             spec.loader.exec_module(cls.module)
@@ -54,9 +54,9 @@ class MusicPlayerCardTests(unittest.TestCase):
             Image.new("RGB", (480, 320), "#c53991").save(cover)
             result = self.module._render_pillow_card(
                 "A long title for an atmospheric player card",
-                "Fiona Artist",
+                "Nyxa Artist",
                 "03:42",
-                "Requested by Fiona",
+                "Requested by Nyxa",
                 cover,
                 None,
                 output,
@@ -73,7 +73,7 @@ class MusicPlayerCardTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp) / "player.png"
             result = self.module._render_pillow_card(
-                "Track without artwork", "Fiona", "Live", "Listener", None, None, output
+                "Track without artwork", "Nyxa", "Live", "Listener", None, None, output
             )
             with Image.open(result) as card:
                 self.assertEqual(card.size, (1280, 720))

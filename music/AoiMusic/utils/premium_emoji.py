@@ -186,7 +186,7 @@ PREMIUM_EMOJIS: Dict[str, Tuple[str, str]] = {
     "CROWN": ("6066440932490748910", "👑"),
     "LEVEL_UP": ("6068972704042591222", "📈"),
     "TOP_ICON": ("6069147178499056826", "🏆"),
-    # Fiona-supplied pack (November 2026) — semantic aliases. Glyphs that are
+    # Nyxa-supplied pack (November 2026) — semantic aliases. Glyphs that are
     # already mapped resolve here too via the supplied-pack fallback loop.
     "UFO": ("5319139188744936824", "🛸"),
     "GREEN_CIRCLE": ("5188234920639632382", "🟢"),

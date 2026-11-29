@@ -252,7 +252,7 @@ class MergedCommandTests(unittest.TestCase):
         self.assertNotIn("rich_table(('ID', 'RARITY', 'CHARACTER', 'OWNED'), rows)", harem)
         self.assertIn("rich_table(\n            ('RARITY', 'CHARACTERS')", profile)
 
-    def test_summon_compatible_commands_use_fiona_handlers_and_menu(self):
+    def test_summon_compatible_commands_use_nyxa_handlers_and_menu(self):
         registered = set(commands_in_tree(WAIFU, is_music=False))
         for name in ("spin", "achievements", "ach", "badges", "me", "hstats", "rarities", "server", "search", "claimlist", "summon", "streak", "panel", "pincharacter", "unpincharacter", "pinnedcharacters", "hpin", "hunpin", "pinlist", "fav"):
             self.assertIn(name, registered)
@@ -301,12 +301,12 @@ class MergedCommandTests(unittest.TestCase):
                 self.assert_nonempty = os.path.getsize(document) > 0
 
         empty_message = FakeMessage()
-        asyncio.run(send_export(empty_message, [], "en", "Nothing to export.", "fiona-empty-"))
+        asyncio.run(send_export(empty_message, [], "en", "Nothing to export.", "nyxa-empty-"))
         self.assertEqual(notices, ["Nothing to export."])
         self.assertIsNone(empty_message.sent_path)
 
         populated_message = FakeMessage()
-        asyncio.run(send_export(populated_message, ["Group One (-1001)", "Group Two (-1002)"], "en", "Empty.", "fiona-groups-"))
+        asyncio.run(send_export(populated_message, ["Group One (-1001)", "Group Two (-1002)"], "en", "Empty.", "nyxa-groups-"))
         self.assertEqual(populated_message.content, "Group One (-1001)\nGroup Two (-1002)")
         self.assertTrue(populated_message.assert_nonempty)
         self.assertFalse(os.path.exists(populated_message.sent_path))
@@ -372,7 +372,7 @@ class MergedCommandTests(unittest.TestCase):
     def test_collection_ui_uses_open_rich_layouts_without_box_art(self):
         ui = (WAIFU / "unit/rich_ui.py").read_text(encoding="utf-8")
         self.assertIn("<table>", ui)  # rich_table emits a real rich <table> now
-        self.assertIn("borderless Fiona panel", ui)
+        self.assertIn("borderless Nyxa panel", ui)
         forbidden = re.compile(r"[╭╮╯╰╔╗╚╝┏┓┗┛┌┐└┘├┤┬┴┼╋━═─│〔〕]")
         for source in list((WAIFU / "modules").glob("*.py")) + list((WAIFU / "admin").glob("*.py")):
             contents = source.read_text(encoding="utf-8")

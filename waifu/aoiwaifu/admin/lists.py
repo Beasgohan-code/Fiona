@@ -55,7 +55,7 @@ async def send_users_document(client: Client, message: Message):
         lines,
         lang,
         "There are no user records to export yet.",
-        "fiona-users-",
+        "nyxa-users-",
     )
 
 
@@ -75,5 +75,5 @@ async def send_groups_document(client: Client, message: Message):
         lines,
         lang,
         "There are no group records to export yet.",
-        "fiona-groups-",
+        "nyxa-groups-",
     )

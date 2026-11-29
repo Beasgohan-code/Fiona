@@ -84,7 +84,7 @@ def format_character_upload_error(error: Exception) -> str:
             "Telegram is treating the configured character destination as a phone number, "
             "which bots cannot resolve. Set CHARA_CHANNEL_ID (or GLOG) to the channel's "
             "numeric chat ID, usually beginning with -100, or its public @channel username; "
-            "do not use a phone number. Ensure Fiona can post in that channel."
+            "do not use a phone number. Ensure Nyxa can post in that channel."
         )
     return detail
 

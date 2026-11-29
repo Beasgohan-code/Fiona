@@ -1,4 +1,4 @@
-"""Show catalog counts for Fiona's active canonical rarity options."""
+"""Show catalog counts for Nyxa's active canonical rarity options."""
 
 from aoiwaifu.unit.rich_ui import (
     reply_panel,

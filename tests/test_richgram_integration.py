@@ -51,7 +51,7 @@ class RichMessageIntegrationTests(unittest.TestCase):
         self.assertIn("common_kw[\"reply_markup\"] = reply_markup", src)
 
     def test_no_kurigram_or_richgram_dependency(self):
-        # Fiona's rule: full cbgram stack. richgram pulls Kurigram at install
+        # Nyxa's rule: full cbgram stack. richgram pulls Kurigram at install
         # time which clobbers cbgram's pyrogram package, so the rich lanes go
         # through cbgram directly.
         merged = (ROOT / "requirements" / "merged.txt").read_text(encoding="utf-8")

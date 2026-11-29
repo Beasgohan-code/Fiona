@@ -1,4 +1,4 @@
-"""Threaded HTTP liveness/readiness endpoints for the unified Fiona process.
+"""Threaded HTTP liveness/readiness endpoints for the unified Nyxa process.
 
 The health server runs alongside the Telegram clients in the same process.
 It exposes separate liveness/readiness checks and can optionally self-ping its
@@ -18,7 +18,7 @@ from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 
-log = logging.getLogger("fiona.keepalive")
+log = logging.getLogger("nyxa.keepalive")
 _started_at = time.monotonic()
 _last_heartbeat = _started_at
 _ready = False
@@ -117,7 +117,7 @@ def _self_ping_snapshot() -> dict[str, Any]:
 
 def _self_ping_loop(stop_event: threading.Event, target: str, timeout: int) -> None:
     """Periodically request this service's public liveness URL, if enabled."""
-    request = Request(target, headers={"User-Agent": "Fiona-KeepAlive/1.0"})
+    request = Request(target, headers={"User-Agent": "Nyxa-KeepAlive/1.0"})
     # Render's edge cannot route to a freshly booted instance for a few seconds;
     # pinging immediately just logs a spurious failure at every start.
     stop_event.wait(_self_ping_start_delay())
@@ -137,7 +137,7 @@ def _self_ping_loop(stop_event: threading.Event, target: str, timeout: int) -> N
             with _state_lock:
                 _self_ping_state["consecutive_failures"] += 1
                 _self_ping_state["last_error"] = type(exc).__name__
-            log.warning("Fiona self-ping failed (%s: %s)", type(exc).__name__, detail)
+            log.warning("Nyxa self-ping failed (%s: %s)", type(exc).__name__, detail)
         stop_event.wait(_self_ping_interval())
 
 
@@ -185,7 +185,7 @@ def _health_snapshot() -> tuple[int, dict[str, Any]]:
         status = "ok"
     return (200 if ok else 503), {
         "ok": ok,
-        "bot": "Fiona",
+        "bot": "Nyxa",
         "ready": ready,
         "status": status,
         "uptime_seconds": max(0, int(now - _started_at)),
@@ -205,7 +205,7 @@ def _liveness_snapshot() -> dict[str, Any]:
         components = dict(_components)
     return {
         "ok": True,
-        "bot": "Fiona",
+        "bot": "Nyxa",
         "status": "live",
         "uptime_seconds": max(0, int(now - _started_at)),
         "heartbeat_age_seconds": round(heartbeat_age, 3),
@@ -223,24 +223,24 @@ def _watchdog_loop(stop_event: threading.Event) -> None:
         is_stale = snapshot["status"] == "stale"
         if is_stale and not stale:
             log.warning(
-                "Fiona heartbeat is stale (%.3fs old; threshold %ss)",
+                "Nyxa heartbeat is stale (%.3fs old; threshold %ss)",
                 snapshot["heartbeat_age_seconds"],
                 snapshot["heartbeat_timeout_seconds"],
             )
         elif stale and not is_stale and snapshot["ready"]:
-            log.info("Fiona heartbeat recovered (age %.3fs)", snapshot["heartbeat_age_seconds"])
+            log.info("Nyxa heartbeat recovered (age %.3fs)", snapshot["heartbeat_age_seconds"])
         stale = is_stale
 
         current_unhealthy = set(snapshot["unhealthy_components"])
         for name in sorted(current_unhealthy - unhealthy_components):
-            log.warning("Fiona critical component is unhealthy: %s", name)
+            log.warning("Nyxa critical component is unhealthy: %s", name)
         for name in sorted(unhealthy_components - current_unhealthy):
-            log.info("Fiona critical component recovered: %s", name)
+            log.info("Nyxa critical component recovered: %s", name)
         unhealthy_components = current_unhealthy
 
 
 class _Handler(BaseHTTPRequestHandler):
-    server_version = "FionaHealth/1.1"
+    server_version = "NyxaHealth/1.1"
 
     def _respond(self, include_body: bool = True) -> None:
         path = self.path.split("?", 1)[0]
@@ -258,7 +258,7 @@ class _Handler(BaseHTTPRequestHandler):
             status, payload = _health_snapshot()
 
         if path == "/":
-            body = b"Fiona is running\n"
+            body = b"Nyxa is running\n"
             content_type = "text/plain; charset=utf-8"
         else:
             body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
@@ -315,20 +315,20 @@ def start_server(host: str | None = None, port: int | None = None) -> _HealthSer
     server = _HealthServer((host, port), _Handler)
     thread = threading.Thread(
         target=server.serve_forever,
-        name="fiona-health",
+        name="nyxa-health",
         daemon=True,
     )
-    server._fiona_thread = thread
+    server._nyxa_thread = thread
     thread.start()
     watchdog_stop = threading.Event()
     watchdog_thread = threading.Thread(
         target=_watchdog_loop,
         args=(watchdog_stop,),
-        name="fiona-health-watchdog",
+        name="nyxa-health-watchdog",
         daemon=True,
     )
-    server._fiona_watchdog_stop = watchdog_stop
-    server._fiona_watchdog_thread = watchdog_thread
+    server._nyxa_watchdog_stop = watchdog_stop
+    server._nyxa_watchdog_thread = watchdog_thread
     watchdog_thread.start()
 
     ping_stop = None
@@ -337,13 +337,13 @@ def start_server(host: str | None = None, port: int | None = None) -> _HealthSer
         try:
             target, ping_mode = _self_ping_target(server.server_address[1])
         except ValueError as exc:
-            log.warning("Fiona self-ping disabled: %s", exc)
+            log.warning("Nyxa self-ping disabled: %s", exc)
         else:
             ping_stop = threading.Event()
             ping_thread = threading.Thread(
                 target=_self_ping_loop,
                 args=(ping_stop, target, _self_ping_timeout()),
-                name="fiona-public-self-ping",
+                name="nyxa-public-self-ping",
                 daemon=True,
             )
             with _state_lock:
@@ -353,11 +353,11 @@ def start_server(host: str | None = None, port: int | None = None) -> _HealthSer
                 _self_ping_state["mode"] = ping_mode
             ping_thread.start()
             log.info(
-                "Fiona public self-ping enabled (interval %ss)", _self_ping_interval()
+                "Nyxa public self-ping enabled (interval %ss)", _self_ping_interval()
             )
-    server._fiona_self_ping_stop = ping_stop
-    server._fiona_self_ping_thread = ping_thread
-    log.info("Fiona health endpoints listening on %s:%s", host, server.server_address[1])
+    server._nyxa_self_ping_stop = ping_stop
+    server._nyxa_self_ping_thread = ping_thread
+    log.info("Nyxa health endpoints listening on %s:%s", host, server.server_address[1])
     return server
 
 
@@ -366,21 +366,21 @@ def stop_server(server: _HealthServer | None) -> None:
     if server is None:
         return
     set_ready(False)
-    ping_stop = getattr(server, "_fiona_self_ping_stop", None)
+    ping_stop = getattr(server, "_nyxa_self_ping_stop", None)
     if ping_stop is not None:
         ping_stop.set()
-    ping_thread = getattr(server, "_fiona_self_ping_thread", None)
+    ping_thread = getattr(server, "_nyxa_self_ping_thread", None)
     if ping_thread is not None and ping_thread.is_alive():
         ping_thread.join(timeout=_self_ping_timeout() + 2)
         if ping_thread.is_alive():
-            log.warning("Fiona self-ping thread did not stop before timeout")
-    watchdog_stop = getattr(server, "_fiona_watchdog_stop", None)
+            log.warning("Nyxa self-ping thread did not stop before timeout")
+    watchdog_stop = getattr(server, "_nyxa_watchdog_stop", None)
     if watchdog_stop is not None:
         watchdog_stop.set()
-    watchdog_thread = getattr(server, "_fiona_watchdog_thread", None)
+    watchdog_thread = getattr(server, "_nyxa_watchdog_thread", None)
     if watchdog_thread is not None and watchdog_thread.is_alive():
         watchdog_thread.join(timeout=2)
-    thread = getattr(server, "_fiona_thread", None)
+    thread = getattr(server, "_nyxa_thread", None)
     if thread is not None and thread.is_alive():
         server.shutdown()
         thread.join(timeout=5)

@@ -16,7 +16,7 @@ LOADING = ROOT / "waifu" / "aoiwaifu" / "unit" / "loading.py"
 
 import importlib.util
 
-_spec = importlib.util.spec_from_file_location("fiona_loading_test", LOADING)
+_spec = importlib.util.spec_from_file_location("nyxa_loading_test", LOADING)
 _module = importlib.util.module_from_spec(_spec)
 assert _spec.loader is not None
 _spec.loader.exec_module(_module)

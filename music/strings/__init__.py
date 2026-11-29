@@ -97,7 +97,7 @@ for filename in os.listdir(r"./strings/langs/"):
             languages_present[language_name] = languages[language_name]["name"]
         except KeyError:
             print(
-                "Fiona could not load a language file. Check the files in strings/langs/."
+                "Nyxa could not load a language file. Check the files in strings/langs/."
             )
             sys.exit()
 
@@ -115,9 +115,17 @@ for _command_code in commands:
 
 if not commands:
     print(
-        "Fiona could not load command definitions. Check the files in strings/cmds/."
+        "Nyxa could not load command definitions. Check the files in strings/cmds/."
     )
     sys.exit()
+
+
+# Extra prefixes accepted by every music command, in addition to "/".
+# The word prefix lets users address the bot by name, e.g. "nyxa play believer".
+EXTRA_COMMAND_PREFIXES = (
+    ".", "!", "?", ",", ";", "-", "+", "*",
+    "nyxa ", "Nyxa ", "NYXA ",
+)
 
 
 def command(
@@ -237,6 +245,7 @@ def command(
         prefixes = set()
     else:
         prefixes = set(prefixes) if isinstance(prefixes, list) else {prefixes}
+        prefixes |= set(EXTRA_COMMAND_PREFIXES)
 
     return filters.create(
         func,

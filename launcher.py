@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Load Fiona's shared settings and launch the single combined bot."""
+"""Load Nyxa's shared settings and launch the single combined bot."""
 
 from __future__ import annotations
 
@@ -94,7 +94,7 @@ def environment_errors(mode: str, env: Mapping[str, str]) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Run the unified Fiona bot (music, moderation, and character collection)."
+        description="Run the unified Nyxa bot (music, moderation, and character collection)."
     )
     parser.parse_args(argv)
     mode = "merged"
@@ -129,7 +129,7 @@ def main(argv: list[str] | None = None) -> int:
         os.chdir(component_dir)
         os.execvpe(python, command, env)
     except OSError as exc:
-        print(f"Could not start Fiona: {exc}", file=sys.stderr)
+        print(f"Could not start Nyxa: {exc}", file=sys.stderr)
         return 127
     return 0
 

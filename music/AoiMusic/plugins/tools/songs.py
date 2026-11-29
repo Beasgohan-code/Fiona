@@ -35,7 +35,7 @@ from AoiMusic.utils.rich_msg import (
 )
 
 LOGGER = logging.getLogger(__name__)
-_FALLBACK_THUMB = str(Path(__file__).resolve().parents[3] / "assets" / "fiona_source_audio.jpg")
+_FALLBACK_THUMB = str(Path(__file__).resolve().parents[3] / "assets" / "nyxa_source_audio.jpg")
 
 
 def song_panel_html(_, thumbnail, title, vidid):

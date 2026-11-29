@@ -1,6 +1,6 @@
-"""Mirror sudo identity between the two Fiona staff systems.
+"""Mirror sudo identity between the two Nyxa staff systems.
 
-Fiona ships two sudo subsystems that this module keeps aligned:
+Nyxa ships two sudo subsystems that this module keeps aligned:
 
 - waifu collector: Mongo ``sudo_users`` docs with a granular ``powers`` map,
   plus the static ``SUDO`` env list and the owner/EXTRA_ADMIN_ID bypasses.

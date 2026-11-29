@@ -1,1 +1,1 @@
-"""Fiona 10-language localization package."""
+"""Nyxa 10-language localization package."""

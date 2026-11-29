@@ -122,7 +122,7 @@ def _group_help_view(section: str = "home") -> str:
     body = rich_heading(f"{pe('SETTINGS')} <b>Group management</b>", level=4)
     body += (
         "<blockquote>Choose a section to see the available commands. Admin actions require the "
-        "matching Telegram permission, and Fiona must have the corresponding bot permission.</blockquote>"
+        "matching Telegram permission, and Nyxa must have the corresponding bot permission.</blockquote>"
     )
     buttons = [
         rich_button("Moderation", callback_data="grouphelp:moderation", emoji="BAN_BLOCK", style="danger"),

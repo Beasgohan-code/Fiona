@@ -1,4 +1,4 @@
-"""Fiona core initialization, clients, database handles, and shared state."""
+"""Nyxa core initialization, clients, database handles, and shared state."""
 
 import asyncio
 import logging
@@ -99,7 +99,7 @@ backup_mongo_url = BACKUP_MONGO_URL
 command_filter = f.create(lambda _, __, message: bool(message.text and message.text.startswith("/")))
 application = Application.builder().token(TOKEN).build()
 AOI = Client(
-    "FionaBot",
+    "NyxaBot",
     api_id=API_ID,
     api_hash=API_HASH,
     bot_token=TOKEN,
@@ -180,7 +180,7 @@ from aoiwaifu.unit.aoi_react import *
 from aoiwaifu.unit.aoi_log import *
 from aoiwaifu.unit.aoi_send_img import *
 from aoiwaifu.unit.aoi_rarity import *
-from aoiwaifu.unit.aoi_parse_fix import install_parse_mode_guard, SudoUsersHybrid
+from aoiwaifu.unit.aoi_parse_fix import install_parse_mode_guard, install_command_prefix_patch, SudoUsersHybrid
 
 group_langs = chat_langs_cache
 user_langs = user_langs_cache
@@ -192,4 +192,5 @@ async def PLOG(text: str):
 
 
 install_parse_mode_guard()
+install_command_prefix_patch()
 sudo_users = SudoUsersHybrid(db["sudo_users"], SUDO, OWNER_ID)

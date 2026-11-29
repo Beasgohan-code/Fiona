@@ -257,7 +257,7 @@ async def _owner_money_adjustment(message, *, add: bool):
 
     user = await user_collection.find_one({"id": target_id}, {"balance": 1, "first_name": 1})
     if not user:
-        await reply_notice(message, tr("User not found in Fiona's collection database.", lang))
+        await reply_notice(message, tr("User not found in Nyxa's collection database.", lang))
         return
 
     if add:
@@ -334,7 +334,7 @@ async def give_character_to_user(client: Client, message: Message):
             {"_id": 0, "id": 1, "name": 1, "anime": 1, "rarity": 1, "img_url": 1, "vid_url": 1},
         )
     if not character:
-        await reply_notice(message, tr("That character ID is not in Fiona's catalog.", lang))
+        await reply_notice(message, tr("That character ID is not in Nyxa's catalog.", lang))
         return
 
     new_copy = dict(character)

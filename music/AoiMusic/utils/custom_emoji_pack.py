@@ -1,4 +1,4 @@
-"""Supplemental Telegram custom emoji IDs supplied for Fiona's UI.
+"""Supplemental Telegram custom emoji IDs supplied for Nyxa's UI.
 
 Keys are Unicode emoji fallbacks so the same IDs can be applied to rich text
 and to button icons. Existing emoji IDs remain in the standard registry and
@@ -171,7 +171,7 @@ for _pack_file in (
     "emoji_pack_summon.json",
     "emoji_pack_rijif.json",
     "emoji_pack_news.json",
-    "emoji_pack_fiona.json",
+    "emoji_pack_nyxa.json",
 ):
     _pack_path = Path(__file__).with_name(_pack_file)
     _loaded_entries = json.loads(_pack_path.read_text(encoding="utf-8"))

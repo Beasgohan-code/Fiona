@@ -16,7 +16,7 @@ EXPECTED_KWARGS = {
     "total_dollars": 0,
     "total_coins": 0,
     "history_block": "  <i>none</i>",
-    "ref_link": "https://t.me/FionaBot?start=ref_1",
+    "ref_link": "https://t.me/NyxaBot?start=ref_1",
 }
 
 

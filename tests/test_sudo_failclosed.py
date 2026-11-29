@@ -49,7 +49,7 @@ def load_misc(collection):
 
     config = types.ModuleType("config")
     config.OWNER_ID = list(OWNER_ID)
-    config.MONGO_DB_URI = "mongodb://127.0.0.1:27017/fiona"
+    config.MONGO_DB_URI = "mongodb://127.0.0.1:27017/nyxa"
     config.HEROKU_API_KEY = ""
     config.HEROKU_APP_NAME = ""
 

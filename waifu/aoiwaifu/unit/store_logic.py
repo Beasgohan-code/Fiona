@@ -1,4 +1,4 @@
-"""Pure helpers for Fiona's item store (ported from Summon-bot, Mongo edition).
+"""Pure helpers for Nyxa's item store (ported from Summon-bot, Mongo edition).
 
 No I/O and no third-party imports — everything here is unit-testable and safe
 to import from anywhere. Mongo/asyncio plumbing lives in ``unit/store_db.py``;
@@ -65,7 +65,7 @@ ITEMS = {
 ITEM_ORDER = ("bomb", "lucky", "skip", "magnet", "sshield", "bshield", "xp")
 
 # Rarities that the premium claim boost applies to (Summon-bot HIGH_RARITIES
-# mapped onto Fiona's canonical rarity names).
+# mapped onto Nyxa's canonical rarity names).
 HIGH_RARITY_HINTS = ("legendary", "mythic", "celestial", "luxury", "limited", "special")
 
 COOLDOWN_BOMB = 24 * 3600

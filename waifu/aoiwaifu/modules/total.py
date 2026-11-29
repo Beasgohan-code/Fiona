@@ -32,7 +32,7 @@ async def total_characters(client: Client, message: Message):
     try:
         unique_characters = await _unique_character_total()
         card = rich_card(
-            'Fiona character catalog',
+            'Nyxa character catalog',
             rich_table(('STATISTIC', 'COUNT'), [('Unique characters', f'<b>{unique_characters:,}</b>')]),
             '📚',
         )

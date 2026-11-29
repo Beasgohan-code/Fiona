@@ -1,4 +1,4 @@
-"""Daily coin spin adapted to Fiona's Mongo-backed economy."""
+"""Daily coin spin adapted to Nyxa's Mongo-backed economy."""
 from __future__ import annotations
 
 

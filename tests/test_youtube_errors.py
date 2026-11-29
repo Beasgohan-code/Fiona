@@ -29,7 +29,7 @@ class YouTubeDownloadErrorTests(unittest.TestCase):
 
     def test_unavailable_video_is_not_misdiagnosed_as_cookie_problem(self):
         hint = HINT(Exception("Video unavailable"))
-        self.assertIn("unavailable to Fiona", hint)
+        self.assertIn("unavailable to Nyxa", hint)
         self.assertNotIn("cookie", hint.lower())
 
     def test_missing_format_suggests_track_availability_not_cookie_refresh(self):

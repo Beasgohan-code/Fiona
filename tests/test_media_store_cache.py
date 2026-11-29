@@ -50,7 +50,7 @@ def _load_media_store(app):
     sys.modules["config"] = config_module
     sys.modules["AoiMusic"] = aoi_music
     try:
-        spec = importlib.util.spec_from_file_location("fiona_media_store_test", MEDIA_STORE)
+        spec = importlib.util.spec_from_file_location("nyxa_media_store_test", MEDIA_STORE)
         module = importlib.util.module_from_spec(spec)
         assert spec.loader is not None
         spec.loader.exec_module(module)
@@ -70,21 +70,21 @@ class MediaStoreCacheTests(unittest.TestCase):
         module = _load_media_store(app)
         self.assertEqual(module._video_id("abc def:/../xyz"), "abcdefxyz")
         caption = module._caption("abc123", "Song\nName")
-        self.assertIn("#FionaMediaCache", caption)
+        self.assertIn("#NyxaMediaCache", caption)
         self.assertIn("video_id=abc123", caption)
         self.assertIn("title=Song Name", caption)
         self.assertNotIn("\x00", caption)
 
     def test_search_requires_store_marker_and_video_id(self):
-        matching = FakeMessage("#FionaMediaCache\nvideo_id=abc123\ntitle=A song", "file-123", "a.mp3")
-        wrong = FakeMessage("#FionaMediaCache\nvideo_id=other\ntitle=Wrong", "file-999", "wrong.mp3")
+        matching = FakeMessage("#NyxaMediaCache\nvideo_id=abc123\ntitle=A song", "file-123", "a.mp3")
+        wrong = FakeMessage("#NyxaMediaCache\nvideo_id=other\ntitle=Wrong", "file-999", "wrong.mp3")
         app = FakeApp(lambda *args, **kwargs: [wrong, matching])
         module = _load_media_store(app)
         result = asyncio.run(module.find_cached_audio("abc123"))
         self.assertEqual(result, ("file-123", "a.mp3"))
 
     def test_download_writes_cached_audio(self):
-        message = FakeMessage("#FionaMediaCache\nvideo_id=abc123", "file-123", "a.m4a")
+        message = FakeMessage("#NyxaMediaCache\nvideo_id=abc123", "file-123", "a.m4a")
         app = FakeApp(lambda *args, **kwargs: [message])
         module = _load_media_store(app)
         with TemporaryDirectory() as tmp:
@@ -106,7 +106,7 @@ class MediaStoreCacheTests(unittest.TestCase):
             self.assertFalse(asyncio.run(module.store_audio("abc123", path, "Too big")))
 
     def test_store_audio_does_not_duplicate_existing_cache(self):
-        message = FakeMessage("#FionaMediaCache\nvideo_id=abc123", "file-123", "a.mp3")
+        message = FakeMessage("#NyxaMediaCache\nvideo_id=abc123", "file-123", "a.mp3")
         app = FakeApp(lambda *args, **kwargs: [message])
         module = _load_media_store(app)
         with TemporaryDirectory() as tmp:
@@ -129,7 +129,7 @@ class MediaStoreCacheTests(unittest.TestCase):
                 self.downloaded = []
 
             def search_messages(self, *args, **kwargs):
-                return [FakeMessage("#FionaMediaCache\nvideo_id=abc123", "assistant-file", "a.mp3")]
+                return [FakeMessage("#NyxaMediaCache\nvideo_id=abc123", "assistant-file", "a.mp3")]
 
             async def download_media(self, file_id, file_name=None):
                 self.downloaded.append((file_id, file_name))
@@ -155,7 +155,7 @@ class MediaStoreCacheTests(unittest.TestCase):
                 self.downloaded = []
 
             def search_messages(self, *args, **kwargs):
-                return [FakeMessage("#FionaMediaCache\nvideo_id=abc123", "assistant-file", "a.mp3")]
+                return [FakeMessage("#NyxaMediaCache\nvideo_id=abc123", "assistant-file", "a.mp3")]
 
             async def download_media(self, file_id, file_name=None):
                 self.downloaded.append((file_id, file_name))
@@ -181,7 +181,7 @@ class MediaStoreCacheTests(unittest.TestCase):
 
         class FakeAssistant:
             def search_messages(self, *args, **kwargs):
-                return [FakeMessage("#FionaMediaCache\nvideo_id=abc123", "assistant-file", "a.mp3")]
+                return [FakeMessage("#NyxaMediaCache\nvideo_id=abc123", "assistant-file", "a.mp3")]
 
         app = FailingSearchApp()
         module = _load_media_store(app)

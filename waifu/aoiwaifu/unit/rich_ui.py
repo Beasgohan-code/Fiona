@@ -1,4 +1,4 @@
-"""Shared rich-message and premium-button helpers for Fiona's bot UI."""
+"""Shared rich-message and premium-button helpers for Nyxa's bot UI."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from AoiMusic.utils.rich_msg import _rich_html_to_tg_html, edit_rich, premiumize
 
 from aoiwaifu.unit.media_kind import media_kind
 
-# Fiona Nova card system — heading + body only, no divider rules.
+# Nyxa Nova card system — heading + body only, no divider rules.
 # Deliberately free of box art and noisy sparkle separator lines
 # (modules/admin stay test-clean). Deliberately box-art free everywhere.
 _SPARK = "✨"
@@ -60,7 +60,7 @@ def premium_button(text: str, emoji: str = None, **kwargs):
 def rich_heading(title: str, emoji: str = "✨") -> str:
     """Render the canonical card heading.
 
-    Every card across Fiona — Waifu and Music alike — opens with an ``<h4>``
+    Every card across Nyxa — Waifu and Music alike — opens with an ``<h4>``
     line carrying an optional premium icon and an escaped title, so all
     panels share one look. (The plain-text fallback lane rewrites ``<h4>``
     to ``<b>``.)
@@ -129,7 +129,7 @@ def character_info_card(
     extra_lines=(),
     footer: str | None = None,
 ) -> str:
-    """Fiona's premium Summon-style character card.
+    """Nyxa's premium Summon-style character card.
 
     A short bold heading over a blockquote of single-emoji label lines — the
     Summon-bot card, but with guaranteed premium custom emojis, bold name and
@@ -165,11 +165,11 @@ def character_info_card(
 
 
 def rich_card(title: str, body: str, emoji: str = "✨") -> str:
-    """Render a compact borderless Fiona panel using Richgram-compatible tags."""
+    """Render a compact borderless Nyxa panel using Richgram-compatible tags."""
     body = str(body or "").strip()
     if not body:
-        return rich_heading(str(title or 'Fiona'), emoji)
-    heading = rich_heading(str(title or "Fiona"), emoji)
+        return rich_heading(str(title or 'Nyxa'), emoji)
+    heading = rich_heading(str(title or "Nyxa"), emoji)
     return "\n".join((heading, body))
 
 
@@ -180,7 +180,7 @@ def rich_showcase_panel(title: str, body: str, emoji: str = "✨") -> str:
     escaped so user-provided names cannot inject markup.
     """
     body = str(body or "").strip()
-    heading = f"<h4>{emoji} {rich_esc(str(title or 'Fiona'))}</h4>"
+    heading = f"<h4>{emoji} {rich_esc(str(title or 'Nyxa'))}</h4>"
     if not body:
         return heading
     return f"{heading}\n{body}"
@@ -189,7 +189,7 @@ def rich_showcase_panel(title: str, body: str, emoji: str = "✨") -> str:
 def richgram_notice_card(
     text: str,
     emoji: str | None = None,
-    title: str = "Fiona",
+    title: str = "Nyxa",
 ) -> str:
     """Render a borderless notice; ``emoji``/``title`` are accepted for compatibility but no longer shown."""
     raw = str(text or "").strip()
@@ -199,7 +199,7 @@ def richgram_notice_card(
 def notice_card(
     text: str,
     emoji: str | None = None,
-    title: str = "Fiona",
+    title: str = "Nyxa",
 ) -> str:
     """Turn plain user-facing text into a safe, borderless Richgram notice.
 
@@ -372,7 +372,7 @@ async def send_media_panel(client, *args, **kwargs):
 
 
 async def reply_panel(message, content: str | None = None, reply_markup=None, **kwargs):
-    """Send a complete Fiona panel through Richgram, with safe Bot API fallback."""
+    """Send a complete Nyxa panel through Richgram, with safe Bot API fallback."""
     if content is None:
         content = kwargs.pop("text", "")
     rich_message = await _send_rich_reply(
@@ -456,7 +456,7 @@ async def reply_media_panel(
 
 
 async def reply_photo_panel(message, *args, **kwargs):
-    """Richgram-enabled ``reply_photo`` drop-in for Fiona message handlers."""
+    """Richgram-enabled ``reply_photo`` drop-in for Nyxa message handlers."""
     media_url = args[0] if args else kwargs.pop("photo", None)
     caption = kwargs.pop("caption", "")
     reply_markup = kwargs.pop("reply_markup", None)
@@ -490,7 +490,7 @@ async def reply_notice(
     text=None,
     *,
     emoji: str | None = None,
-    title: str = "Fiona",
+    title: str = "Nyxa",
     **kwargs,
 ):
     """Reply with a native Richgram card; retain an editable safe fallback."""
@@ -518,7 +518,7 @@ async def edit_notice(
     text,
     *,
     emoji: str | None = None,
-    title: str = "Fiona",
+    title: str = "Nyxa",
     reply_markup=None,
 ) -> bool:
     """Edit an existing message into the same safe Richgram notice style."""
@@ -530,7 +530,7 @@ async def edit_notice(
 
 
 async def edit_panel(message, text: str, reply_markup=None) -> bool:
-    """Edit a Fiona panel through the shared rich renderer, then fall back safely."""
+    """Edit a Nyxa panel through the shared rich renderer, then fall back safely."""
     html = premium_text(text)
     try:
         if await edit_rich(

@@ -7,7 +7,7 @@ game_active_groups_col = db["game_active_groups"]
 
 
 async def mark_group_active(chat) -> bool:
-    """Record that Fiona is active in this group."""
+    """Record that Nyxa is active in this group."""
     chat_id = int(chat.id)
     try:
         await game_active_groups_col.update_one(
@@ -32,7 +32,7 @@ async def mark_group_active(chat) -> bool:
 
 
 async def mark_group_inactive(chat_id: int) -> bool:
-    """Record that Fiona has left or been removed from this group."""
+    """Record that Nyxa has left or been removed from this group."""
     chat_id = int(chat_id)
     try:
         await game_active_groups_col.update_one(

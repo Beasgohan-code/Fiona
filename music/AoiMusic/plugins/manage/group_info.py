@@ -1,4 +1,4 @@
-"""Read-only group overview for Fiona administrators and members."""
+"""Read-only group overview for Nyxa administrators and members."""
 
 from __future__ import annotations
 

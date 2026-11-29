@@ -161,27 +161,27 @@ clean = {}
 autoclean = []
 
 # --- Default Images ---
-_FIONA_START_IMAGE = str(Path(__file__).resolve().parents[1] / "assets" / "fiona_start_ping.jpg")
-_FIONA_PLAY_PROMPT_IMAGE = str(Path(__file__).resolve().parents[1] / "assets" / "fiona_play_prompt.jpg")
-START_IMG_URL = getenv("START_IMG_URL", "").strip() or _FIONA_START_IMAGE
-PING_IMG_URL = getenv("PING_IMG_URL", "").strip() or _FIONA_START_IMAGE
-PLAYLIST_IMG_URL = getenv("PLAYLIST_IMG_URL", "").strip() or _FIONA_PLAY_PROMPT_IMAGE
-_FIONA_GLOBAL_STATS_IMAGE = str(Path(__file__).resolve().parents[1] / "assets" / "fiona_global_stats.jpg")
-_FIONA_BOT_STATS_IMAGE = str(Path(__file__).resolve().parents[1] / "assets" / "fiona_bot_stats.jpg")
-GLOBAL_IMG_URL = getenv("GLOBAL_IMG_URL", "").strip() or _FIONA_GLOBAL_STATS_IMAGE
-STATS_IMG_URL = getenv("STATS_IMG_URL", "").strip() or _FIONA_BOT_STATS_IMAGE
-_FIONA_SOURCE_AUDIO_IMAGE = str(Path(__file__).resolve().parents[1] / "assets" / "fiona_source_audio.jpg")
-_FIONA_SOURCE_VIDEO_IMAGE = str(Path(__file__).resolve().parents[1] / "assets" / "fiona_source_video.jpg")
-_FIONA_SOURCE_STREAM_IMAGE = str(Path(__file__).resolve().parents[1] / "assets" / "fiona_source_stream.jpg")
-_FIONA_SOURCE_SPOTIFY_IMAGE = str(Path(__file__).resolve().parents[1] / "assets" / "fiona_source_spotify.jpg")
-TELEGRAM_AUDIO_URL = getenv("TELEGRAM_AUDIO_URL", "").strip() or _FIONA_SOURCE_AUDIO_IMAGE
-TELEGRAM_VIDEO_URL = getenv("TELEGRAM_VIDEO_URL", "").strip() or _FIONA_SOURCE_VIDEO_IMAGE
-STREAM_IMG_URL = getenv("STREAM_IMG_URL", "").strip() or _FIONA_SOURCE_STREAM_IMAGE
-SOUNDCLOUD_IMG_URL = getenv("SOUNDCLOUD_IMG_URL", "").strip() or _FIONA_SOURCE_AUDIO_IMAGE
-YOUTUBE_IMG_URL = getenv("YOUTUBE_IMG_URL", "").strip() or _FIONA_SOURCE_VIDEO_IMAGE
-SPOTIFY_ARTIST_IMG_URL = getenv("SPOTIFY_ARTIST_IMG_URL", "").strip() or _FIONA_SOURCE_SPOTIFY_IMAGE
-SPOTIFY_ALBUM_IMG_URL = getenv("SPOTIFY_ALBUM_IMG_URL", "").strip() or _FIONA_SOURCE_SPOTIFY_IMAGE
-SPOTIFY_PLAYLIST_IMG_URL = getenv("SPOTIFY_PLAYLIST_IMG_URL", "").strip() or _FIONA_SOURCE_SPOTIFY_IMAGE
+_NYXA_START_IMAGE = str(Path(__file__).resolve().parents[1] / "assets" / "nyxa_start_ping.jpg")
+_NYXA_PLAY_PROMPT_IMAGE = str(Path(__file__).resolve().parents[1] / "assets" / "nyxa_play_prompt.jpg")
+START_IMG_URL = getenv("START_IMG_URL", "").strip() or _NYXA_START_IMAGE
+PING_IMG_URL = getenv("PING_IMG_URL", "").strip() or _NYXA_START_IMAGE
+PLAYLIST_IMG_URL = getenv("PLAYLIST_IMG_URL", "").strip() or _NYXA_PLAY_PROMPT_IMAGE
+_NYXA_GLOBAL_STATS_IMAGE = str(Path(__file__).resolve().parents[1] / "assets" / "nyxa_global_stats.jpg")
+_NYXA_BOT_STATS_IMAGE = str(Path(__file__).resolve().parents[1] / "assets" / "nyxa_bot_stats.jpg")
+GLOBAL_IMG_URL = getenv("GLOBAL_IMG_URL", "").strip() or _NYXA_GLOBAL_STATS_IMAGE
+STATS_IMG_URL = getenv("STATS_IMG_URL", "").strip() or _NYXA_BOT_STATS_IMAGE
+_NYXA_SOURCE_AUDIO_IMAGE = str(Path(__file__).resolve().parents[1] / "assets" / "nyxa_source_audio.jpg")
+_NYXA_SOURCE_VIDEO_IMAGE = str(Path(__file__).resolve().parents[1] / "assets" / "nyxa_source_video.jpg")
+_NYXA_SOURCE_STREAM_IMAGE = str(Path(__file__).resolve().parents[1] / "assets" / "nyxa_source_stream.jpg")
+_NYXA_SOURCE_SPOTIFY_IMAGE = str(Path(__file__).resolve().parents[1] / "assets" / "nyxa_source_spotify.jpg")
+TELEGRAM_AUDIO_URL = getenv("TELEGRAM_AUDIO_URL", "").strip() or _NYXA_SOURCE_AUDIO_IMAGE
+TELEGRAM_VIDEO_URL = getenv("TELEGRAM_VIDEO_URL", "").strip() or _NYXA_SOURCE_VIDEO_IMAGE
+STREAM_IMG_URL = getenv("STREAM_IMG_URL", "").strip() or _NYXA_SOURCE_STREAM_IMAGE
+SOUNDCLOUD_IMG_URL = getenv("SOUNDCLOUD_IMG_URL", "").strip() or _NYXA_SOURCE_AUDIO_IMAGE
+YOUTUBE_IMG_URL = getenv("YOUTUBE_IMG_URL", "").strip() or _NYXA_SOURCE_VIDEO_IMAGE
+SPOTIFY_ARTIST_IMG_URL = getenv("SPOTIFY_ARTIST_IMG_URL", "").strip() or _NYXA_SOURCE_SPOTIFY_IMAGE
+SPOTIFY_ALBUM_IMG_URL = getenv("SPOTIFY_ALBUM_IMG_URL", "").strip() or _NYXA_SOURCE_SPOTIFY_IMAGE
+SPOTIFY_PLAYLIST_IMG_URL = getenv("SPOTIFY_PLAYLIST_IMG_URL", "").strip() or _NYXA_SOURCE_SPOTIFY_IMAGE
 
 
 def time_to_seconds(time_str):

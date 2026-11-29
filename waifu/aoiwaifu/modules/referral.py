@@ -56,7 +56,7 @@ async def build_referral_text(bot_username: str, user_id: int, referrals_count: 
 
 def build_referral_keyboard(bot_username: str, user_id: int) -> InlineKeyboardMarkup:
     ref_link = f'https://t.me/{bot_username}?start=ref_{user_id}'
-    share_msg = 'Join Fiona and claim free rewards! 🎁 Play games and collect anime waifus!'
+    share_msg = 'Join Nyxa and claim free rewards! 🎁 Play games and collect anime waifus!'
     encoded_url = urllib.parse.quote(ref_link, safe='')
     encoded_text = urllib.parse.quote(share_msg, safe='')
     share_url = f'https://t.me/share/url?url={encoded_url}&text={encoded_text}'
@@ -139,7 +139,7 @@ async def process_referral(client: Client, new_user, ref_arg: str, is_new_start:
     """
     Process referral reward when a user starts the bot via:
     /start ref_<user_id>, /start ref=<user_id>, /start start=ref=<user_id>, or /start <user_id>.
-    Gives referrer 25 Fiona stars and 1,000 coins and records full history.
+    Gives referrer 25 Nyxa stars and 1,000 coins and records full history.
     """
     if not ref_arg or not new_user:
         return
@@ -189,7 +189,7 @@ async def process_referral(client: Client, new_user, ref_arg: str, is_new_start:
         "New referral joined",
         f'👤 <b>Invited user:</b> <a href="tg://user?id={new_user_id}"><b>{safe_new_name}</b></a> (<code>{new_user_id}</code>)\n'
         f'📅 <b>Date:</b> <code>{date_str}</code>\n\n'
-        f'🎁 <b>Your referral bonus:</b>\n• ⭐ <b>+{REFERRAL_DOLLARS} Fiona Stars</b>\n'
+        f'🎁 <b>Your referral bonus:</b>\n• ⭐ <b>+{REFERRAL_DOLLARS} Nyxa Stars</b>\n'
         f'• 💰 <b>+{REFERRAL_COINS:,} Coins</b>\n\n'
         f'👥 <b>Total friends referred:</b> <code>{new_count} Users</code>{milestone_note}',
         "🎉",
@@ -200,7 +200,7 @@ async def process_referral(client: Client, new_user, ref_arg: str, is_new_start:
         pass
     notify_new_user_text = premium_text(rich_card(
         "Referral connected",
-        f'You joined Fiona via <a href="tg://user?id={referrer_id}"><b>{safe_ref_name}</b></a>\'s referral link!',
+        f'You joined Nyxa via <a href="tg://user?id={referrer_id}"><b>{safe_ref_name}</b></a>\'s referral link!',
         "🎁",
     ))
     try:

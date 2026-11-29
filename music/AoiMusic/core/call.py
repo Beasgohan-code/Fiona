@@ -1474,7 +1474,7 @@ class Call:
         await self.decorators()
         if self._reconcile_task is None or self._reconcile_task.done():
             self._reconcile_task = asyncio.create_task(
-                self._reconcile_active_chats(), name="fiona-call-reconcile"
+                self._reconcile_active_chats(), name="nyxa-call-reconcile"
             )
 
 

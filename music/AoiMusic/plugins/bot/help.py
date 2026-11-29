@@ -30,7 +30,7 @@ from AoiMusic.utils.rich_msg import (
 COLUMN_SIZE = 4  # button rows per page
 NUM_COLUMNS = 3  # buttons per row
 
-_CARD_RULE = "─" * 18  # thin rule closing the card heading (matches the Fiona collector cards)
+_CARD_RULE = "─" * 18  # thin rule closing the card heading (matches the Nyxa collector cards)
 
 _SMALL_CAPS = str.maketrans(
     "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ",

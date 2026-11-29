@@ -1,4 +1,4 @@
-"""Collector milestones derived from Fiona's existing Mongo user documents."""
+"""Collector milestones derived from Nyxa's existing Mongo user documents."""
 
 from aoiwaifu.unit.rich_ui import (
     reply_panel,

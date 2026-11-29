@@ -225,7 +225,7 @@ async def answer_waifu_inline(client, inline_query, stripped_query: str) -> bool
 
     Inline media delivered through the Bot API HTTP endpoint degrade premium
     custom emoji to their fallback glyphs, so collection cards go out over the
-    same MTProto transport as every other Fiona rich panel — the caption's
+    same MTProto transport as every other Nyxa rich panel — the caption's
     premium emoji entities survive. Any failure raises and the caller falls
     back to the PTB bridge (previous behaviour, plain fallback glyphs)."""
     from pyrogram import enums as _enums
