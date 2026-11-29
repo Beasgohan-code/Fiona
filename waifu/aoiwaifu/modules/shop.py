@@ -11,6 +11,7 @@ from aoiwaifu.unit.rich_ui import (
 from aoiwaifu.unit.aoi_lang import get_effective_lang, tr, tr_panel
 import html
 import random
+from datetime import datetime, timezone
 from pyrogram.types import InlineKeyboardMarkup, InputMediaPhoto, InputMediaVideo, InputMediaAnimation
 from bson import ObjectId
 from pyrogram import filters
@@ -24,6 +25,66 @@ from aoiwaifu.unit.anime_sets import apply_set_completion
 logger = logging.getLogger(__name__)
 user_shop_state = {}
 shop_claim_locks = set()
+
+SHOP_STATE_COLLECTION = "shop_browse_state"
+_STATE_FIELDS = ("id", "name", "anime", "rarity", "img_url", "vid_url", "image", "url")
+
+
+def _slim_character(char):
+    """Keep only JSON/BSON-safe fields — never persist ObjectIds."""
+    return {k: char.get(k) for k in _STATE_FIELDS if char.get(k) is not None}
+
+
+async def _save_state(user_id, state):
+    """Persist browse state to Mongo so it survives redeploys.
+
+    Any failure degrades to the old in-memory-only behaviour.
+    """
+    try:
+        await db[SHOP_STATE_COLLECTION].update_one(
+            {"_id": int(user_id)},
+            {
+                "$set": {
+                    "rarity": state.get("rarity"),
+                    "index": int(state.get("index", 0) or 0),
+                    "characters": [_slim_character(c) for c in state.get("characters", [])],
+                    "updated_at": datetime.now(timezone.utc),
+                }
+            },
+            upsert=True,
+        )
+    except Exception as exc:
+        logger.warning("shop state save failed (keeping in-memory state): %s", exc)
+
+
+async def _load_state(user_id):
+    """Rehydrate browse state from Mongo after a restart. None when absent."""
+    try:
+        doc = await db[SHOP_STATE_COLLECTION].find_one({"_id": int(user_id)})
+    except Exception as exc:
+        logger.warning("shop state load failed: %s", exc)
+        return None
+    if not doc:
+        return None
+    characters = [c for c in (doc.get("characters") or []) if isinstance(c, dict)]
+    if not characters:
+        return None
+    state = {
+        "rarity": doc.get("rarity"),
+        "index": min(max(int(doc.get("index", 0) or 0), 0), len(characters) - 1),
+        "characters": characters,
+    }
+    user_shop_state[int(user_id)] = state
+    return state
+
+
+async def _get_state(user_id):
+    key = int(user_id)
+    state = user_shop_state.get(key)
+    if state:
+        return state
+    return await _load_state(key)
+
 SHOP_IMAGE_URL = WAIFU_SHOP_IMAGE
 # Summon-bot's configured purchase prices, keyed by Nyxa's canonical rarity names.
 RARITY_PRICE = {
@@ -169,13 +230,17 @@ async def show_rarity_list(client, callback_query):
     if not characters:
         return await callback_query.answer(tr('No characters found for this rarity!', lang), show_alert=True)
     random.shuffle(characters)
+    user_id = int(user_id)
     user_shop_state[user_id] = {'rarity': rarity, 'index': 0, 'characters': characters[:5]}
+    await _save_state(user_id, user_shop_state[user_id])
     await show_character(client, callback_query.message, user_id)
     await callback_query.answer()
 
 async def show_character(client, msg, user_id):
     lang = await get_effective_lang(msg)
-    data = user_shop_state[user_id]
+    data = user_shop_state.get(int(user_id)) or await _load_state(user_id)
+    if not data:
+        return
     char = data['characters'][data['index']]
     price = RARITY_PRICE.get(char['rarity'], 1000)
     user = await user_collection.find_one({'id': user_id}, {'balance': 1, 'characters': 1}) or {}
@@ -253,7 +318,7 @@ async def open_shop_callback(client, callback_query):
 async def refresh_shop_chars(client, callback_query):
     lang = await get_effective_lang(callback_query)
     user_id = callback_query.from_user.id
-    state = user_shop_state.get(user_id)
+    state = await _get_state(user_id)
     if not state:
         return await callback_query.answer(tr('Start from /shop again!', lang), show_alert=True)
     refresh_cost = 5000
@@ -266,6 +331,7 @@ async def refresh_shop_chars(client, callback_query):
     random.shuffle(characters)
     state['index'] = 0
     state['characters'] = characters[:5]
+    await _save_state(user_id, state)
     await show_character(client, callback_query.message, user_id)
     await callback_query.answer(tr('🔄 Shop refreshed!', lang))
 
@@ -273,12 +339,13 @@ async def refresh_shop_chars(client, callback_query):
 async def next_character(client, callback_query):
     lang = await get_effective_lang(callback_query)
     user_id = callback_query.from_user.id
-    state = user_shop_state.get(user_id)
+    state = await _get_state(user_id)
     if not state:
         return await callback_query.answer(tr('Start from /shop again!', lang), True)
     if state['index'] >= len(state['characters']) - 1:
         return await callback_query.answer(tr('No more heroes!', lang), True)
     state['index'] += 1
+    await _save_state(user_id, state)
     await show_character(client, callback_query.message, user_id)
     await callback_query.answer()
 
@@ -286,12 +353,13 @@ async def next_character(client, callback_query):
 async def prev_character(client, callback_query):
     lang = await get_effective_lang(callback_query)
     user_id = callback_query.from_user.id
-    state = user_shop_state.get(user_id)
+    state = await _get_state(user_id)
     if not state:
         return await callback_query.answer(tr('Start from /shop again!', lang), True)
     if state['index'] <= 0:
         return await callback_query.answer(tr('Already at first hero!', lang), True)
     state['index'] -= 1
+    await _save_state(user_id, state)
     await show_character(client, callback_query.message, user_id)
     await callback_query.answer()
 
@@ -304,7 +372,7 @@ async def claim_character(client, callback_query):
     shop_claim_locks.add(user_id)
     try:
         _, index_str = safe_split(callback_query.data, '_', 2)
-        state = user_shop_state.get(user_id)
+        state = await _get_state(user_id)
         if not state or not state.get('characters'):
             return await callback_query.answer(tr('Open /shop again!', lang), show_alert=True)
         idx = int(index_str)
