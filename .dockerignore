@@ -1,4 +1,5 @@
 .git
+.gitignore
 .env
 .env.*
 .venv
@@ -14,6 +15,12 @@ venv
 **/*.session
 **/*.session-journal
 **/*.log
-.pytest_cache
-.mypy_cache
-.ruff_cache
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+# Runtime logs that slip past *.log (they are text but not named .log)
+AoiMusicLogs.txt
+log.txt
+# Tests and docs are not needed inside the production image
+tests
+docs
