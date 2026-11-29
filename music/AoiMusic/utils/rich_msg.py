@@ -990,7 +990,11 @@ async def send_rich(
     from pyrogram.errors import ChannelPrivate, ChatWriteForbidden
     from pyrogram.types import ReplyParameters
 
-    raw_html = _nl_fix(html)
+    # Restored 592e022 wire payload: literal newlines on every lane (the rich
+    # and Telegram renderers handle \n themselves; the <br> injection from
+    # the 2508dde refactor only served the plain-text lane and has been
+    # reverted on request).
+    raw_html = html
     caller_markup = reply_markup  # rich lane renders embedded tg-button tags itself
 
     # Phase 1 — the full rich message. A card carrying <img>/headings/rich
@@ -1175,7 +1179,7 @@ async def edit_rich(chat_id: int, message_id: int, html: str, reply_markup=None)
     if not message_id:
         return False
 
-    raw_html = _nl_fix(html)
+    raw_html = html  # literal newlines — restored 592e022 wire payload
     caller_markup = reply_markup  # rich lane renders embedded tg-button tags itself
     html, reply_markup = _extract_inline_keyboard(raw_html, reply_markup)
     tg_html, img_url = _rich_html_to_tg_html(_drop_bad_imgs(html))
