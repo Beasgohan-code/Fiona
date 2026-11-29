@@ -37,13 +37,15 @@ class RichMessageIntegrationTests(unittest.TestCase):
         self.assertIn("send_photo", src)  # image lane untouched
         self.assertIn("def _truncate_tg_html", src)  # caption 1024 guard
 
-    def test_send_rich_tries_rich_message_before_compact_photo_lane(self):
+    def test_send_rich_uses_compact_lane_before_rich_message(self):
+        # 7808710 send order restored after the live bot rendered the
+        # rich-first card as a bare image (no caption/buttons).
         src = RICH_MSG.read_text(encoding="utf-8")
         start = src.index("async def send_rich")
         end = src.index("async def send_rich_draft", start)
         block = src[start:end]
-        self.assertLess(block.index("_send_rich_message("), block.index("send_photo("))
-        self.assertIn("Phase 1", block)
+        self.assertLess(block.index("send_photo("), block.rindex("_send_rich_message("))
+        self.assertIn("if not img_url and raw_html and _RICH_TAGS_RE.search(raw_html):", block)
 
     def test_plain_fallback_queue_keeps_keyboard(self):
         src = RICH_MSG.read_text(encoding="utf-8")

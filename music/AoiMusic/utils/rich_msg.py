@@ -990,35 +990,15 @@ async def send_rich(
     from pyrogram.errors import ChannelPrivate, ChatWriteForbidden
     from pyrogram.types import ReplyParameters
 
-    # Restored 592e022 wire payload: literal newlines on every lane (the rich
-    # and Telegram renderers handle \n themselves; the <br> injection from
-    # the 2508dde refactor only served the plain-text lane and has been
-    # reverted on request).
-    raw_html = html
+    raw_html = html  # literal newlines, like the proven-good 7808710 build
     caller_markup = reply_markup  # rich lane renders embedded tg-button tags itself
 
-    # Phase 1 — the full rich message. A card carrying <img>/headings/rich
-    # buttons is ONE Telegram rich message: picture, caption and buttons all
-    # embedded, exactly like the classic Summon start card. This must run
-    # *before* the compact lanes below — the compact photo bubble cannot
-    # carry the caption or rich buttons intact, which is what produced the
-    # silent bare-image card.
-    if raw_html and _RICH_TAGS_RE.search(raw_html):
-        sent = await _send_rich_message(
-            chat_id, raw_html, reply_to=reply_to, reply_markup=caller_markup
-        )
-        if sent is not None:
-            mid = int(sent.id)
-            _MSG_IS_PHOTO[(int(chat_id), mid)] = False
-            set_anchor(chat_id, mid)
-            return mid
-        log.warning(
-            "rich card send fell back to a plain bubble (chat=%s)", chat_id
-        )
-
-    # Phase 2 — compact lanes (plain photo bubble / plain text with
-    # extracted inline keyboard). Used only when the rich lane rejected the
-    # card, so it stays as robust as before.
+    # Compact lanes first — the 7808710 order. A live bisect showed the
+    # rich-message-first send (65a0bb5) produces a bare-image card with no
+    # caption or buttons on the production bot, while the photo bubble with
+    # extracted keyboard is what 7808710 rendered correctly. The rich-message
+    # lane is consulted only when there is no image at all. The edit lane is
+    # intentionally left unchanged.
     html, reply_markup = _extract_inline_keyboard(raw_html, reply_markup)
     tg_html, img_url = _rich_html_to_tg_html(_drop_bad_imgs(html))
     if not tg_html and not img_url:
@@ -1084,6 +1064,19 @@ async def send_rich(
                         "[msg send] send_photo salvage failed (%s) — falling back to text (chat=%s)",
                         type(salvage_exc).__name__, chat_id,
                     )
+
+        if not img_url and raw_html and _RICH_TAGS_RE.search(raw_html):
+            sent = await _send_rich_message(
+                chat_id, raw_html, reply_to=reply_to, reply_markup=caller_markup
+            )
+            if sent is not None:
+                mid = int(sent.id)
+                _MSG_IS_PHOTO[(int(chat_id), mid)] = False
+                set_anchor(chat_id, mid)
+                return mid
+            log.warning(
+                "rich card send fell back to a plain bubble (chat=%s)", chat_id
+            )
 
         msg = await c.send_message(
             chat_id=chat_id,
