@@ -130,6 +130,12 @@ async def on_callback_query(client, callback_query):
         await callback_query.answer(tr('This is not for you!', lang), show_alert=True)
         return
     if callback_query.data == 'confirm_gift':
+        if gift_item['processed']:
+            await callback_query.answer(tr('This gift has already been processed.', lang), show_alert=True)
+            return
+        # Claim synchronously — no awaits between the guard and the flag, so a
+        # concurrent double tap bails out above instead of transferring twice.
+        gift_item['processed'] = True
         try:
             receiver_user = await client.get_users(receiver_id)
         except Exception:
@@ -142,10 +148,6 @@ async def on_callback_query(client, callback_query):
             pending_gifts.pop((sender_id, receiver_id), None)
             await callback_query.answer(tr('🚫 Gift cancelled: a participant is blocklisted.', lang), show_alert=True)
             return
-        if gift_item['processed']:
-            await callback_query.answer(tr('This gift has already been processed.', lang), show_alert=True)
-            return
-        gift_item['processed'] = True
         sender = await user_collection.find_one({'id': sender_id})
         receiver = await user_collection.find_one({'id': receiver_id})
         if not sender:
@@ -153,6 +155,7 @@ async def on_callback_query(client, callback_query):
             pending_gifts.pop((sender_id, receiver_id), None)
             return
         sender_characters = sender.get('characters') or []
+        sender_characters_before = list(sender_characters) if isinstance(sender_characters, list) else None
         if not isinstance(sender_characters, list):
             await callback_query.answer(tr('⚠️ Your character collection is invalid. Contact support.', lang), show_alert=True)
             pending_gifts.pop((sender_id, receiver_id), None)
@@ -171,10 +174,20 @@ async def on_callback_query(client, callback_query):
             _filtered_sender_chars.append(char)
         sender_characters = _filtered_sender_chars
         await user_collection.update_one({'id': sender_id}, {'$set': {'characters': sender_characters}})
-        if receiver:
-            await user_collection.update_one({'id': receiver_id}, {'$push': {'characters': gift_character}})
-        else:
-            await user_collection.insert_one({'id': receiver_id, 'username': gift_item['receiver_username'], 'first_name': gift_item['receiver_first_name'], 'characters': [gift_item['character']]})
+        try:
+            if receiver:
+                await user_collection.update_one({'id': receiver_id}, {'$push': {'characters': gift_character}})
+            else:
+                await user_collection.insert_one({'id': receiver_id, 'username': gift_item['receiver_username'], 'first_name': gift_item['receiver_first_name'], 'characters': [gift_item['character']]})
+        except Exception as exc:
+            logger.exception('Gift receiver credit failed (sender %s -> receiver %s); rolling back sender: %s', sender_id, receiver_id, exc)
+            try:
+                await user_collection.update_one({'id': sender_id}, {'$set': {'characters': sender_characters_before}})
+            except Exception:
+                logger.exception('Gift rollback failed; character %s may be missing for user %s', gift_character.get('id'), sender_id)
+            pending_gifts.pop((sender_id, receiver_id), None)
+            await callback_query.answer(tr('⚠️ The gift could not be delivered — nothing was transferred.', lang), show_alert=True)
+            return
 
         # Gift history is intentionally not persisted; this preserves the existing privacy policy.
         pending_gifts.pop((sender_id, receiver_id), None)
