@@ -15,6 +15,11 @@ from pyrogram.enums import ButtonStyle
 from pyrogram.raw import types as raw_types
 from pyrogram.types import InlineKeyboardButton
 
+try:
+    from AoiMusic.utils.custom_emoji_pack import CUSTOM_EMOJI_IDS, normalize_emoji
+except Exception:  # pragma: no cover - packs are optional at runtime
+    CUSTOM_EMOJI_IDS, normalize_emoji = {}, (lambda value: str(value).replace("\ufe0f", ""))
+
 EMOJI_DB_PATH = os.environ.get(
     "PREMIUM_EMOJI_DB",
     os.path.join(os.path.dirname(__file__), "smart_emoji_db.json"),
@@ -244,18 +249,60 @@ def premium_entities(text):
         for chunk in _split_run(run):
             length = _utf16_len(chunk)
             norm = _norm(chunk)
+            custom_id = None
             if norm in db:
                 custom_id = pick_id(norm)
-                if custom_id:
-                    entities.append(
-                        raw_types.MessageEntityCustomEmoji(
-                            offset=pos,
-                            length=length,
-                            document_id=int(custom_id),
-                        )
+            elif CUSTOM_EMOJI_IDS.get(norm):
+                # Pack-supplied glyph with no DB curation — still premiumize it.
+                custom_id = CUSTOM_EMOJI_IDS[norm]
+            if custom_id:
+                entities.append(
+                    raw_types.MessageEntityCustomEmoji(
+                        offset=pos,
+                        length=length,
+                        document_id=int(custom_id),
                     )
+                )
             pos += length
     return entities
+
+
+def _is_custom_emoji_entity(ent):
+    """True for parsed-or-raw custom emoji entities (both carry document_id)."""
+    return getattr(ent, "document_id", None) is not None
+
+
+def merge_premium_entities(existing, extra):
+    """Merge parser-produced entities with premium-glyph entities.
+
+    Parser output wins on overlapping spans: an entity the HTML author
+    pinned via <tg-emoji> must never be duplicated by a second custom-emoji
+    entity (overlapping custom-emoji entities are invalid for Telegram).
+    Overlapping with formatting entities (bold/mention/quote...) is legal
+    and kept. Result is sorted by offset.
+    """
+    merged = list(existing or [])
+    premium_spans = [
+        (e.offset, e.offset + e.length)
+        for e in merged
+        if _is_custom_emoji_entity(e)
+        and getattr(e, "offset", None) is not None
+        and getattr(e, "length", None) is not None
+    ]
+
+    def _overlaps_premium(ent):
+        span = (ent.offset, ent.offset + ent.length)
+        return any(start < span[1] and span[0] < end for start, end in premium_spans)
+
+    for ent in extra or []:
+        if ent is None or getattr(ent, "offset", None) is None:
+            continue
+        if _overlaps_premium(ent):
+            continue
+        merged.append(ent)
+        premium_spans.append((ent.offset, ent.offset + ent.length))
+    merged.sort(key=lambda e: getattr(e, "offset", 0))
+    return merged
 
 
 def install_text_entities_patch():
@@ -275,9 +322,7 @@ def install_text_entities_patch():
             extra = premium_entities(message)
             if not extra:
                 return result
-            merged = list(result.get("entities") or []) + extra
-            merged.sort(key=lambda e: e.offset)
-            result["entities"] = merged or None
+            result["entities"] = merge_premium_entities(result.get("entities") or [], extra) or None
         except Exception:
             pass
         return result
