@@ -26,7 +26,7 @@ lock = []
 async def auto_cancel_trade(trade_id, sender_id, receiver_id):
     await asyncio.sleep(600)
     if trade_id in pending_trades and (not pending_trades[trade_id]['processed']):
-        del pending_trades[trade_id]
+        pending_trades.pop(trade_id, None)
         if sender_id in lock:
             lock.remove(sender_id)
         if receiver_id in lock:
@@ -116,15 +116,22 @@ async def on_trade_callback(client, callback_query):
         await callback_query.answer(tr('This trade has already been processed.', lang), show_alert=True)
         return
     if data.startswith('confirm_trade_'):
-        if await is_user_blocklisted(trade['sender_id']) or await is_user_blocklisted(trade['receiver_id']):
-            await callback_query.answer(tr('🚫 Trade cancelled: a participant is blocklisted.', lang), show_alert=True)
-            trade['processed'] = True
-            pending_trades.pop(trade_id, None)
-            return
+        # Authorize first (synchronously), then claim — a tap by anyone else
+        # must not mark the trade processed.
         if user_id != trade['receiver_id']:
             await callback_query.answer(tr('Only the trade recipient can confirm this trade!', lang), show_alert=True)
             return
+        # Claim synchronously: no awaits between the guard and the flag, so a
+        # concurrent double tap sees processed=True and bails out above.
         trade['processed'] = True
+        if await is_user_blocklisted(trade['sender_id']) or await is_user_blocklisted(trade['receiver_id']):
+            await callback_query.answer(tr('🚫 Trade cancelled: a participant is blocklisted.', lang), show_alert=True)
+            pending_trades.pop(trade_id, None)
+            if trade['sender_id'] in lock:
+                lock.remove(trade['sender_id'])
+            if trade['receiver_id'] in lock:
+                lock.remove(trade['receiver_id'])
+            return
         sender = await user_collection.find_one({'id': trade['sender_id']})
         receiver = await user_collection.find_one({'id': trade['receiver_id']})
         if not sender or not receiver:
@@ -179,7 +186,7 @@ async def on_trade_callback(client, callback_query):
             lock.remove(trade['sender_id'])
         if trade['receiver_id'] in lock:
             lock.remove(trade['receiver_id'])
-        del pending_trades[trade_id]
+        pending_trades.pop(trade_id, None)
         success = (
             f"<b>Trade complete</b>\n"
             f"<a href='tg://user?id={trade['sender_id']}'>{html.escape(trade['sender_first_name'])}</a> and "
@@ -187,6 +194,7 @@ async def on_trade_callback(client, callback_query):
         )
         await edit_panel(callback_query.message, tr(success, lang), reply_markup=None)
     elif data.startswith('cancel_trade_'):
+        # Authorize first — a random tap must not mark the trade processed.
         if user_id not in [trade['sender_id'], trade['receiver_id']]:
             await callback_query.answer(tr('This is not your trade!', lang), show_alert=True)
             return
@@ -195,5 +203,5 @@ async def on_trade_callback(client, callback_query):
             lock.remove(trade['sender_id'])
         if trade['receiver_id'] in lock:
             lock.remove(trade['receiver_id'])
-        del pending_trades[trade_id]
+        pending_trades.pop(trade_id, None)
         await edit_panel(callback_query.message, rich_card('Trade cancelled', 'This offer has been closed.', '❌'), reply_markup=None)
