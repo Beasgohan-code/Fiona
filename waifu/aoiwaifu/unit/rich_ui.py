@@ -1,4 +1,4 @@
-"""Shared Richgram message and premium-button helpers for Fiona's bot UI."""
+"""Shared rich-message and premium-button helpers for Fiona's bot UI."""
 
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ from pyrogram.enums import ParseMode
 
 from AoiMusic.utils.rich_msg import send_rich
 
-from AoiMusic.utils.premium_emoji import pbtn, pe, _normalize_tg_emoji_html
-from AoiMusic.utils.rich_msg import edit_rich, premiumize_html, rich_esc
+from AoiMusic.utils.premium_emoji import pbtn, pe
+from AoiMusic.utils.rich_msg import _rich_html_to_tg_html, edit_rich, premiumize_html, rich_esc
 
 from aoiwaifu.unit.media_kind import media_kind
 
@@ -58,13 +58,20 @@ def premium_button(text: str, emoji: str = None, **kwargs):
 
 
 def rich_heading(title: str, emoji: str = "✨") -> str:
-    """Render a parse-mode-safe sparkling heading with safely escaped title text."""
-    return f"<b>{emoji} {rich_esc(title)}</b>"
+    """Render the canonical card heading.
+
+    Every card across Fiona — Waifu and Music alike — opens with an ``<h4>``
+    line carrying an optional premium icon and an escaped title, so all
+    panels share one look. (The plain-text fallback lane rewrites ``<h4>``
+    to ``<b>``.)
+    """
+    icon = f"{emoji} " if emoji else ""
+    return f"<h4>{icon}{rich_esc(title)}</h4>"
 
 
 def rich_quote(text: str) -> str:
-    """Render a safe Telegram blockquote with ornate quote glyphs."""
-    return f"<blockquote>❝ {rich_esc(text)} ❞</blockquote>"
+    """Render a Telegram blockquote — the same callout Music panels use."""
+    return f"<blockquote>{rich_esc(text)}</blockquote>"
 
 
 def rich_progress_bar(current, maximum, width: int = 12) -> str:
@@ -148,14 +155,15 @@ def character_info_card(
     body = "<blockquote>" + "\n".join(lines) + "</blockquote>"
     if footer:
         body += "\n" + str(footer)
-    return f"<b>{heading_icon} {rich_esc(str(heading))}</b>\n{body}"
+    icon = f"{heading_icon} " if heading_icon else ""
+    return f"<h4>{icon}{rich_esc(str(heading))}</h4>\n{body}"
 
 
 def rich_card(title: str, body: str, emoji: str = "✨") -> str:
     """Render a compact borderless Fiona panel using Richgram-compatible tags."""
     body = str(body or "").strip()
     if not body:
-        return f"<b>{emoji} {rich_esc(str(title or 'Fiona'))}</b>"
+        return rich_heading(str(title or 'Fiona'), emoji)
     heading = rich_heading(str(title or "Fiona"), emoji)
     return "\n".join((heading, body))
 
@@ -200,23 +208,18 @@ def notice_card(
 
 import re as _re
 
-_TG_EMOJI_RE = _re.compile(r"<tg-emoji[^>]*>(.*?)</tg-emoji>", _re.DOTALL)
-_IMG_TAG_RE = _re.compile(r"<img[^>]*/?>", _re.DOTALL)
 _TAG_RE = _re.compile(r"<[^>]+>")
 
 
 def _native_caption(text: str) -> str:
-    """Caption safe for native Telegram media: keep structural tags, drop rich-only ones.
+    """Caption safe for native Telegram media.
 
-    ``<tg-emoji>`` tags are normalised to cbgram's native ``<emoji id="…">``
-    form (the runtime shim prefers that form anyway), so video/GIF captions keep
-    their premium custom emoji instead of degrading to the fallback glyphs.
+    Rich-only structure (``<h4>``..``<mark>``/``<p>``/``<aside>``) becomes
+    standard Telegram HTML, ``<tg-emoji>`` becomes ``<emoji id="…">`` and image
+    tags are dropped — native captions can't embed pictures. Plain glyphs in
+    the text are still upgraded to premium custom emoji.
     """
-    cleaned = _normalize_tg_emoji_html(str(text or ""))
-    # Strip any unparsed leftovers the normalizer did not recognise.
-    cleaned = _TG_EMOJI_RE.sub(r"\1", cleaned)
-    cleaned = _IMG_TAG_RE.sub("", cleaned)
-    return cleaned
+    return _rich_html_to_tg_html(str(text or ""))[0]
 
 
 def _plain_text(text: str) -> str:
@@ -315,7 +318,8 @@ async def send_panel(client, *args, **kwargs):
     kwargs["reply_markup"] = reply_markup
     kwargs.setdefault("parse_mode", ParseMode.HTML)
     kwargs.setdefault("disable_web_page_preview", True)
-    return await client.send_message(chat_id=chat_id, text=content, **kwargs)
+    tg_text = _rich_html_to_tg_html(premium_text(str(content or "")))[0]
+    return await client.send_message(chat_id=chat_id, text=tg_text or " ", **kwargs)
 
 
 async def send_media_panel(client, *args, **kwargs):
@@ -377,14 +381,15 @@ async def reply_panel(message, content: str | None = None, reply_markup=None, **
     fallback_kwargs["reply_markup"] = reply_markup
     fallback_kwargs.setdefault("parse_mode", ParseMode.HTML)
     fallback_kwargs.setdefault("disable_web_page_preview", True)
+    tg_content = _rich_html_to_tg_html(premium_text(str(content or "")))[0]
     try:
-        return await message.reply_text(content, **fallback_kwargs)
+        return await message.reply_text(tg_content or " ", **fallback_kwargs)
     except Exception as exc:
         reason = str(exc).lower()
         if not any(token in reason for token in ("parse entities", "can't parse", "unsupported start tag", "can't find end tag")):
             raise
         fallback_kwargs.pop("parse_mode", None)
-        return await message.reply_text(content, **fallback_kwargs)
+        return await message.reply_text(_plain_text(tg_content) or " ", **fallback_kwargs)
 
 
 async def reply_media_panel(
@@ -533,9 +538,10 @@ async def edit_panel(message, text: str, reply_markup=None) -> bool:
     except Exception:
         pass
 
+    tg_html = _rich_html_to_tg_html(html)[0]
     try:
         await message.edit_caption(
-            caption=html,
+            caption=tg_html,
             reply_markup=reply_markup,
             parse_mode=ParseMode.HTML,
         )
@@ -543,7 +549,7 @@ async def edit_panel(message, text: str, reply_markup=None) -> bool:
     except Exception:
         try:
             await message.edit_text(
-                text=html,
+                text=tg_html,
                 reply_markup=reply_markup,
                 parse_mode=ParseMode.HTML,
                 disable_web_page_preview=True,

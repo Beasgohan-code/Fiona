@@ -39,11 +39,11 @@ def load_card():
 
 
 class CharacterInfoCardTests(unittest.TestCase):
-    def test_heading_is_bold_title_case_with_icon(self):
+    def test_heading_is_h4_title_case_with_icon(self):
         card = load_card()("Beast Gohan", "Dragon Ball", "🎥 AMV Edition", "01",
                            heading="Character Info", heading_icon="🔍")
         first_line = card.splitlines()[0]
-        self.assertEqual(first_line, "<b>🔍 Character Info</b>")
+        self.assertEqual(first_line, "<h4>🔍 Character Info</h4>")
         self.assertNotIn("𝗖", first_line)  # no sans-bold glyphs
 
     def test_premium_line_icons_and_monospace_id(self):
