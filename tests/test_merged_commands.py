@@ -401,7 +401,7 @@ class MergedCommandTests(unittest.TestCase):
         self.assertIn("CATALOG PROGRESS", card)
         self.assertIn("FAVOURITE CHARACTER", card)
         self.assertIn("PROFILE PHOTO", card)
-        self.assertIn("GaussianBlur(radius=26)", card)
+        self.assertIn("GaussianBlur(radius=30)", card)
         self.assertIn("_blurred_backdrop(featured_image)", card)
 
     def test_owner_command_is_private_and_owner_id_gated(self):

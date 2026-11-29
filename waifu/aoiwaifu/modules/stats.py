@@ -7,8 +7,8 @@ from aoiwaifu.unit.rich_ui import (
     premium_button,
     premium_text,
     rich_card,
-    rich_heading,
     rich_table,
+    sans_bold,
 )
 import html
 import re
@@ -218,35 +218,45 @@ async def get_user_stats(user_id: int, username: str = "", first_name: str = "Co
 
 def _build_profile_view(stats: dict, lang: str = "en") -> tuple[str, InlineKeyboardMarkup]:
     """Single source of truth for /profile and profile_refresh caption & keyboard."""
-    global_rank = f"#{stats['rank']} / {stats['total_users']}" if stats.get("rank") else "Unranked"
+    global_rank = f"#{stats['rank']} / {stats['total_users']:,}" if stats.get("rank") else "Unranked"
+    username = str(stats.get("username") or "").strip().lstrip("@")
+    identity = f"🆔 <code>{stats['user_id']}</code>"
+    if username:
+        identity += f"  ·  @{html.escape(username)}"
     caption = rich_card(
-        "Collector profile",
+        sans_bold("PROFILE"),
         "\n".join((
-            f"👤 <b>Name:</b> {stats['first_name']}",
-            f"🆔 <b>User ID:</b> <code>{stats['user_id']}</code>",
-            f"🏆 <b>Global rank:</b> <code>{global_rank}</code>",
+            f"🏓 <b>{stats['first_name']}</b>",
+            identity,
             "",
-            f"💰 <b>Coins:</b> <code>{stats['balance']:,}</code>",
+            f"💰 <b>Balance:</b> <code>{stats['balance']:,}</code>",
             f"💵 <b>Dollars:</b> <code>${stats['tokens']:,}</code>",
             "",
-            f"🎴 <b>Total waifus:</b> <code>{stats['character_count']:,}</code>",
-            f"✨ <b>Unique:</b> <code>{stats['unique_character_count']:,} / {stats['total_characters']:,}</code>",
-            f"📊 <b>Progress:</b> <code>{stats['progress_bar']}</code> ({stats['progress_percentage']:.1f}%)",
-            f"🔥 <b>Daily streak:</b> <code>{stats.get('daily_streak', 0)} days</code> · Best <code>{stats.get('best_daily_streak', 0)}</code>",
+            f"⚡ <b>Cards:</b> <code>{stats['character_count']:,}</code>  ·  Unique <code>{stats['unique_character_count']:,} / {stats['total_characters']:,}</code>",
+            f"🌍 <b>Harem:</b> <code>{stats['unique_character_count']:,} / {stats['total_characters']:,}</code> ({stats['progress_percentage']:.1f}%)",
+            f"🎁 <b>Progress:</b> <code>{stats['progress_bar']}</code> {stats['progress_percentage']:.1f}%",
+            f"🔥 <b>Streak:</b> <code>{stats.get('daily_streak', 0)}</code> days · Best <code>{stats.get('best_daily_streak', 0)}</code>",
         )),
-        "🌸",
+        "🏆",
     )
 
     non_zero_rarities = [(rarity, count) for rarity, count in stats["rarity_counts"].items() if count > 0]
     if non_zero_rarities:
-        caption += f"\n\n{rich_heading('RARITY BREAKDOWN', '💎')}\n"
+        non_zero_rarities.sort(key=lambda item: item[1], reverse=True)
+        shown = non_zero_rarities[:10]
+        caption += f"\n\n<b>{sans_bold('RARITY BREAKDOWN')}</b>\n"
         caption += rich_table(
             ('RARITY', 'CHARACTERS'),
             [
                 (f"{rarity_map2.get(rarity, '🗂️')} {html.escape(str(rarity))}", f"<b>{count:,}</b>")
-                for rarity, count in non_zero_rarities
+                for rarity, count in shown
             ],
         )
+        extra = len(non_zero_rarities) - len(shown)
+        if extra > 0:
+            caption += f"\n<i>+{extra} more {'rarity' if extra == 1 else 'rarities'} — see /harem</i>"
+
+    caption += f"\n\n<b>{sans_bold('GLOBAL RANK')}</b>\n🏆 <b>Position:</b> <code>{global_rank}</code>"
 
 
     uid = stats["user_id"]
@@ -256,11 +266,13 @@ def _build_profile_view(stats: dict, lang: str = "en") -> tuple[str, InlineKeybo
                 premium_button(
                     f"Harem ({stats['character_count']})",
                     emoji="USERS_GROUP",
+                    style="PRIMARY",
                     switch_inline_query_current_chat=f"collection.{uid}",
                 ),
                 premium_button(
                     tr("Refresh", lang),
                     emoji="REFRESH",
+                    style="SUCCESS",
                     callback_data=f"profile_refresh:{uid}",
                 ),
             ]

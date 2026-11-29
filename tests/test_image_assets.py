@@ -90,7 +90,7 @@ class ImageAssetTests(unittest.TestCase):
             featured_image=portrait.getvalue(),
         )
         with Image.open(card) as rendered:
-            self.assertEqual(rendered.size, (1200, 630))
+            self.assertEqual(rendered.size, (1600, 900))
             self.assertEqual(rendered.format, "PNG")
 
 
