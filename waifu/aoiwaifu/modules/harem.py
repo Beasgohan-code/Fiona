@@ -393,15 +393,15 @@ async def display_harem(client, message, user_id, page, filter_rarity, is_initia
             ])
         reply_markup = InlineKeyboardMarkup(keyboard)
 
-        # Pick favorite character photo, else first available character photo, else PHOTO_URL[0]
+        # Pick favorite character media, else first available character media, else PHOTO_URL[0]
         harem_photo = None
         fav_ids = (user_db.get('favorites') or []) if user_db else []
         if fav_ids:
-            fav_char = next((c for c in characters if str(c.get('id')) == str(fav_ids[0]) and c.get('img_url')), None)
+            fav_char = next((c for c in characters if str(c.get('id')) == str(fav_ids[0]) and (c.get('vid_url') or c.get('img_url'))), None)
             if fav_char:
-                harem_photo = fav_char['img_url']
+                harem_photo = fav_char.get('vid_url') or fav_char.get('img_url')
         if not harem_photo:
-            harem_photo = next((c.get('img_url') for c in current_characters if c.get('img_url')), None) or PHOTO_URL[0]
+            harem_photo = next((c.get('vid_url') or c.get('img_url') for c in current_characters if (c.get('vid_url') or c.get('img_url'))), None) or PHOTO_URL[0]
 
         localized_caption = tr(harem_message, lang)
         if is_initial:
