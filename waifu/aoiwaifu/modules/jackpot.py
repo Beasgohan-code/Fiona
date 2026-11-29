@@ -27,8 +27,6 @@ from aoiwaifu.unit.rich_ui import (
     reply_notice,
     reply_panel,
     rich_card,
-    sans_bold,
-    rich_quote,
 )
 
 JACKPOT_DAILY_LIMIT = 2
@@ -57,27 +55,33 @@ def _rules_line() -> str:
 def _result_card(first_name: str, score: int, payout: int, jackpot: bool, balance: int, plays_left: int):
     first = html.escape(first_name or "Collector")
     if jackpot:
-        outcome = f"🎉 <b>{first}, JACKPOT!</b>\n🏆 Payout: <code>+{payout:,} coins</code>"
+        verdict = f"🎉 <b>{first} — JACKPOT!</b>"
+        reward_line = f"🏆 <b>Jackpot</b> · <code>+{payout:,} coins</code>"
     else:
-        outcome = f"💫 <b>Nice spin, {first}!</b>\n💸 Payout: {JACKPOT_MULTIPLIER} × <code>{score}</code> = <code>+{payout:,} coins</code>"
-    body = "\n\n".join((
-        f"<i>Spin the jackpot slot — {JACKPOT_MIN_SCORE}+ wins the {JACKPOT_REWARD:,}-coin jackpot.</i>",
-        f"<b>{sans_bold('SCORE')}</b>  <code>{score}</code>",
-        outcome,
-        f"💰 Wallet: <code>{balance:,}</code>\n🎯 Plays left today: <code>{plays_left} / {JACKPOT_DAILY_LIMIT}</code>",
-        _rules_line(),
+        verdict = f"💫 <b>Nice spin, {first}!</b>"
+        reward_line = f"💸 <b>Payout</b> · {JACKPOT_MULTIPLIER} × <code>{score}</code> = <code>+{payout:,} coins</code>"
+    body = "\n".join((
+        verdict,
+        f"🎯 <b>SCORE</b> · <code>{score}</code>",
+        reward_line,
+        f"💰 <b>Wallet</b> · <code>{balance:,} coins</code>",
+        f"🎲 <b>Plays left</b> · <code>{plays_left} / {JACKPOT_DAILY_LIMIT}</code>",
     ))
-    return rich_card(sans_bold("JACKPOT"), body, "🎰")
+    body = (
+        f"<blockquote>{body}</blockquote>\n"
+        f"<p>{_rules_line()}</p>"
+    )
+    return rich_card("JACKPOT", body, "🎰")
 
 
 def _limit_card(now: datetime):
     hours, minutes = _until_midnight_utc(now)
-    body = "\n\n".join((
-        f"<i>Spin the jackpot slot — {JACKPOT_MIN_SCORE}+ wins the {JACKPOT_REWARD:,}-coin jackpot.</i>",
-        rich_quote(f"🕓 Daily limit reached: <code>{JACKPOT_DAILY_LIMIT} / {JACKPOT_DAILY_LIMIT}</code> plays used.\nNext jackpot unlocks in <b>{hours}h {minutes}m</b> (00:00 UTC)."),
-        _rules_line(),
-    ))
-    return rich_card(sans_bold("JACKPOT"), body, "⏳")
+    body = (
+        f"<blockquote>🕓 <b>Daily limit reached</b> · <code>{JACKPOT_DAILY_LIMIT} / {JACKPOT_DAILY_LIMIT}</code> plays used\n"
+        f"🔓 <b>Next jackpot</b> · in <b>{hours}h {minutes}m</b> (00:00 UTC)</blockquote>\n"
+        f"<p>{_rules_line()}</p>"
+    )
+    return rich_card("JACKPOT", body, "⏳")
 
 
 def _roll_keyboard(user_id: int, plays_left: int):
@@ -151,8 +155,9 @@ async def _attempt_roll(user_id: int, first_name: str, score: int):
         # Lost the race against a parallel tap/message; treat as no roll consumed.
         return (
             rich_card(
-                sans_bold("JACKPOT"),
-                rich_quote("A roll was already recorded for your account this moment. Try again in a second."),
+                "JACKPOT",
+                "<blockquote>⏳ <b>Hold on</b> · a roll was already recorded for you this moment.\n"
+                "Try again in a second.</blockquote>",
                 "⏳",
             ),
             0,
