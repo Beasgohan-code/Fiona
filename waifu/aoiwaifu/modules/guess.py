@@ -2,6 +2,7 @@
 
 from aoiwaifu.unit.rich_ui import (
     character_info_card,
+    reply_media_panel,
     reply_panel,
     premium_button,
     premium_text,
@@ -27,7 +28,7 @@ from aoiwaifu import (
     user_collection,
     user_guess_progress,
 )
-from aoiwaifu.unit.aoi_lang import get_effective_lang, t, tr
+from aoiwaifu.unit.aoi_lang import get_effective_lang, t, tr, tr_panel
 from aoiwaifu.unit.aoi_send_img import spawn_hint_answer
 from aoiwaifu.unit.loading import loading_sequence
 from aoiwaifu.unit import store_db as _store_db
@@ -159,7 +160,19 @@ async def guess(client: Client, message: Message):
         keyboard = InlineKeyboardMarkup([[
             premium_button(t("btn_see_collection", lang), emoji='USERS_GROUP', style='PRIMARY', switch_inline_query_current_chat=f"collection.{user_id}")
         ]])
-        await reply_panel(message,premium_text(tr(caption, lang)), parse_mode=enums.ParseMode.HTML, reply_markup=keyboard)
+        # caption is trusted pre-built HTML; translate text nodes only (never tags)
+        catch_caption = tr_panel(caption, lang)
+        media_url = char.get('img_url')
+        if media_url:
+            # Summon-style: post the caught character's media with the styled caption
+            await reply_media_panel(
+                message,
+                media_url=media_url,
+                caption=catch_caption,
+                reply_markup=keyboard,
+            )
+        else:
+            await reply_panel(message, premium_text(catch_caption), parse_mode=enums.ParseMode.HTML, reply_markup=keyboard)
     else:
         message_id = last_characters[chat_id].get("message_id")
         incorrect_body = t("guess_incorrect", lang).strip()
