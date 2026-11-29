@@ -8,9 +8,12 @@ from aoiwaifu.unit.rich_ui import (
     premium_button,
     rich_card,
     rich_quote,
+    rich_heading,
+    rich_section,
+    rich_table,
     reply_notice,
 )
-from aoiwaifu.modules.bio import bio_instructions_body, _get_bot_username
+from aoiwaifu.modules.bio import bio_bonus_card, _get_bot_username
 from datetime import date, datetime, timedelta
 import html
 import time
@@ -342,20 +345,13 @@ async def wallet_panel_callback(client: Client, callback_query):
         premium_button("Back to wallet", emoji="BACK_ARROW", callback_data=f"wallet:back:{target_user_id}"),
     ]])
     if action == "exchange":
-        body = (
-            "💱 <b>Stars → Coins exchange</b>\n\n"
-            "<code>/exchange &lt;stars&gt;</code> — convert Stars into coins.\n"
-            f"• <b>Rate:</b> 1 ⭐ = <code>{STARS_PER_COIN:,}</code> coins\n"
-            f"• <b>Minimum:</b> <code>{MIN_EXCHANGE_STARS}</code> ⭐ per exchange\n"
-            f"• Example: <code>/exchange {MIN_EXCHANGE_STARS}</code> → <code>{MIN_EXCHANGE_STARS * STARS_PER_COIN:,}</code> coins"
-        )
-        card = rich_card("Exchange", rich_quote(tr(body, lang)), "💱")
+        card = _exchange_card()
     else:
         username = await _get_bot_username(client)
         if not username:
             await callback_query.answer(tr("The bio bonus is unavailable right now.", lang), show_alert=True)
             return
-        card = rich_card("Bio bonus", rich_quote(tr(bio_instructions_body(username), lang)), "📝")
+        card = bio_bonus_card(username)
     await edit_panel(callback_query.message, premium_text(tr(card, lang)), reply_markup=back)
     await callback_query.answer()
 
@@ -487,6 +483,25 @@ async def pay(client: Client, message: Message):
         pay_in_flight.discard(sender_id)
 
 
+def _exchange_card() -> str:
+    table = rich_table(
+        ("EXCHANGE", "STARS → COINS"),
+        [
+            ("💰 Rate", f"1 ⭐ = <code>{STARS_PER_COIN:,}</code> coins"),
+            ("📉 Minimum", f"<code>{MIN_EXCHANGE_STARS}</code> ⭐ per swap"),
+            ("✨ Example", f"<code>/exchange {MIN_EXCHANGE_STARS}</code> → <code>{MIN_EXCHANGE_STARS * STARS_PER_COIN:,}</code> coins"),
+        ],
+    )
+    return (
+        f"{rich_heading('STARS → COINS', '💱')}\n"
+        "<p><i>Convert Stars into spendable coins.</i></p>\n"
+        f"{table}\n"
+        f"{rich_section('HOW TO EARN STARS', '⭐')}\n"
+        "• <code>/refer</code> — 25 ⭐ + 1,000 💰 per invite\n"
+        "• <code>/bio</code> — +8 ⭐ + 20,000 💰 (one-time)"
+    )
+
+
 @app.on_message(filters.command(["exchange", "exch"]))
 async def exchange_stars(client: Client, message: Message):
     """Convert Stars to Coins: /exchange <stars> (min 100 ⭐, 1 ⭐ = 1,000 coins)."""
@@ -501,16 +516,9 @@ async def exchange_stars(client: Client, message: Message):
         if raw.isdigit():
             amount = int(raw)
     if amount is None:
-        body = (
-            "💱 <b>Stars → Coins exchange</b>\n\n"
-            "<code>/exchange &lt;stars&gt;</code> — convert Stars into coins.\n"
-            f"• <b>Rate:</b> 1 ⭐ = <code>{STARS_PER_COIN:,}</code> coins\n"
-            f"• <b>Minimum:</b> <code>{MIN_EXCHANGE_STARS}</code> ⭐ per exchange\n"
-            f"• Example: <code>/exchange {MIN_EXCHANGE_STARS}</code> → <code>{MIN_EXCHANGE_STARS * STARS_PER_COIN:,}</code> coins"
-        )
         return await reply_panel(
             message,
-            premium_text(rich_card("Exchange", rich_quote(tr(body, lang)), "💱")),
+            premium_text(tr(_exchange_card(), lang)),
             parse_mode=enums.ParseMode.HTML,
         )
     if amount < MIN_EXCHANGE_STARS:

@@ -25,6 +25,14 @@ class WalletPanelTests(unittest.TestCase):
         self.assertIn("/bio", body)
         self.assertIn("STARS_PER_COIN", body)
 
+    def test_exchange_card_uses_table_not_wall_of_text(self):
+        start = self.src.index("def _exchange_card")
+        end = self.src.index("@app.on_message", start)
+        body = self.src[start:end]
+        self.assertIn("rich_table", body)
+        self.assertIn("rich_heading", body)
+        self.assertNotIn("&lt;stars&gt;", self.src)  # the double-escaped artefact must not return
+
     def test_wallet_keyboard_uses_valid_emoji_keys(self):
         body = self.src[self.src.index("def _wallet_keyboard"):self.src.index("async def _wallet_panel")]
         for key in ("COIN", "STAR"):
@@ -39,10 +47,11 @@ class WalletPanelTests(unittest.TestCase):
         # The owner gate precedes any edit_panel on the tapper's message.
         self.assertLess(body.index("!= target_user_id"), body.index("edit_panel"))
 
-    def test_bio_callback_uses_shared_instructions(self):
-        self.assertIn("bio_instructions_body", self.src)
+    def test_bio_callback_uses_shared_rich_card(self):
+        self.assertIn("bio_bonus_card", self.src)
         bio = BIO_SRC.read_text(encoding="utf-8")
-        self.assertIn("def bio_instructions_body", bio)
+        self.assertIn("def bio_bonus_card", bio)
+        self.assertIn("rich_heading('BIO BONUS'", bio)
 
 
 class PayRollbackTests(unittest.TestCase):

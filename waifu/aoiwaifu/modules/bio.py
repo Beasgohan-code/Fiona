@@ -13,7 +13,7 @@ from pyrogram import filters, enums
 
 from aoiwaifu import app, user_collection
 from aoiwaifu.unit.aoi_lang import get_effective_lang, tr
-from aoiwaifu.unit.rich_ui import premium_text, reply_notice, reply_panel, rich_card, rich_quote
+from aoiwaifu.unit.rich_ui import premium_text, reply_notice, reply_panel, rich_card, rich_quote, rich_section, rich_heading
 
 logger = logging.getLogger(__name__)
 
@@ -33,11 +33,19 @@ def _mentions_bot(bio: str, username: str) -> bool:
     )
 
 
-def bio_instructions_body(username: str) -> str:
-    """Shared 'add the bot to your bio' instructions used by /bio and the wallet card."""
+def bio_bonus_card(username: str) -> str:
+    """Shared rich card for the /bio bonus, used by /bio and the wallet button."""
+    steps = (
+        "1.  Open Telegram → Settings → Edit Profile → Bio\n"
+        f"2.  Add @{username} and save it\n"
+        "3.  Run /bio to claim your reward"
+    )
     return (
-        f"Add <code>@{username}</code> to your Telegram bio and save it, then run <code>/bio</code> again.\n\n"
-        f"🎁 <b>Reward:</b> <code>+{BIO_BONUS_STARS} ⭐ Stars</code> + <code>+{BIO_BONUS_COINS:,}</code> coins — one-time only."
+        f"{rich_heading('BIO BONUS', '💫')}\n"
+        "<p><i>Shout out Nyxa in your bio and grab a one-time reward.</i></p>\n"
+        f"{rich_quote(steps)}\n"
+        f"🎁 <b>Reward</b> — <code>+{BIO_BONUS_STARS} ⭐ Stars</code> + <code>+{BIO_BONUS_COINS:,}</code> coins\n"
+        "<p><i>One claim per account — we verify your bio automatically.</i></p>"
     )
 
 
@@ -77,10 +85,9 @@ async def bio_bonus_command(client, message):
         return await reply_notice(message, tr("⚠️ Couldn't read your Telegram bio right now. Please try again in a moment.", lang))
 
     if not _mentions_bot(bio, username):
-        body = bio_instructions_body(username)
         return await reply_panel(
             message,
-            premium_text(rich_card("Bio bonus", rich_quote(tr(body, lang)), "📝")),
+            premium_text(tr(bio_bonus_card(username), lang)),
             parse_mode=enums.ParseMode.HTML,
         )
 
