@@ -1006,11 +1006,19 @@ async def send_rich(
 
     try:
         if img_url and len(tg_html) <= 1024:
+            # Never emit a silent, textless media bubble. If the converted
+            # caption came out empty, fall back to plain words so the card
+            # always carries something visible.
+            # plain-words version of the card — last-resort caption
+            plain_caption = re.sub(r"\n{3,}", "\n\n", _html_mod.unescape(_ANY_TAG_RE.sub("", raw_html))).strip()[:1024] or "🎵"
+            caption = tg_html
+            if not caption.strip():
+                caption = plain_caption
             try:
                 msg = await c.send_photo(
                     chat_id=chat_id,
                     photo=img_url,
-                    caption=tg_html or None,
+                    caption=caption,
                     **common_kw,
                 )
                 mid = int(msg.id)
@@ -1021,10 +1029,34 @@ async def send_rich(
                 raise
             except Exception as img_exc:
                 log.warning(
-                    "[msg send] send_photo failed (%s) — falling back to text (chat=%s)",
+                    "[msg send] send_photo failed (%s) — salvaging caption (chat=%s)",
                     type(img_exc).__name__, chat_id,
                 )
                 _mark_bad_imgs(html)
+                # Salvage attempt: Telegram sometimes rejects a caption full of
+                # premium <emoji id> entities. Plain words always parse.
+                try:
+                    salvage_kw = dict(common_kw)
+                    salvage_kw["parse_mode"] = ParseMode.DISABLED
+                    msg = await c.send_photo(
+                        chat_id=chat_id,
+                        photo=img_url,
+                        caption=(plain_caption or "🎵")[:1024],
+                        **salvage_kw,
+                    )
+                    mid = int(msg.id)
+                    _MSG_IS_PHOTO[(int(chat_id), mid)] = True
+                    set_anchor(chat_id, mid)
+                    log.warning(
+                        "[msg send] send_photo salvaged with plain caption (chat=%s)",
+                        chat_id,
+                    )
+                    return mid
+                except Exception as salvage_exc:
+                    log.warning(
+                        "[msg send] send_photo salvage failed (%s) — falling back to text (chat=%s)",
+                        type(salvage_exc).__name__, chat_id,
+                    )
 
         if not img_url and raw_html and _RICH_TAGS_RE.search(raw_html):
             sent = await _send_rich_message(
