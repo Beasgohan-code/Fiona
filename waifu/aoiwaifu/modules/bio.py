@@ -1,4 +1,4 @@
-"""Bio bonus (/bio): one-time +8 Stars for adding @<bot> to your Telegram bio.
+"""Bio bonus (/bio): one-time +8 Stars and +20,000 coins for adding @<bot> to your Telegram bio.
 
 The bot can read the bio of the user it serves via get_chat (the same call this
 codebase uses for its Bio-Link Guard). The reward is claimed atomically — the
@@ -18,6 +18,7 @@ from aoiwaifu.unit.rich_ui import premium_text, reply_notice, reply_panel, rich_
 logger = logging.getLogger(__name__)
 
 BIO_BONUS_STARS = 8
+BIO_BONUS_COINS = 20_000
 
 
 def _mentions_bot(bio: str, username: str) -> bool:
@@ -70,7 +71,7 @@ async def bio_bonus_command(client, message):
     if not _mentions_bot(bio, username):
         body = (
             f"Add <code>@{username}</code> to your Telegram bio and save it, then run <code>/bio</code> again.\n\n"
-            f"🎁 <b>Reward:</b> <code>+{BIO_BONUS_STARS} ⭐ Stars</code> — one-time only."
+            f"🎁 <b>Reward:</b> <code>+{BIO_BONUS_STARS} ⭐ Stars</code> + <code>+{BIO_BONUS_COINS:,}</code> coins — one-time only."
         )
         return await reply_panel(
             message,
@@ -82,7 +83,7 @@ async def bio_bonus_command(client, message):
     claim = await user_collection.update_one(
         {"id": user_id, "bio_bonus_claimed": {"$ne": True}},
         {"$set": {"bio_bonus_claimed": True, "bio_bonus_at": now},
-         "$inc": {"tokens": BIO_BONUS_STARS}},
+         "$inc": {"tokens": BIO_BONUS_STARS, "balance": BIO_BONUS_COINS}},
     )
     granted = bool(claim.matched_count)
     if not granted:
@@ -100,7 +101,7 @@ async def bio_bonus_command(client, message):
                         "bio_bonus_claimed": True,
                         "bio_bonus_at": now,
                     },
-                    "$inc": {"tokens": BIO_BONUS_STARS},
+                    "$inc": {"tokens": BIO_BONUS_STARS, "balance": BIO_BONUS_COINS},
                 },
                 upsert=True,
             )
@@ -110,13 +111,15 @@ async def bio_bonus_command(client, message):
     if granted:
         body = (
             f"🎉 <b>Thanks for the shout-out!</b>\n\n"
-            f"⭐ <b>+{BIO_BONUS_STARS} Stars</b> added to your wallet.\n"
+            f"⭐ <b>+{BIO_BONUS_STARS} Stars</b>\n"
+            f"💰 <b>+{BIO_BONUS_COINS:,} Coins</b>\n"
+            f"added to your wallet.\n"
             f"<i>Check it with /balance — Stars convert to coins with /exchange (minimum 100 ⭐).</i>"
         )
         card = rich_card("Bio bonus claimed", rich_quote(tr(body, lang)), "💫")
     else:
         body = (
-            f"Your <b>+{BIO_BONUS_STARS} ⭐ Star</b> bio bonus is already active — "
+            f"Your <b>+{BIO_BONUS_STARS} ⭐ Stars and +{BIO_BONUS_COINS:,} coins</b> bio bonus is already active — "
             f"thanks for keeping <code>@{username}</code> in your bio!"
         )
         card = rich_card("Bio bonus", rich_quote(tr(body, lang)), "✅")

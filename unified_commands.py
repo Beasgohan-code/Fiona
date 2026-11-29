@@ -39,7 +39,7 @@ PRIVATE_COMMANDS = (
     ("dailygift", "Claim your daily reward"),
     ("streak", "View your daily reward streak"),
     ("weekly", "Claim your weekly reward"),
-    ("bio", "Earn 8 stars for adding the bot to your bio"),
+    ("bio", "Earn 8 stars and 20k coins for adding the bot to your bio"),
     ("exchange", "Convert 100+ stars into coins"),
     ("shop", "Browse collection shop"),
     ("sell", "Sell one duplicate character for coins"),

@@ -42,12 +42,13 @@ class BioClaimTests(unittest.TestCase):
     def setUp(self):
         self.src = BIO_SRC.read_text(encoding="utf-8")
 
-    def test_bonus_amount_is_8_stars(self):
+    def test_bonus_amount_is_8_stars_plus_20k_coins(self):
         self.assertIn("BIO_BONUS_STARS = 8", self.src)
+        self.assertIn("BIO_BONUS_COINS = 20_000", self.src)
 
     def test_claim_is_atomic(self):
         self.assertIn('"bio_bonus_claimed": {"$ne": True}', self.src)
-        self.assertIn('"$inc": {"tokens": BIO_BONUS_STARS}', self.src)
+        self.assertIn('"$inc": {"tokens": BIO_BONUS_STARS, "balance": BIO_BONUS_COINS}', self.src)
 
     def test_bio_fetch_failure_returns_before_claiming(self):
         claim_write = self.src.index('{"id": user_id, "bio_bonus_claimed"')
