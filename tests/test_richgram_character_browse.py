@@ -39,10 +39,13 @@ class RichgramCharacterBrowseTests(unittest.TestCase):
         shop = (ROOT / "waifu/aoiwaifu/modules/shop.py").read_text(encoding="utf-8")
         self.assertIn("🎒 <b>{escape(user_first_name)}'s Collection</b>{title_mode}", harem)
         self.assertIn("(Total: {total_items:,})", harem)
-        self.assertIn("🎌 <b>{escape(str(anime))}</b> — <code>{owned_in_anime}/{total_anime_chars}</code>", harem)
-        self.assertIn("◈ <code>#", harem)
+        self.assertIn(" <b>{escape(str(anime))}</b>  {owned_in_anime}/{total_anime_chars}", harem)
+        self.assertIn("⌠{rarity_emoji}⌡", harem)
+        self.assertIn("◈ <code>", harem)
         self.assertIn("<b>Page: {page + 1}/{total_pages}</b>", harem)
         self.assertIn("harem_refresh", harem)  # Refresh button must stay on the card
+        self.assertNotIn("PHOTO_URL[0]", harem)  # no random wallpaper — Summon parity
+        self.assertIn("reply_media_panel", harem)  # cover media (fav char) sent like Summon
         self.assertIn("'🚫'", harem)           # disabled edge buttons at the extremes
         self.assertIn("switch_inline_query_current_chat=f'collection.{user_id}'", harem)
         self.assertIn("switch_inline_query_current_chat=f'collection.{user_id}.AMV'", harem)

@@ -1,6 +1,6 @@
 import logging
 from aoiwaifu.unit.rich_ui import (
-    reply_photo_panel,
+    reply_media_panel,
     reply_panel,
     edit_panel,
     premium_button,
@@ -318,16 +318,17 @@ async def display_harem(client, message, user_id, page, filter_rarity, is_initia
                 if character.get('anime', 'Unknown Anime') == anime
             })
             harem_message += (
-                f"\n🎌 <b>{escape(str(anime))}</b> — <code>{owned_in_anime}/{total_anime_chars}</code>\n"
+                f"\n <b>{escape(str(anime))}</b>  {owned_in_anime}/{total_anime_chars}\n"
             )
             for character in chars:
                 character_id = str(character.get('id', '?'))
                 count = character_counts.get(character_id, 1)
                 rarity_emoji = rarity_map2.get(character.get('rarity'), '❔')
                 harem_message += (
-                    f"◈ <code>#{escape(character_id)}</code> {rarity_emoji} "
-                    f"<b>{escape(str(character.get('name', 'Unknown Character')))}</b> <i>×{count}</i>\n"
+                    f"◈ <code>{escape(character_id)}</code> "
+                    f"⌠{rarity_emoji}⌡ {escape(str(character.get('name', 'Unknown Character')))} ×{count}\n"
                 )
+            harem_message += "\n"
         harem_message += f"\n<b>Page: {page + 1}/{total_pages}</b>"
         keyboard = [
             [
@@ -403,31 +404,33 @@ async def display_harem(client, message, user_id, page, filter_rarity, is_initia
             ])
         reply_markup = InlineKeyboardMarkup(keyboard)
 
-        # Pick favorite character media, else first available character media, else PHOTO_URL[0]
+        # Summon-bot parity: media is sent only for the favorite ("cover")
+        # character — never a random wallpaper when there is no favorite.
         harem_photo = None
-        fav_ids = (user_db.get('favorites') or []) if user_db else []
-        if fav_ids:
-            fav_char = next((c for c in characters if str(c.get('id')) == str(fav_ids[0]) and (c.get('vid_url') or c.get('img_url'))), None)
-            if fav_char:
-                harem_photo = fav_char.get('vid_url') or fav_char.get('img_url')
-        if not harem_photo:
-            harem_photo = next((c.get('vid_url') or c.get('img_url') for c in current_characters if (c.get('vid_url') or c.get('img_url'))), None) or PHOTO_URL[0]
+        if not anime_filter:
+            fav_ids = (user_db.get('favorites') or []) if user_db else []
+            if fav_ids:
+                fav_char = next((c for c in characters if str(c.get('id')) == str(fav_ids[0]) and (c.get('vid_url') or c.get('img_url'))), None)
+                if fav_char:
+                    harem_photo = fav_char.get('vid_url') or fav_char.get('img_url')
 
         localized_caption = tr(harem_message, lang)
         if is_initial:
-            try:
-                return await reply_photo_panel(message,
-                    photo=harem_photo,
-                    caption=premium_text(localized_caption),
-                    reply_markup=reply_markup,
-                    parse_mode=enums.ParseMode.HTML,
-                )
-            except Exception:
-                return await reply_panel(message,
-                    premium_text(localized_caption),
-                    reply_markup=reply_markup,
-                    parse_mode=enums.ParseMode.HTML,
-                )
+            if harem_photo:
+                try:
+                    return await reply_media_panel(message,
+                        media_url=harem_photo,
+                        caption=localized_caption,
+                        reply_markup=reply_markup,
+                        parse_mode=enums.ParseMode.HTML,
+                    )
+                except Exception:
+                    logger.warning('harem cover media failed; falling back to a text card')
+            return await reply_panel(message,
+                premium_text(localized_caption),
+                reply_markup=reply_markup,
+                parse_mode=enums.ParseMode.HTML,
+            )
         await edit_panel(callback_query.message, localized_caption, reply_markup)
     except Exception as e:
         logger.warning(f'Error in display_harem: {e}')
