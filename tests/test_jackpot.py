@@ -7,6 +7,11 @@ JACKPOT = ROOT / "waifu/aoiwaifu/modules/jackpot.py"
 
 
 class JackpotTests(unittest.TestCase):
+    def test_slot_is_a_real_animated_send_dice(self):
+        src = self.source if hasattr(self, "source") else None  # setUp runs first
+        self.assertIn('client.send_dice(chat_id=chat_id, emoji="🎰")', src)
+        self.assertIn('getattr(dice, "value", None)', src)
+        self.assertNotIn("_rng", src)  # no pseudo-random dice rolls left
     def setUp(self):
         self.source = JACKPOT.read_text(encoding="utf-8")
 
@@ -34,8 +39,8 @@ class JackpotTests(unittest.TestCase):
                 except (ValueError, TypeError):
                     pass
         minimum = constants["JACKPOT_MIN_SCORE"]
-        self.assertEqual(minimum, 16)  # 6-6-4 or better
-        # every non-jackpot roll pays 5x the dice score; triple-six is a jackpot
+        self.assertEqual(minimum, 16)  # 16+ slot value wins
+        # every non-jackpot spin pays 5x the score (slot value 1-64)
         self.assertEqual(constants["JACKPOT_MULTIPLIER"] * 3, 15)
         self.assertLess(constants["JACKPOT_MULTIPLIER"] * 18, constants["JACKPOT_REWARD"])
         self.assertEqual(constants["JACKPOT_DAILY_LIMIT"], 2)
@@ -49,7 +54,7 @@ class JackpotTests(unittest.TestCase):
     def test_helper_scripts_exposed_in_menu_and_help(self):
         menu = (ROOT / "unified_commands.py").read_text(encoding="utf-8")
         help_text = (ROOT / "waifu/aoiwaifu/unit/aoi_help.py").read_text(encoding="utf-8")
-        self.assertIn('("jackpot", "Roll the jackpot dice")', menu)
+        self.assertIn('("jackpot", "Spin the jackpot slot")', menu)
         self.assertIn("/jackpot", help_text)
 
 
