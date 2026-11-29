@@ -25,7 +25,6 @@ async def maintenance(client, message: Message):
     usage = _["maint_1"]
     if len(message.command) != 2:
         return await reply_note(message, usage)
-    message.chat.id
     state = message.text.split(None, 1)[1].strip()
     state = state.lower()
     if state == "enable":

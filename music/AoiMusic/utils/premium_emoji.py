@@ -169,7 +169,6 @@ PREMIUM_EMOJIS: Dict[str, Tuple[str, str]] = {
     "LIVE_DOT": ("6066731577222636252", "📡"),
     "PLAY_OUTLINE": ("6066663132623807248", "▶️"),
     "LOOP": ("6066811193031402055", "🔁"),
-    "LIGHTNING": ("6069025987406864231", "⚡"),
     "EQ_OFF": ("6066418362437608659", "⏸️"),
     "ADD_PLAYLIST": ("6069080524901589066", "➕"),
     "MUSIC_SINGLE": ("6066607426897977062", "🎵"),
@@ -205,7 +204,7 @@ PREMIUM_EMOJIS: Dict[str, Tuple[str, str]] = {
     "PING_PONG": ("5269563867305879894", "🏓"),
     "ID_CARD": ("5875335525136602241", "🆔"),
     "MONEY": ("5375296873982604963", "💰"),
-    "LIGHTNING": ("5992366958681527437", "⚡"),
+    "LIGHTNING": ("5992366958681527437", "⚡"),  # was duplicated; the later entry already won at runtime
     "GLOBE": ("5454149406930515598", "🌍"),
     "GIFT_BOX": ("5938540495792771769", "🎁"),
     "WHITE_CIRCLE": ("5085049546828940221", "⚪️"),
@@ -382,8 +381,8 @@ def pbtn(
 
     if resolved_icon and not used_native_icon:
         try:
-            setattr(btn, "_pe_icon_id", int(resolved_icon))
-            setattr(btn, "_pe_style_name", str(style).upper() if style else None)
+            btn._pe_icon_id = int(resolved_icon)
+            btn._pe_style_name = str(style).upper() if style else None
         except Exception:
             pass
 

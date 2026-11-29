@@ -17,7 +17,6 @@ async def set_video_limit_kid(client, message: Message, _):
     if len(message.command) != 2:
         usage = _["vid_1"]
         return await reply_note(message, usage)
-    message.chat.id
     state = message.text.split(None, 1)[1].strip()
     if state.lower() == "disable":
         limit = 0

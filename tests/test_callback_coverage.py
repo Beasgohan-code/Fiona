@@ -52,7 +52,7 @@ def _handler_regexes(path, tree):
                 except Exception:
                     continue
                 if isinstance(pattern, str):
-                    patterns.append(compiled := re.compile(pattern))
+                    patterns.append(re.compile(pattern))
     return patterns
 
 

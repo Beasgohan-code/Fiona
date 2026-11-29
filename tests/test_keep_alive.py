@@ -116,6 +116,7 @@ class KeepAliveTests(unittest.TestCase):
                 "KEEP_ALIVE_PING_URL": "",
                 "RENDER_EXTERNAL_URL": "",
                 "KEEP_ALIVE_PING_TIMEOUT": "2",
+                "KEEP_ALIVE_SELF_PING_START_DELAY": "0",
             },
         ):
             server = keep_alive.start_server(host="127.0.0.1", port=0)

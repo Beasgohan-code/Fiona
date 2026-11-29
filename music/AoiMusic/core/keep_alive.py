@@ -37,6 +37,7 @@ _self_ping_state: dict[str, Any] = {
 _DEFAULT_HEARTBEAT_TIMEOUT = 120
 _DEFAULT_SELF_PING_INTERVAL = 300
 _DEFAULT_SELF_PING_TIMEOUT = 10
+_DEFAULT_SELF_PING_START_DELAY = 25
 
 
 def _heartbeat_timeout() -> int:
@@ -69,6 +70,16 @@ def _self_ping_timeout() -> int:
     except (TypeError, ValueError):
         return _DEFAULT_SELF_PING_TIMEOUT
     return max(1, value)
+
+
+def _self_ping_start_delay() -> float:
+    try:
+        value = float(os.getenv("KEEP_ALIVE_SELF_PING_START_DELAY", str(_DEFAULT_SELF_PING_START_DELAY)))
+    except (TypeError, ValueError):
+        return _DEFAULT_SELF_PING_START_DELAY
+    if value < 0:
+        return 0.0
+    return min(value, 300)
 
 
 def _self_ping_enabled() -> bool:
@@ -107,6 +118,9 @@ def _self_ping_snapshot() -> dict[str, Any]:
 def _self_ping_loop(stop_event: threading.Event, target: str, timeout: int) -> None:
     """Periodically request this service's public liveness URL, if enabled."""
     request = Request(target, headers={"User-Agent": "Fiona-KeepAlive/1.0"})
+    # Render's edge cannot route to a freshly booted instance for a few seconds;
+    # pinging immediately just logs a spurious failure at every start.
+    stop_event.wait(_self_ping_start_delay())
     while not stop_event.is_set():
         try:
             with urlopen(request, timeout=timeout) as response:
@@ -119,10 +133,11 @@ def _self_ping_loop(stop_event: threading.Event, target: str, timeout: int) -> N
                     last_error=None,
                 )
         except Exception as exc:
+            detail = str(getattr(exc, "code", "") or type(exc).__name__)
             with _state_lock:
                 _self_ping_state["consecutive_failures"] += 1
                 _self_ping_state["last_error"] = type(exc).__name__
-            log.warning("Fiona self-ping failed (%s)", type(exc).__name__)
+            log.warning("Fiona self-ping failed (%s: %s)", type(exc).__name__, detail)
         stop_event.wait(_self_ping_interval())
 
 

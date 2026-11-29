@@ -35,7 +35,6 @@ def _resolve_root(module: str):
     for prefix, target in ROOTS.items():
         if module == prefix or module.startswith(prefix + "."):
             rest = module[len(prefix):].strip(".").split(".") if module != prefix else []
-            base = target if target.is_dir() else target  # target may be a file itself
             if target.is_file():
                 return (target, False) if module == prefix else None
             file = target.joinpath(*rest) if rest else target

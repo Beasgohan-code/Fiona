@@ -148,7 +148,7 @@ async def _collector_caption(client, highlight_id=None):
                 f"{int(user.get('char_count', 0) or 0):,}",
                 you=(highlight_id is not None and int(user.get('id') or 0) == int(highlight_id)),
             )
-            for i, (user, name) in enumerate(zip(data, names), start=1)
+            for i, (user, name) in enumerate(zip(data, names, strict=False), start=1)
         ]
         caption += _rank_table(rows, 'CARDS') + '\n'
         if highlight_id is not None:
@@ -235,7 +235,7 @@ async def mtop_callback(client, callback_query):
     else:
         resolved_names = await asyncio.gather(*[resolve_user_display_name(client, u.get('id'), u.get('first_name'), u.get('username')) for u in top_users])
         highlight = callback_query.from_user.id if callback_query.from_user else None
-        rows = [rank_row(rank, name, f"💰 {int(user.get('balance', 0) or 0):,}", you=(highlight is not None and int(user.get('id') or 0) == int(highlight))) for rank, (user, name) in enumerate(zip(top_users, resolved_names), start=1)]
+        rows = [rank_row(rank, name, f"💰 {int(user.get('balance', 0) or 0):,}", you=(highlight is not None and int(user.get('id') or 0) == int(highlight))) for rank, (user, name) in enumerate(zip(top_users, resolved_names, strict=False), start=1)]
         caption += _rank_table(rows, 'COINS')
     caption += '\n<i>Keep playing to stack up more coins 💸</i>'
     await update_caption(callback_query, caption, 'mtop')
@@ -257,7 +257,7 @@ async def dollars_callback(client, callback_query):
         caption += '🌸 <i>No star rankings available yet.</i>\n'
     else:
         resolved_names = await asyncio.gather(*[resolve_user_display_name(client, u.get('id'), u.get('first_name'), u.get('username')) for u in top_users])
-        rows = [rank_row(rank, name, f"⭐ {int(user.get('tokens', 0) or 0):,}", you=(highlight is not None and int(user.get('id') or 0) == int(highlight))) for rank, (user, name) in enumerate(zip(top_users, resolved_names), start=1)]
+        rows = [rank_row(rank, name, f"⭐ {int(user.get('tokens', 0) or 0):,}", you=(highlight is not None and int(user.get('id') or 0) == int(highlight))) for rank, (user, name) in enumerate(zip(top_users, resolved_names, strict=False), start=1)]
         caption += _rank_table(rows, 'STARS')
     caption += '\n<i>Your star balance is stored safely in your wallet 💎</i>'
     await update_caption(callback_query, caption, 'dollars')
@@ -274,7 +274,7 @@ async def amv_callback(client, callback_query):
         caption += '🌸 <i>No AMV Edition characters collected yet. Be the first!</i>\n'
     else:
         resolved_names = await asyncio.gather(*[resolve_user_display_name(client, u.get('id'), u.get('first_name'), u.get('username')) for u in leaderboard_data])
-        rows = [rank_row(rank, name, f"{int(user.get('amv_count', 0) or 0):,}", 'AMV', you=(highlight is not None and int(user.get('id') or 0) == int(highlight))) for rank, (user, name) in enumerate(zip(leaderboard_data, resolved_names), start=1)]
+        rows = [rank_row(rank, name, f"{int(user.get('amv_count', 0) or 0):,}", 'AMV', you=(highlight is not None and int(user.get('id') or 0) == int(highlight))) for rank, (user, name) in enumerate(zip(leaderboard_data, resolved_names, strict=False), start=1)]
         caption += _rank_table(rows, 'AMV')
     caption += '\n<i>Collect more AMV Edition characters to reach the top! ✨</i>'
     await update_caption(callback_query, caption, 'amv')

@@ -58,20 +58,29 @@ def sudo():
             SUDOERS.add(user_id)
     else:
         sudoersdb = pymongodb.sudoers
-        sudoers = sudoersdb.find_one({"sudo": "sudo"})
-        sudoers = [] if not sudoers else sudoers["sudoers"]
-        for user_id in OWNER:
-            SUDOERS.add(user_id)
-            if user_id not in sudoers:
-                sudoers.append(user_id)
-                sudoersdb.update_one(
-                    {"sudo": "sudo"},
-                    {"$set": {"sudoers": sudoers}},
-                    upsert=True,
-                )
-        if sudoers:
-            for x in sudoers:
-                SUDOERS.add(x)
+        try:
+            sudoers = sudoersdb.find_one({"sudo": "sudo"})
+            sudoers = [] if not sudoers else list(sudoers.get("sudoers", []))
+            for user_id in OWNER:
+                SUDOERS.add(user_id)
+                if user_id not in sudoers:
+                    sudoers.append(user_id)
+                    sudoersdb.update_one(
+                        {"sudo": "sudo"},
+                        {"$set": {"sudoers": sudoers}},
+                        upsert=True,
+                    )
+            if sudoers:
+                for x in sudoers:
+                    SUDOERS.add(x)
+        except Exception:
+            # Fail closed: a Mongo outage at boot must not crash-loop the bot.
+            # Continue with OWNER_ID-only sudo rights until the next restart.
+            LOGGER(__name__).critical(
+                "Could not load sudoers from Mongo; continuing with OWNER_ID only."
+            )
+            for user_id in OWNER:
+                SUDOERS.add(user_id)
     LOGGER(__name__).info("Sudoers Loaded.")
 
 
