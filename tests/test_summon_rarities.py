@@ -34,7 +34,7 @@ class SummonRarityAlignmentTests(unittest.TestCase):
 
     def test_special_rarity_rank_uses_summon_amv_not_removed_diwali(self):
         rank_source = (WAIFU / "modules" / "rank.py").read_text(encoding="utf-8")
-        self.assertIn("('amv', 'AMV', 'STAR')", rank_source)
+        self.assertIn("('amv', 'AMV', 'VIDEO_ON')", rank_source)
         self.assertIn("'🎥 AMV Edition'", rank_source)
         self.assertNotIn("Diwali", rank_source)
 
