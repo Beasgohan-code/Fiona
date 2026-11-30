@@ -304,7 +304,7 @@ async def _resolve_target_user(client: Client, message: Message):
         arg = message.command[1].strip()
         if arg.lstrip("-").isdigit():
             uid = int(arg)
-            db_user = await user_collection.find_one({"id": uid})
+            db_user = await user_collection.find_one({"id": uid}, {"username": 1, "first_name": 1})
             if db_user:
                 return (uid, db_user.get("username") or "", db_user.get("first_name") or "Collector")
             try:
@@ -315,7 +315,8 @@ async def _resolve_target_user(client: Client, message: Message):
         else:
             clean_uname = arg.lstrip("@").strip()
             db_user = await user_collection.find_one(
-                {"username": {"$regex": f"^{re.escape(clean_uname)}$", "$options": "i"}}
+                {"username": {"$regex": f"^{re.escape(clean_uname)}$", "$options": "i"}},
+                {"username": 1, "first_name": 1},
             )
             if db_user and db_user.get("id"):
                 return (

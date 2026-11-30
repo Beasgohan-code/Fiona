@@ -103,7 +103,7 @@ async def wishlist(client, message):
     if await is_user_blocklisted(user_id):
         return await reply_notice(message, tr("🚫 Your account cannot manage a wishlist.", lang))
 
-    user = await user_collection.find_one({"id": user_id})
+    user = await user_collection.find_one({"id": user_id}, {"wishlist": 1})
     if not user:
         return await reply_notice(message, tr("Use /waifu first to create your collector profile.", lang))
     wishes = _normalise_wishlist(user.get("wishlist"))
@@ -152,7 +152,7 @@ async def remove_wishlist_item(client, message):
     if len(args) != 2 or not args[1].isdigit():
         return await reply_notice(message, tr("Usage: /unwish <character_id>", lang))
 
-    user = await user_collection.find_one({"id": user_id})
+    user = await user_collection.find_one({"id": user_id}, {"wishlist": 1})
     if not user:
         return await reply_notice(message, tr("Use /waifu first to create your collector profile.", lang))
     wishes = _normalise_wishlist(user.get("wishlist"))

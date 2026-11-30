@@ -49,6 +49,18 @@ from aoiwaifu.unit.loading import loading_sequence
 START_TIME = time.time()
 _start_media_cycle: list[str] = []
 
+_BOT_ME_CACHE: dict = {}
+
+
+async def _get_bot_me(client):
+    """get_me() hits the Telegram API on every /start — cache it for the process lifetime."""
+    me = _BOT_ME_CACHE.get("me")
+    if me is None:
+        me = await client.get_me()
+        _BOT_ME_CACHE["me"] = me
+    return me
+
+
 
 def pick_start_media() -> str:
     """Return images in a shuffled cycle so adjacent starts avoid repeats."""
@@ -95,7 +107,7 @@ async def generate_start_message(client, message, lang: str = None):
             else message.chat.id if message and getattr(message, "chat", None) else 0
         )
         lang = await get_user_lang(uid)
-    bot_user = await client.get_me()
+    bot_user = await _get_bot_me(client)
     bot_name = getattr(bot_user, "first_name", None) or "Nyxa"
     bot_username = getattr(bot_user, "username", None) or ""
     msg_ts = (
@@ -147,7 +159,7 @@ async def generate_group_start_message(client, message=None, lang: str = None):
     if not lang:
         cid = message.chat.id if message and getattr(message, "chat", None) else 0
         lang = await get_chat_lang(cid)
-    bot_user = await client.get_me()
+    bot_user = await _get_bot_me(client)
     bot_username = getattr(bot_user, "username", None) or ""
     group_title = (
         html.escape(str(message.chat.title))
@@ -313,7 +325,10 @@ async def start_private_command(client, message):
     lang_already_set = True
     is_new_start = False
     if user:
-        existing_user = await user_collection.find_one({"id": user.id})
+        existing_user = await user_collection.find_one(
+            {"id": user.id},
+            {"has_started_bot": 1, "lang": 1, "lang_set": 1},
+        )
         is_new_start = not existing_user or not existing_user.get("has_started_bot")
         lang_already_set = bool(existing_user and existing_user.get("lang_set") and existing_user.get("lang"))
         await user_collection.update_one(
