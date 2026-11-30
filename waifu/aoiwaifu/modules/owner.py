@@ -19,7 +19,7 @@ import html
 import logging
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from pyrogram import Client, enums, filters
 from pyrogram.types import CallbackQuery, InlineKeyboardMarkup, Message
@@ -144,6 +144,134 @@ async def _last_backup() -> str | None:
         return None
 
 
+def _parse_amount(raw) -> int | None:
+    """Parse a signed coin/star adjustment like '+500', '-200', '1,250'. None on junk."""
+    text = str(raw or "").strip().replace(",", "").replace("_", "")
+    if text.lower().startswith("k"):  # never a valid sign/digit start
+        return None
+    try:
+        value = int(text)
+    except (TypeError, ValueError):
+        return None
+    if value == 0 or abs(value) > 10**12:
+        return None
+    return value
+
+
+async def _apply_delta(user_id: int, field: str, delta: int) -> tuple[bool, str]:
+    """Apply a signed increment to ``field`` ('balance' coins / 'tokens' stars).
+
+    Removals are conditional on sufficient funds — never drives a wallet
+    negative. Returns ``(ok, message)``.
+    """
+    if field not in ("balance", "tokens"):
+        return False, f"unknown field {field!r}"
+    if delta >= 0:
+        await user_collection.update_one({"id": int(user_id)}, {"$inc": {field: delta}}, upsert=True)
+        return True, f"+{delta:,}"
+    result = await user_collection.update_one(
+        {"id": int(user_id), field: {"$gte": -delta}},
+        {"$inc": {field: delta}},
+    )
+    if getattr(result, "modified_count", 0) != 1:
+        return False, f"insufficient funds to remove {-delta:,}"
+    return True, f"{delta:,}"
+
+
+async def _wallet_snapshot(user_id: int) -> dict | None:
+    doc = await user_collection.find_one(
+        {"id": int(user_id)},
+        {"balance": 1, "tokens": 1, "characters": 1},
+    )
+    return doc
+
+
+async def _premium_stats_rows() -> list[tuple[str, str]]:
+    """Live per-tier premium breakdown (legacy docs count as Gold)."""
+    counts = {key: 0 for key in premium_tiers.TIER_ORDER}
+    expiring_soon = "—"
+    now = datetime.utcnow()
+    try:
+        cursor = premium_users_collection.aggregate([
+            {"$match": {"expires_at": {"$gt": now, "$type": "date"}}},
+            {"$group": {"_id": {"$ifNull": ["$tier", premium_tiers.DEFAULT_TIER]}, "n": {"$sum": 1}}},
+        ])
+        async for doc in cursor:
+            tier = premium_tiers.normalize_tier(doc.get("_id")) or premium_tiers.DEFAULT_TIER
+            counts[tier] += int(doc.get("n", 0))
+        expiring_soon = str(
+            await premium_users_collection.count_documents(
+                {"expires_at": {"$gt": now, "$lte": now + timedelta(days=7), "$type": "date"}}
+            )
+        )
+    except Exception as exc:
+        logger.warning("premium stats unavailable: %s", exc)
+        return [(key.title(), "—") for key in premium_tiers.TIER_ORDER] + [("Expiring in 7d", "—")]
+    rows = [(f"{premium_tiers.TIERS[key]['glyph']} {premium_tiers.TIERS[key]['label']}", f"<code>{counts[key]}</code>") for key in premium_tiers.TIER_ORDER]
+    rows.append(("⏳ Expiring in 7 days", f"<code>{expiring_soon}</code>"))
+    return rows
+
+
+async def _runtime_rows() -> list[tuple[str, str]]:
+    import os
+    import platform
+
+    rows: list[tuple[str, str]] = []
+    try:
+        import psutil
+
+        proc = psutil.Process()
+        rows.append(("🧠 Memory (RSS)", f"<code>{proc.memory_info().rss / 1_048_576:.0f} MB</code>"))
+        rows.append(("⚙️ CPU", f"<code>{proc.cpu_percent(interval=0.2):.1f}%</code>"))
+        rows.append(("🧵 Threads", f"<code>{proc.num_threads()}</code>"))
+    except Exception:
+        rows.append(("🧠 Memory (RSS)", "<code>—</code>"))
+        rows.append(("⚙️ CPU", "<code>—</code>"))
+        rows.append(("🧵 Threads", "<code>—</code>"))
+    try:
+        started = datetime.fromtimestamp(_PANEL_STARTED).strftime("%d %b %Y %H:%M")
+        rows.append(("🚀 Bot started", f"<code>{started} UTC</code>"))
+    except Exception:
+        pass
+    rows.append(("🐍 Python", f"<code>{platform.python_version()}</code>"))
+    rows.append(("🖥 Service", f"<code>{_esc(os.getenv('SERVICE_NAME', 'n/a'))}</code>"))
+    try:
+        ping_start = time.perf_counter()
+        await user_collection.database.list_collection_names()
+        ping_ms = (time.perf_counter() - ping_start) * 1000
+        rows.append(("📡 Mongo ping", f"<code>{ping_ms:.0f} ms</code>"))
+    except Exception:
+        rows.append(("📡 Mongo ping", "<code>unreachable</code>"))
+    return rows
+
+
+async def _backup_rows() -> list[tuple[str, str]]:
+    try:
+        from aoiwaifu import DB_NAME
+        from aoiwaifu.admin.back import backup_system
+
+        names = await backup_system.backup_client.list_database_names()
+        backup_dbs = [db for db in names if str(db).startswith(f"{DB_NAME}_")]
+        parsed = []
+        for name in backup_dbs:
+            date_part = str(name).replace(f"{DB_NAME}_", "", 1)
+            try:
+                parsed.append((datetime.strptime(date_part, "%d_%m_%Y"), str(name)))
+            except ValueError:
+                continue
+        parsed.sort(reverse=True)
+        if not parsed:
+            return [("📁 Backups", "<code>none found</code>")]
+        rows = []
+        for i, (date, name) in enumerate(parsed[:6], 1):
+            age = (datetime.now() - date).days
+            rows.append((f"#{i} · <code>{_esc(name)}</code>", f"<code>{date:%d %b %Y} · {age}d ago</code>"))
+        return rows
+    except Exception as exc:
+        logger.warning("backup listing unavailable: %s", exc)
+        return [("📁 Backups", "<code>unavailable</code>")]
+
+
 def _audit_block() -> str:
     if not _AUDIT:
         return "<i>No actions recorded yet this session.</i>"
@@ -157,167 +285,235 @@ def _audit_block() -> str:
 _PAGES = {
     "characters": (
         "Character administration",
-        "<code>/add &lt;name&gt; &lt;anime&gt; &lt;rarity&gt; &lt;image_url&gt;</code> · Add a catalog entry\n"
-        "<code>/gupload</code> (aliases <code>/u</code>, <code>/upload</code>) · Upload through ImgBB or Catbox\n"
-        "<code>/update &lt;id&gt; &lt;field&gt; &lt;value&gt;</code> · Update name, anime, rarity, or image\n"
-        "<code>/find &lt;query&gt;</code> · Search the catalog from chat\n"
-        "<code>/findani &lt;query&gt;</code> · Find characters by anime (sudo)\n"
-        "<code>/deletechar &lt;id&gt;</code> (alias <code>/gdelete</code>) · Delete a catalog entry and collection copies\n"
-        "<code>/rdelete</code> · Remove every copy of an ID from all harems\n"
-        "<code>/maxupdate</code> · Bulk-update catalog metadata\n"
-        "Reply to a user with <code>/give &lt;character_id&gt;</code> to grant a catalog character.",
+        "<b>➕ Catalog write</b>\n"
+        "<code>/add &lt;name&gt; &lt;anime&gt; &lt;rarity&gt; &lt;image_url&gt;</code> — add a catalog entry\n"
+        "<code>/gupload</code> <i>(aliases</i> <code>/u</code>, <code>/upload</code><i>)</i> — upload through ImgBB or Catbox\n"
+        "<code>/update &lt;id&gt; &lt;field&gt; &lt;value&gt;</code> — rename, re-anime, re-rarity or replace the image\n\n"
+        "<b>🔎 Lookup</b>\n"
+        "<code>/find &lt;query&gt;</code> — search the catalog from chat\n"
+        "<code>/findani &lt;query&gt;</code> — find characters by anime (sudo)\n\n"
+        "<b>🗑 Removal</b>\n"
+        "<code>/deletechar &lt;id&gt;</code> <i>(alias</i> <code>/gdelete</code><i>)</i> — delete the entry and its collection copies\n"
+        "<code>/rdelete &lt;id&gt;</code> — remove every copy from all harems\n"
+        "<code>/maxupdate</code> — bulk-update catalog metadata\n\n"
+        "<i>Tip: reply to a user with <code>/give &lt;character_id&gt;</code> to grant them a character.</i>",
         "🪄",
     ),
     "economy": (
         "Economy administration",
-        "<code>/givemoney &lt;user_id&gt; &lt;amount&gt;</code> · Add collector coins\n"
-        "<code>/rmmoney &lt;user_id&gt; &lt;amount&gt;</code> · Remove available coins\n"
-        "<code>/add c &lt;amount&gt; [user_id]</code> · Adjust coins · <code>/add b &lt;amount&gt; [user_id]</code> · Adjust stars\n"
-        "<code>/kill</code> · Reply-based user data controls\n"
-        "<code>/transfer</code> · and <code>/backtransfer</code> — legacy targeted transfers (review IDs first)\n"
-        "All money commands validate balances; deductions cannot make coins negative.\n"
-        "<i>Minting uses</i> <code>/add</code><i>; there is no cap — use the </i><code>economy</code><i> audit in the channel log.</i>",
+        "<b>💰 Coins & stars</b>\n"
+        "<code>/givemoney &lt;user_id&gt; &lt;amount&gt;</code> — add collector coins\n"
+        "<code>/rmmoney &lt;user_id&gt; &lt;amount&gt;</code> — remove available coins\n"
+        "<code>/add c &lt;amount&gt; [user_id]</code> — adjust coins\n"
+        "<code>/add b &lt;amount&gt; [user_id]</code> — adjust stars\n\n"
+        "<b>🧰 Controls below</b>\n"
+        "🔎 <b>Inspect</b> — wallet + collection snapshot of any user\n"
+        "💰 <b>Adjust coins / stars</b> — signed amount, confirm-gated, audit-logged\n\n"
+        "<b>🗃 Data tools</b>\n"
+        "<code>/kill</code> — reply-based user data controls\n"
+        "<code>/transfer</code> · <code>/backtransfer</code> — legacy targeted transfers (review IDs first)\n\n"
+        "<i>Deductions cannot make wallets negative. Minting uses <code>/add</code>; the economy audit lives in the channel log.</i>",
         "💰",
     ),
     "premium": (
         "Premium & membership",
-        "<code>/premium &lt;4d|12h|1w&gt; [silver|gold|diamond] [user_id/@username]</code> · Grant or extend premium (time stacks; default tier gold)\n"
-        "<code>/unpremium [user_id/@username]</code> · Revoke premium\n"
-        "<code>/pinfo [user_id/@username]</code> · Membership status & perks\n"
-        "<code>/buypremium</code> · Members self-serve with Telegram ⭐ — payment is handled by Telegram\n"
-        "Tiers · 🥈 Silver <code>60 ⭐</code> — 2× daily claims, high-rarity claims only, 2× weight, +10% spin & weekly coins\n"
-        "Tiers · 🥇 Gold <code>120 ⭐</code> — 3× daily claims, high-rarity claims only, 3× weight, +25% spin & weekly coins\n"
-        "Tiers · 💎 Diamond <code>240 ⭐</code> — 4× daily claims, high-rarity claims only, 4× weight, +50% spin & weekly coins\n"
-        "All tiers: /hclaim draws from high rarities only (Legendary/Mythic/Celestial/Luxury/Limited/Special), unowned copies first then high-rarity dupes; falls back to the normal pool only when no high-rarity character is drawable.\n"
-        "All tiers: free store items, 30-day terms that stack, higher tier always kept. Legacy members without a tier count as Gold.\n"
-        "⭐ purchases (currency XTR) grant automatically on payment — no manual step needed.\n"
-        "<b>Quick actions below grant/revoke without typing commands.</b>",
+        "<b>🎁 Quick actions (buttons below)</b>\n"
+        "Grant · Revoke · Check — no command syntax needed\n"
+        "📊 <b>Stats</b> — live per-tier breakdown\n\n"
+        "<b>⌨️ Commands</b>\n"
+        "<code>/premium &lt;4d|12h|1w&gt; [silver|gold|diamond] [user_id/@username]</code> — grant or extend (time stacks; default gold)\n"
+        "<code>/unpremium [user_id/@username]</code> — revoke\n"
+        "<code>/pinfo [user_id/@username]</code> — status & perks\n"
+        "<code>/buypremium</code> — members self-serve with Telegram ⭐ (XTR, handled by Telegram)\n\n"
+        "<b>👑 Tiers</b>\n"
+        "🥈 Silver <code>60 ⭐</code> — 2× daily claims · high-rarity claims only · 2× weight · +10% spin & weekly coins\n"
+        "🥇 Gold <code>120 ⭐</code> — 3× daily claims · high-rarity claims only · 3× weight · +25% spin & weekly coins\n"
+        "💎 Diamond <code>240 ⭐</code> — 4× daily claims · high-rarity claims only · 4× weight · +50% spin & weekly coins\n\n"
+        "<i>High-rarity claims only: Legendary / Mythic / Celestial / Luxury / Limited / Special — unowned first, dupes after; normal pool only if no high rarity is drawable at all.</i>\n"
+        "<i>Terms stack; higher tier always kept. Legacy members without a tier count as Gold. ⭐ purchases grant automatically on payment.</i>",
         "👑",
     ),
     "spawning": (
         "Spawn & claim controls",
-        "In a group: <code>/spawn</code> manually starts a round; <code>/checkspawn</code> shows progress; <code>/changetime &lt;count&gt;</code> changes the threshold.\n"
-        "<code>/chance &lt;rarity_id&gt; &lt;weight&gt;</code> / <code>/chancelist</code> configure automatic spawn odds.\n"
-        "<code>/setclaim &lt;rarity_id&gt; &lt;weight&gt;</code> / <code>/claimweights</code> configure daily-claim odds.\n"
-        "<code>/allowclaim</code> · Limit daily claims to one group (off to clear)\n"
-        "<code>/addblocklistgc</code> · and <code>/removeblocklistgc</code> / <code>/blocklistgc</code> — character-drop blocklist per group\n"
-        "Weights are relative; 0 disables a rarity for that draw. These settings are owner-only.",
+        "<b>🎲 In a group</b>\n"
+        "<code>/spawn</code> — manually start a round\n"
+        "<code>/checkspawn</code> — progress of the current round\n"
+        "<code>/changetime &lt;count&gt;</code> — change the threshold\n\n"
+        "<b>🎯 Spawn odds</b>\n"
+        "<code>/chance &lt;rarity_id&gt; &lt;weight&gt;</code> — set automatic spawn weights\n"
+        "<code>/chancelist</code> — show current spawn odds\n\n"
+        "<b>🎫 Claim odds</b>\n"
+        "<code>/setclaim &lt;rarity_id&gt; &lt;weight&gt;</code> — set daily-claim weights\n"
+        "<code>/claimweights</code> — show claim odds\n"
+        "<code>/allowclaim</code> — limit daily claims to one group (<code>off</code> to clear)\n\n"
+        "<b>🚫 Group blocklist</b>\n"
+        "<code>/addblocklistgc</code> · <code>/removeblocklistgc</code> — per-group drop blocklist\n"
+        "<code>/blocklistgc</code> — view it\n\n"
+        "<i>Weights are relative; 0 disables a rarity for that draw. These settings are owner-only.</i>",
         "🎲",
     ),
     "safety": (
         "Collection safety",
-        "<code>/removeall &lt;user_id&gt;</code> opens an owner-bound confirmation before clearing character copies only.\n"
-        "Coins, stars, profile fields, and daily history are preserved. Confirmations expire after five minutes.\n"
-        "<code>/blocklist</code> / <code>/removeblocklist</code> · Temporarily mute a collector from rewards\n"
-        "<code>/transfer</code> and <code>/backtransfer</code> are separate legacy transfer tools; review the target IDs before confirming.\n"
-        "Exports: <code>/list</code> (blocked users) and <code>/groups</code> (known groups).\n"
-        "Globally banned users still can't use the bot; check <code>/gbannedusers</code> on the music side.",
+        "<b>🧯 Destructive resets</b>\n"
+        "<code>/removeall &lt;user_id&gt;</code> — owner-bound confirmation first, clears character copies only\n"
+        "Coins, stars, profile fields and daily history are <b>preserved</b>; confirmations expire after five minutes\n\n"
+        "<b>🔕 Temporary mutes</b>\n"
+        "<code>/blocklist</code> — mute a collector from rewards\n"
+        "<code>/removeblocklist</code> — restore them\n\n"
+        "<b>📤 Exports</b>\n"
+        "<code>/list</code> — blocked users\n"
+        "<code>/groups</code> — known groups\n\n"
+        "<b>🚚 Legacy transfers</b>\n"
+        "<code>/transfer</code> · <code>/backtransfer</code> — review the target IDs before confirming\n\n"
+        "<i>Globally banned users still can't use the bot — see <code>/gbannedusers</code> on the music side.</i>",
         "🛡️",
     ),
     "music": (
         "Music & voice (sudo)",
-        "<code>/maintenance enable|disable</code> · Global maintenance mode — sudo-only while ON (button toggle on ⚡ Danger Zone)\n"
-        "<code>/logger enable|disable</code> · Playback/action logger channel toggle\n"
-        "<code>/gban &lt;user_id&gt; [reason]</code> / <code>/ungban &lt;user_id&gt;</code> · Global ban across all chats · <code>/gbannedusers</code> lists them\n"
-        "<code>/blacklistchat &lt;chat_id&gt;</code> / <code>/whitelistchat</code> / <code>/blacklistedchat</code> · Group-level block\n"
-        "<code>/videomode</code> / <code>/set_video_limit &lt;minutes&gt;</code> · Force video mode · cap video length\n"
-        "<code>/authorize [chat_id]</code> / <code>/unauthorize</code> / <code>/authorized</code> · Chat authorization list\n"
-        "<code>/addsudo &lt;user_id&gt;</code> / <code>/delsudo</code> / <code>/sudolist</code> (music) · Music sudo roster\n"
-        "<code>/saddsudo</code> / <code>/sremovesudo</code> / <code>/seditsudo</code> / <code>/waifusudolist</code> (waifu) · Waifu power users\n"
-        "<code>/assistant</code> · Assistant account status · <code>/getlog [n]</code> · Last n lines of the log\n"
-        "<code>/restart</code> · Notify voice chats, wipe caches and re-exec (see ⚡ Danger Zone)",
+        "<b>🛠 Global switches</b>\n"
+        "<code>/maintenance enable|disable</code> — sudo-only mode (button toggle on ⚡ Danger Zone)\n"
+        "<code>/logger enable|disable</code> — playback/action log channel toggle\n\n"
+        "<b>🔨 Moderation</b>\n"
+        "<code>/gban &lt;user_id&gt; [reason]</code> · <code>/ungban &lt;user_id&gt;</code> — global ban · <code>/gbannedusers</code>\n"
+        "<code>/blacklistchat &lt;chat_id&gt;</code> · <code>/whitelistchat</code> · <code>/blacklistedchat</code> — group-level block\n"
+        "<code>/videomode</code> · <code>/set_video_limit &lt;minutes&gt;</code> — force video mode · cap video length\n"
+        "<code>/authorize [chat_id]</code> · <code>/unauthorize</code> · <code>/authorized</code> — chat authorization list\n\n"
+        "<b>👷 Staff rosters</b>\n"
+        "<code>/addsudo &lt;user_id&gt;</code> · <code>/delsudo</code> · <code>/sudolist</code> — music sudo roster\n"
+        "<code>/saddsudo</code> · <code>/sremovesudo</code> · <code>/seditsudo</code> — waifu power users\n"
+        "<code>/waifusudolist</code> — waifu sudo list with powers\n\n"
+        "<b>🩺 Operations</b>\n"
+        "<code>/assistant</code> — assistant account status\n"
+        "<code>/getlog [n]</code> — last n lines of the log\n"
+        "<code>/restart</code> — notify voice chats, wipe caches, re-exec (see ⚡ Danger Zone)",
         "🎵",
     ),
     "system": (
         "System & backups",
-        "<code>/ping</code> · Live service-health console (Telegram latency, uptime, RSS, CPU, threads)\n"
-        "<code>/backup</code> · Force a Mongo backup now\n"
-        "<code>/backupstatus</code> · Whether the auto-backup loop is healthy\n"
-        "<code>/listbackups</code> · Existing <code>&lt;db&gt;_DD_MM_YYYY</code> snapshots\n"
-        "<code>/startbackup</code> · Trigger the scheduled backup path\n"
-        "<code>/waifubcast</code> · Broadcast a message to all known users (careful)\n"
-        "<code>/list</code> · Export blocked users · <code>/groups</code> · Export known groups\n"
-        "Stable env: <code>OWNER_ID</code> set, <code>BACKUP_MONGO_URL</code> (falls back to the primary DB), <code>SERVICE_NAME</code> for systemd restarts",
+        "<b>🩺 Diagnostics (buttons below)</b>\n"
+        "📈 <b>Runtime</b> — uptime, memory, CPU, threads, Mongo ping\n"
+        "📁 <b>Backups</b> — recent <code>&lt;db&gt;_DD_MM_YYYY</code> snapshots\n\n"
+        "<b>🛠 Commands</b>\n"
+        "<code>/ping</code> — live service-health console (latency, uptime, RSS, CPU, threads)\n"
+        "<code>/backup</code> — force a Mongo backup now\n"
+        "<code>/backupstatus</code> — auto-backup loop health\n"
+        "<code>/listbackups</code> — list snapshots\n"
+        "<code>/startbackup</code> — trigger the scheduled backup path\n"
+        "<code>/waifubcast</code> — broadcast to all known users (careful)\n"
+        "<code>/list</code> — blocked users · <code>/groups</code> — known groups\n\n"
+        "<i>Stable env: <code>OWNER_ID</code> set, <code>BACKUP_MONGO_URL</code> (falls back to primary DB), <code>SERVICE_NAME</code> for systemd restarts.</i>",
         "🖥️",
     ),
     "danger": (
         "Danger zone — confirm required",
-        "Every button below is two-tap and writes to the audit log.\n\n"
+        "<b>Every button below is two-tap and writes to the audit log (🧾).</b>\n\n"
         "🛠 <b>Maintenance toggle</b> — blocks non-sudo playback & drops globally\n"
-        "📝 <b>Logger toggle</b> — turns the action-log channel on/off\n"
-        "💾 <b>Backup now</b> — dumps every collection to <code>&lt;db&gt;_DD_MM_YYYY</code>\n"
-        "♻ <b>Restart process</b> — notifies nothing; wipes downloads/cache, then re-execs (systemd unit when <code>SERVICE_NAME</code> is set)\n\n"
-        "Never button-wired (by design — too easy to tap by accident): <code>/eval</code>, <code>/sh</code>, <code>/kill</code>, <code>/removeall</code>, <code>/rmmoney</code>, <code>/waifubcast</code>, <code>/removeblocklist</code>.",
+        "📝 <b>Logger toggle</b> — action-log channel on/off\n"
+        "💾 <b>Backup now</b> — dump every collection to <code>&lt;db&gt;_DD_MM_YYYY</code>\n"
+        "♻ <b>Restart process</b> — wipe downloads/cache, re-exec (systemd when <code>SERVICE_NAME</code> is set)\n\n"
+        "<b>🚫 Never button-wired</b> (by design — too easy to tap by accident):\n"
+        "<code>/eval</code> · <code>/sh</code> · <code>/kill</code> · <code>/removeall</code> · <code>/rmmoney</code> · <code>/waifubcast</code> · <code>/removeblocklist</code>",
         "⚡",
     ),
 }
 
+def _back_row() -> list:
+    return [premium_button("← Owner tools", emoji="BACK_ARROW", style="PRIMARY", callback_data="ownerpanel:home")]
+
 
 def _danger_markup() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
-        [premium_button("Maintenance toggle", emoji="SLIDERS_EQ", style="PRIMARY", callback_data="orisk:maint_toggle")],
-        [premium_button("Logger toggle", emoji="BELL_NOTIFY", style="PRIMARY", callback_data="orisk:logger_toggle")],
-        [premium_button("Backup now", emoji="DATABASE", style="PRIMARY", callback_data="orisk:backup_now")],
-        [premium_button("Restart process", emoji="POWER", style="DANGER", callback_data="orisk:restart_process")],
-        [premium_button("← Owner tools", emoji="BACK_ARROW", style="PRIMARY", callback_data="ownerpanel:home")],
+        [premium_button("🛠 Maintenance toggle", emoji="SLIDERS_EQ", style="DANGER", callback_data="orisk:maint_toggle")],
+        [premium_button("📝 Logger toggle", emoji="BELL_NOTIFY", style="PRIMARY", callback_data="orisk:logger_toggle")],
+        [premium_button("💾 Backup now", emoji="DATABASE", style="SUCCESS", callback_data="orisk:backup_now")],
+        [premium_button("♻ Restart process", emoji="POWER", style="DANGER", callback_data="orisk:restart_process")],
+        _back_row(),
     ])
 
 
 def _premium_markup() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
         [
-            premium_button("Grant…", emoji="GIFT", style="PRIMARY", callback_data="oprem:grant"),
-            premium_button("Revoke…", emoji="CROSS_BADGE", style="PRIMARY", callback_data="oprem:revoke"),
-            premium_button("Check…", emoji="SEARCH_ALT", style="PRIMARY", callback_data="oprem:check"),
+            premium_button("🎁 Grant…", emoji="GIFT", style="SUCCESS", callback_data="oprem:grant"),
+            premium_button("🚫 Revoke…", emoji="CROSS_BADGE", style="DANGER", callback_data="oprem:revoke"),
+            premium_button("🔎 Check…", emoji="SEARCH_ALT", style="PRIMARY", callback_data="oprem:check"),
         ],
-        [premium_button("← Owner tools", emoji="BACK_ARROW", callback_data="ownerpanel:home")],
+        [premium_button("📊 Live premium stats", emoji="CHART_STATS", style="PRIMARY", callback_data="oview:premiumstats")],
+        _back_row(),
     ])
+
+
+def _economy_markup() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [premium_button("🔎 Inspect user…", emoji="ID_CARD", style="PRIMARY", callback_data="oflow:inspect")],
+        [
+            premium_button("💰 Adjust coins…", emoji="COIN", style="SUCCESS", callback_data="oflow:coins"),
+            premium_button("⭐ Adjust stars…", emoji="STAR", style="SUCCESS", callback_data="oflow:stars"),
+        ],
+        _back_row(),
+    ])
+
+
+def _system_markup() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [premium_button("📈 Runtime health", emoji="CHART_STATS", style="PRIMARY", callback_data="oview:runtime")],
+        [premium_button("📁 Recent backups", emoji="DATABASE", style="PRIMARY", callback_data="oview:backups")],
+        _back_row(),
+    ])
+
+
+def _back_markup(page: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([[
+        premium_button(f"← Back", emoji="BACK_ARROW", style="PRIMARY", callback_data=f"ownerpanel:{page}"),
+    ]])
 
 
 def _home_markup() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
         [
-            premium_button("Characters", emoji="IMAGE_PHOTO", callback_data="ownerpanel:characters"),
-            premium_button("Economy", emoji="WALLET", callback_data="ownerpanel:economy"),
+            premium_button("Characters", emoji="IMAGE_PHOTO", style="PRIMARY", callback_data="ownerpanel:characters"),
+            premium_button("Economy", emoji="WALLET", style="PRIMARY", callback_data="ownerpanel:economy"),
         ],
         [
-            premium_button("Premium", emoji="STAR", callback_data="ownerpanel:premium"),
-            premium_button("Spawning & claims", emoji="DICE_LUCK", callback_data="ownerpanel:spawning"),
+            premium_button("Premium", emoji="STAR", style="PRIMARY", callback_data="ownerpanel:premium"),
+            premium_button("Spawning & claims", emoji="DICE_LUCK", style="PRIMARY", callback_data="ownerpanel:spawning"),
         ],
         [
-            premium_button("Safety", emoji="SHIELD_ADMIN", callback_data="ownerpanel:safety"),
-            premium_button("Music & voice", emoji="MUSIC_ON", callback_data="ownerpanel:music"),
+            premium_button("Safety", emoji="SHIELD_ADMIN", style="PRIMARY", callback_data="ownerpanel:safety"),
+            premium_button("Music & voice", emoji="MUSIC_ON", style="PRIMARY", callback_data="ownerpanel:music"),
         ],
         [
-            premium_button("System & backups", emoji="CPU_SERVER", callback_data="ownerpanel:system"),
-            premium_button("Danger zone", emoji="POWER", callback_data="ownerpanel:danger"),
+            premium_button("System & backups", emoji="CPU_SERVER", style="PRIMARY", callback_data="ownerpanel:system"),
+            premium_button("⚡ Danger zone", emoji="POWER", style="DANGER", callback_data="ownerpanel:danger"),
         ],
         [
-            premium_button("Audit log", emoji="DOCUMENT_RULES", callback_data="ownerpanel:audit"),
-            premium_button("Refresh stats", emoji="REFRESH", callback_data="oact:refresh"),
+            premium_button("🧾 Audit log", emoji="DOCUMENT_RULES", style="PRIMARY", callback_data="ownerpanel:audit"),
+            premium_button("🔄 Refresh stats", emoji="REFRESH", style="SUCCESS", callback_data="oact:refresh"),
         ],
     ])
 
 
 def _page_markup() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup([[
-        premium_button("← Owner tools", emoji="BACK_ARROW", callback_data="ownerpanel:home"),
-    ]])
+    return InlineKeyboardMarkup([_back_row()])
 
 
 def _home_text(owner_name, rows):
     return rich_card(
         "Nyxa owner control",
-        f"Welcome, <b>{owner_name}</b>. Live overview of the whole bot.\n\n"
+        f"Welcome back, <b>{owner_name}</b> 👋\n"
+        "<i>Live overview of the whole bot — every section below.</i>\n\n"
         + rich_table(("METRIC", "NOW"), rows)
-        + "\n\n<i>Pick a section below. Every risky toggle is confirm-gated and written to the audit log.</i>",
+        + "\n\n<b>What's where</b>\n"
+          "🟢 <code>green</code> = do/execute · 🔵 <code>blue</code> = view/navigate · 🔴 <code>red</code> = destructive (always two-tap)\n"
+          "<i>Risky actions are confirm-gated and written to the 🧾 audit log.</i>",
         "👑",
     )
 
 
 def _page_text(page: str) -> str:
     title, body, emoji = _PAGES[page]
-    return rich_card(title, body, emoji)
+    footer = "\n\n<i>Owner-only · buttons act immediately; risky ones always ask first.</i>"
+    return rich_card(title, body + footer, emoji)
 
 
 async def _edit(callback_query: CallbackQuery, text: str, markup: InlineKeyboardMarkup) -> None:
@@ -366,12 +562,17 @@ async def owner_panel_page(client: Client, callback_query: CallbackQuery):
     elif page == "premium":
         text = _page_text("premium")
         markup = _premium_markup()
+    elif page == "economy":
+        text = _page_text("economy")
+        markup = _economy_markup()
+    elif page == "system":
+        text = _page_text("system")
+        markup = _system_markup()
     elif page == "audit":
-        text = rich_card("Audit log", _audit_block(), "🧾")
+        text = rich_card("Audit log", _audit_block() + "\n\n<i>Newest last · resets on restart. Grant, revoke, adjust and danger actions are recorded.</i>", "🧾")
         markup = _page_markup()
     else:
-        title, body, emoji = _PAGES[page]
-        text = rich_card(title, body, emoji)
+        text = _page_text(page)
         markup = _page_markup()
 
     await _edit(callback_query, text, markup)
@@ -424,7 +625,7 @@ def _confirm_card(key: str) -> str:
 def _confirm_markup(key: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([[
         premium_button("Confirm", emoji="CHECK_CIRCLE", style="DANGER", callback_data=f"oriskgo:{key}"),
-        premium_button("Cancel", emoji="CROSS_BADGE", callback_data="oriskcancel"),
+        premium_button("Cancel", emoji="CROSS_BADGE", callback_data="oriskcancel", style="PRIMARY"),
     ]])
 
 
@@ -536,6 +737,160 @@ async def owner_risk_confirm(client: Client, callback_query: CallbackQuery):
 
 
 # ==========================================================================
+# Read-only diagnostic viewers (button-driven, owner-only)
+# ==========================================================================
+
+@app.on_callback_query(filters.regex(r"^oview:(premiumstats|runtime|backups)$"))
+async def owner_view_page(client: Client, callback_query: CallbackQuery):
+    if not callback_query.from_user or not OWNER_ID or callback_query.from_user.id != OWNER_ID:
+        await callback_query.answer("This panel is private.", show_alert=True)
+        return
+    which = callback_query.matches[0].group(1)
+    await callback_query.answer()
+    if which == "premiumstats":
+        rows = await _premium_stats_rows()
+        total = 0
+        for _label, value in rows[:-1]:
+            try:
+                total += int(str(value).replace("<code>", "").replace("</code>", ""))
+            except ValueError:
+                pass
+        body = (
+            "Live per-tier breakdown of everyone with an active membership.\n\n"
+            + rich_table(("TIER", "ACTIVE"), rows[:-1])
+            + f"\n\n⏳ Expiring in 7 days · <code>{rows[-1][1].replace('<code>', '').replace('</code>', '')}</code>"
+            + f"\n👑 Total active · <code>{total}</code>"
+        )
+        text = rich_card("Premium stats", body, "📊")
+        markup = _back_markup("premium")
+    elif which == "runtime":
+        rows = await _runtime_rows()
+        text = rich_card("Runtime health", rich_table(("METRIC", "NOW"), rows) + "\n\n<i>Sampled just now.</i>", "📈")
+        markup = _back_markup("system")
+    else:  # backups
+        rows = await _backup_rows()
+        body = rich_table(("SNAPSHOT", "AGE"), rows) if rows else "<i>Nothing found on the backup cluster.</i>"
+        text = rich_card(
+            "Recent backups",
+            body + "\n\n<i>Oldest snapshots are pruned automatically (max 3 kept).</i>",
+            "📁",
+        )
+        markup = _back_markup("system")
+    await _edit(callback_query, text, markup)
+
+
+# ==========================================================================
+# Economy quick actions: inspect / adjust coins / adjust stars (button flow)
+# ==========================================================================
+
+def _flow_confirm_markup(danger: bool) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([[
+        premium_button(
+            "Confirm",
+            emoji="CHECK_CIRCLE",
+            style="DANGER" if danger else "SUCCESS",
+            callback_data="oflow:yes",
+        ),
+        premium_button("Cancel", emoji="CROSS_BADGE", style="PRIMARY", callback_data="oflow:no"),
+    ]])
+
+
+def _amount_prompt_markup() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([[
+        premium_button("Cancel", emoji="CROSS_BADGE", style="PRIMARY", callback_data="oflow:no"),
+    ]])
+
+
+def _inspect_card(user_id: int, name: str, doc: dict | None, until, tier) -> str:
+    mention = f'<a href="tg://user?id={int(user_id)}">{_esc(name)}</a>'
+    coins = int((doc or {}).get("balance", 0) or 0)
+    stars = int((doc or {}).get("tokens", 0) or 0)
+    characters = len([c for c in ((doc or {}).get("characters") or []) if isinstance(c, dict)])
+    now = datetime.utcnow()
+    if until and until > now:
+        days_left = max(0, (until - now).days)
+        premium_line = f"{premium_tiers.tier_glyph(tier)} {_esc(premium_tiers.tier_label(tier))} · until <code>{until:%Y-%m-%d}</code> ({days_left}d left)"
+    else:
+        premium_line = "🔴 None (free)"
+    return rich_card(
+        "User snapshot",
+        f"👤 {mention} · <code>{int(user_id)}</code>\n\n"
+        f"💰 Coins · <code>{coins:,}</code>\n"
+        f"⭐ Stars · <code>{stars:,}</code>\n"
+        f"🎴 Characters · <code>{characters}</code>\n"
+        f"👑 Premium · {premium_line}",
+        "🔎",
+    )
+
+
+@app.on_callback_query(filters.regex(r"^oflow:(inspect|coins|stars)$"))
+async def owner_flow_start(client: Client, callback_query: CallbackQuery):
+    if not callback_query.from_user or not OWNER_ID or callback_query.from_user.id != OWNER_ID:
+        await callback_query.answer("This panel is private.", show_alert=True)
+        return
+    action = callback_query.matches[0].group(1)
+    owner_id = int(callback_query.from_user.id)
+    _QUICK_STATE[owner_id] = {"action": {"inspect": "inspect", "coins": "adjust_coins", "stars": "adjust_stars"}[action], "stage": "target"}
+    await callback_query.answer()
+    await _ask_target(callback_query)
+
+
+@app.on_callback_query(filters.regex(r"^oflow:(yes|no)$"))
+async def owner_flow_confirm(client: Client, callback_query: CallbackQuery):
+    if not callback_query.from_user or not OWNER_ID or callback_query.from_user.id != OWNER_ID:
+        await callback_query.answer("This panel is private.", show_alert=True)
+        return
+    owner_id = int(callback_query.from_user.id)
+    state = _QUICK_STATE.get(owner_id) or {}
+    decision = callback_query.matches[0].group(1)
+    action = state.get("action")
+
+    if decision == "no":
+        _QUICK_STATE.pop(owner_id, None)
+        await callback_query.answer("Cancelled")
+        back = "premium" if action in {"grant", "revoke", "check"} else "economy"
+        text = _page_text(back)
+        markup = _premium_markup() if back == "premium" else _economy_markup()
+        await _edit(callback_query, text, markup)
+        return
+
+    if state.get("stage") != "confirm":
+        await callback_query.answer("Flow expired — start again from the panel.", show_alert=True)
+        _QUICK_STATE.pop(owner_id, None)
+        return
+    _QUICK_STATE.pop(owner_id, None)
+
+    uid = int(state["target_id"])
+    name = state.get("target_name", f"User {uid}")
+    mention = f'<a href="tg://user?id={uid}">{_esc(name)}</a>'
+    await callback_query.answer("Applying…")
+
+    if action == "revoke":
+        await store_db.revoke_premium(uid)
+        result = f"🚫 Premium revoked for {mention}."
+        _audit(f"premium revoked for {uid}")
+    elif action == "adjust_coins":
+        delta = int(state.get("delta") or 0)
+        ok, detail = await _apply_delta(uid, "balance", delta)
+        result = f"{'✅' if ok else '⚠️'} {_esc(detail)} coins for {mention} — balance {'updated' if ok else 'unchanged'}."
+        _audit(f"coins {detail} → {uid}" + ("" if ok else " (FAILED)"))
+    elif action == "adjust_stars":
+        delta = int(state.get("delta") or 0)
+        ok, detail = await _apply_delta(uid, "tokens", delta)
+        result = f"{'✅' if ok else '⚠️'} {_esc(detail)} stars for {mention} — wallet {'updated' if ok else 'unchanged'}."
+        _audit(f"stars {detail} → {uid}" + ("" if ok else " (FAILED)"))
+    else:
+        result = "⚠️ Unknown action."
+
+    back = "premium" if action == "revoke" else "economy"
+    text = rich_card("Done", f"{result}\n\n<i>Logged to audit.</i>", "✅")
+    markup = InlineKeyboardMarkup([[
+        premium_button("← Back", emoji="BACK_ARROW", style="PRIMARY", callback_data=f"ownerpanel:{back}"),
+    ]])
+    await _edit(callback_query, text, markup)
+
+
+# ==========================================================================
 # Premium quick actions: grant / revoke / check (button flow, no syntax)
 # ==========================================================================
 
@@ -552,7 +907,7 @@ def _duration_markup() -> InlineKeyboardMarkup:
             premium_button("7 days", emoji="CALENDAR_DAILY", style="PRIMARY", callback_data="oprem:dur:7d"),
             premium_button("30 days", emoji="CALENDAR_DAILY", style="PRIMARY", callback_data="oprem:dur:30d"),
         ],
-        [premium_button("Cancel", emoji="CROSS_BADGE", callback_data="oprem:cancel")],
+        [premium_button("Cancel", emoji="CROSS_BADGE", callback_data="oprem:cancel", style="PRIMARY")],
     ])
 
 
@@ -568,13 +923,13 @@ def _tier_markup() -> InlineKeyboardMarkup:
                 callback_data=f"oprem:tier:{key}",
             )
         ])
-    rows.append([premium_button("Cancel", emoji="CROSS_BADGE", callback_data="oprem:cancel")])
+    rows.append([premium_button("Cancel", emoji="CROSS_BADGE", callback_data="oprem:cancel", style="PRIMARY")])
     return InlineKeyboardMarkup(rows)
 
 
 def _cancel_markup() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([[
-        premium_button("Cancel", emoji="CROSS_BADGE", callback_data="oprem:cancel"),
+        premium_button("Cancel", emoji="CROSS_BADGE", callback_data="oprem:cancel", style="PRIMARY"),
     ]])
 
 
@@ -676,64 +1031,156 @@ async def _resolve_target(raw: str):
 
 @app.on_message(filters.private & filters.text & ~filters.command(["owner", "panel", "buypremium", "pinfo"]))
 async def owner_flow_message(client: Client, message: Message):
-    """Resolve the pending quick-action target from the owner's next DM."""
+    """Resolve the pending quick-action target/amount from the owner's next DM."""
     if not message.from_user or not OWNER_ID or int(message.from_user.id) != int(OWNER_ID):
         return
     owner_id = int(OWNER_ID)
     state = _QUICK_STATE.get(owner_id)
-    if not state or state.get("stage") != "target":
+    if not state:
         return
+
     raw = (message.text or "").strip()
     if raw.lower() in {"cancel", "/cancel"}:
         _QUICK_STATE.pop(owner_id, None)
         await reply_panel(message, rich_card("Cancelled", "Quick action aborted.", "✖️"), parse_mode=enums.ParseMode.HTML)
         return
 
-    user_id, name = await _resolve_target(raw)
-    if user_id is None:
+    stage = state.get("stage")
+    action = state.get("action")
+
+    if stage == "target":
+        user_id, name = await _resolve_target(raw)
+        if user_id is None:
+            await reply_panel(
+                message,
+                rich_card("Target not found", f"Couldn't resolve <code>{_esc(raw)}</code>. Send a numeric user ID or a @username they've used with the bot — or <code>cancel</code>.", "🎯"),
+                parse_mode=enums.ParseMode.HTML,
+            )
+            return
+
+        mention = f'<a href="tg://user?id={int(user_id)}">{_esc(name)}</a>'
+
+        if action == "revoke":
+            state.update({"stage": "confirm", "target_id": user_id, "target_name": name})
+            await reply_panel(
+                message,
+                premium_text(rich_card("Confirm revoke", f"🚫 Revoke premium for {mention} (<code>{int(user_id)}</code>)?\n\nTheir tier is removed immediately; the term is discarded.", "⚡")),
+                reply_markup=_flow_confirm_markup(danger=True),
+                parse_mode=enums.ParseMode.HTML,
+            )
+            return
+        if action == "check":
+            until = await store_db.get_premium_until(user_id)
+            tier = await store_db.get_premium_tier(user_id)
+            now = datetime.utcnow()
+            if until and until > now:
+                left = premium_tiers.full_name(tier)
+                result = (
+                    f"👑 <b>{mention}</b> — <code>{_esc(left)}</code>\n"
+                    f"⏳ <code>{premium_tiers.tier_label(tier)}</code> · expires <code>{until:%Y-%m-%d %H:%M} UTC</code>"
+                )
+            else:
+                result = f"🔴 <b>{mention}</b> — no active premium."
+            _audit(f"premium checked for {user_id}")
+            _QUICK_STATE.pop(owner_id, None)
+            await reply_panel(message, rich_card("Premium status", result, "👑"), parse_mode=enums.ParseMode.HTML)
+            return
+        if action == "grant":
+            days = float(state.get("days") or 1)
+            tier = state.get("tier") or premium_tiers.DEFAULT_TIER
+            new_until = await store_db.grant_premium(user_id, timedelta(days=days), granted_by=owner_id, tier=tier)
+            active_tier = await store_db.get_premium_tier(user_id) or tier
+            result = (
+                f"🎁 <b>{premium_tiers.full_name(active_tier)}</b> granted to {mention}\n"
+                f"⏳ Expires <code>{new_until:%Y-%m-%d %H:%M} UTC</code>"
+            )
+            _audit(f"premium granted: {user_id} {active_tier} (+{state.get('dur_label')})")
+            _QUICK_STATE.pop(owner_id, None)
+            await reply_panel(
+                message,
+                rich_card("Done", f"{result}\n\n<i>Logged to audit.</i>", "✅"),
+                parse_mode=enums.ParseMode.HTML,
+            )
+            return
+        if action == "inspect":
+            doc = await _wallet_snapshot(user_id)
+            until = await store_db.get_premium_until(user_id)
+            tier = await store_db.get_premium_tier(user_id)
+            text = _inspect_card(user_id, name, doc, until, tier)
+            _QUICK_STATE.pop(owner_id, None)
+            await reply_panel(
+                message,
+                premium_text(text),
+                reply_markup=InlineKeyboardMarkup([[
+                    premium_button("🔎 Inspect another", emoji="ID_CARD", style="PRIMARY", callback_data="oflow:inspect"),
+                    premium_button("← Economy", emoji="BACK_ARROW", style="PRIMARY", callback_data="ownerpanel:economy"),
+                ]]),
+                parse_mode=enums.ParseMode.HTML,
+            )
+            return
+        if action in ("adjust_coins", "adjust_stars"):
+            state.update({"stage": "amount", "target_id": user_id, "target_name": name})
+            unit = "coins" if action == "adjust_coins" else "stars"
+            await reply_panel(
+                message,
+                premium_text(rich_card(
+                    "How much?",
+                    f"Target: {mention} (<code>{int(user_id)}</code>)\n\n"
+                    f"Send a signed amount of {unit}:\n"
+                    "• <code>+500</code> — give\n"
+                    "• <code>-200</code> — take (cannot go below zero)\n"
+                    "• <code>1500</code> — add\n\n"
+                    "<i>Type <code>cancel</code> to abort.</i>",
+                    "💰" if action == "adjust_coins" else "⭐",
+                )),
+                reply_markup=_amount_prompt_markup(),
+                parse_mode=enums.ParseMode.HTML,
+            )
+            return
+        # Unknown action — drop the state defensively.
+        _QUICK_STATE.pop(owner_id, None)
+        return
+
+    if stage == "amount" and action in ("adjust_coins", "adjust_stars"):
+        delta = _parse_amount(raw)
+        if delta is None:
+            await reply_panel(
+                message,
+                premium_text(rich_card(
+                    "Not a number",
+                    "Send a signed integer like <code>+500</code>, <code>-200</code> or <code>1500</code> — or <code>cancel</code>.",
+                    "⚠️",
+                )),
+                reply_markup=_amount_prompt_markup(),
+                parse_mode=enums.ParseMode.HTML,
+            )
+            return
+        state["delta"] = delta
+        state["stage"] = "confirm"
+        uid = int(state["target_id"])
+        name = state.get("target_name", f"User {uid}")
+        unit = "coins" if action == "adjust_coins" else "stars"
+        mention = f'<a href="tg://user?id={uid}">{_esc(name)}</a>'
+        sign = f"+{delta:,}" if delta > 0 else f"{delta:,}"
+        verb = "give" if delta > 0 else "take"
+        danger = delta < 0
         await reply_panel(
             message,
-            rich_card("Target not found", f"Couldn't resolve <code>{_esc(raw)}</code>. Send a numeric user ID or a @username they've used with the bot — or <code>cancel</code>.", "🎯"),
+            premium_text(rich_card(
+                "Confirm adjustment",
+                f"{'💰' if action == 'adjust_coins' else '⭐'} {verb.title()} <b>{sign}</b> {unit} {'to' if delta > 0 else 'from'} {mention}\n\n"
+                "<i>Validated against their balance for removals.</i>",
+                "⚡",
+            )),
+            reply_markup=_flow_confirm_markup(danger=danger),
             parse_mode=enums.ParseMode.HTML,
         )
         return
 
-    action = state.get("action")
-    mention = f'<a href="tg://user?id={int(user_id)}">{_esc(name)}</a>'
-
-    if action == "revoke":
-        await store_db.revoke_premium(user_id)
-        result = f"🚫 Premium revoked for {mention}."
-        _audit(f"premium revoked for {user_id}")
-    elif action == "check":
-        until = await store_db.get_premium_until(user_id)
-        tier = await store_db.get_premium_tier(user_id)
-        now = datetime.utcnow()
-        if until and until > now:
-            left = premium_tiers.full_name(tier)
-            result = (
-                f"👑 <b>{mention}</b> — <code>{_esc(left)}</code>\n"
-                f"⏳ <code>{premium_tiers.tier_label(tier)}</code> · expires <code>{until:%Y-%m-%d %H:%M} UTC</code>"
-            )
-        else:
-            result = f"🔴 <b>{mention}</b> — no active premium."
-        _audit(f"premium checked for {user_id}")
-    else:  # grant
-        days = float(state.get("days") or 1)
-        tier = state.get("tier") or premium_tiers.DEFAULT_TIER
-        from datetime import timedelta
-
-        new_until = await store_db.grant_premium(user_id, timedelta(days=days), granted_by=owner_id, tier=tier)
-        active_tier = await store_db.get_premium_tier(user_id) or tier
-        result = (
-            f"🎁 <b>{premium_tiers.full_name(active_tier)}</b> granted to {mention}\n"
-            f"⏳ Expires <code>{new_until:%Y-%m-%d %H:%M} UTC</code>"
+    if stage == "confirm":
+        await reply_panel(
+            message,
+            premium_text(rich_card("Almost done", "Tap <b>✅ Confirm</b> or <b>✖ Cancel</b> in the panel above.", "👆")),
+            parse_mode=enums.ParseMode.HTML,
         )
-        _audit(f"premium granted: {user_id} {active_tier} (+{state.get('dur_label')})")
-
-    _QUICK_STATE.pop(owner_id, None)
-    await reply_panel(
-        message,
-        rich_card("Done", f"{result}\n\n<i>Logged to audit.</i>", "✅"),
-        parse_mode=enums.ParseMode.HTML,
-    )
+        return

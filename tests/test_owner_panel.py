@@ -84,6 +84,60 @@ class OwnerControlCenterTests(unittest.TestCase):
         self.assertIn("async def owner_panel_page", self.source)
         self.assertIn("_audit_block()", self.source)
 
+    def test_all_buttons_are_full_colour(self):
+        # Every premium_button call must carry an explicit style (no unstyled buttons).
+        import io
+
+        remaining = self.source
+        while "premium_button(" in remaining:
+            start = remaining.index("premium_button(") + len("premium_button(")
+            depth, i = 1, start
+            while depth and i < len(remaining):
+                if remaining[i] == "(":
+                    depth += 1
+                elif remaining[i] == ")":
+                    depth -= 1
+                i += 1
+            call = remaining[start:i]
+            self.assertIn("style=", call, f"unstyled premium_button call: {call[:80]}")
+            remaining = remaining[i:]
+
+    def test_economy_control_center(self):
+        self.assertIn("oflow:inspect", self.source)
+        self.assertIn("oflow:coins", self.source)
+        self.assertIn("oflow:stars", self.source)
+        self.assertIn("async def owner_flow_start", self.source)
+        self.assertIn("async def owner_flow_confirm", self.source)
+        self.assertIn("async def _apply_delta", self.source)
+        # Removals are conditional — never a negative wallet.
+        self.assertIn('{"$gte": -delta}', self.source)
+        self.assertIn("modified_count", self.source)
+        self.assertIn("_parse_amount", self.source)
+        # Mutations are confirm-gated and audit-logged.
+        self.assertIn("oflow:yes", self.source)
+        self.assertIn("oflow:no", self.source)
+        self.assertIn("_flow_confirm_markup(", self.source)
+
+    def test_diagnostic_viewers(self):
+        self.assertIn("oview:premiumstats", self.source)
+        self.assertIn("oview:runtime", self.source)
+        self.assertIn("oview:backups", self.source)
+        self.assertIn("async def owner_view_page", self.source)
+        self.assertIn("_premium_stats_rows", self.source)
+        self.assertIn("_runtime_rows", self.source)
+        self.assertIn("_backup_rows", self.source)
+        self.assertIn("_inspect_card", self.source)
+
+    def test_revoke_goes_through_confirm(self):
+        # Revoke is destructive: routing lands on the confirm stage …
+        msg = self.source.split("async def owner_flow_message", 1)[1]
+        gate = msg.split('if action == "revoke":', 1)[1].split("if action ==", 1)[0]
+        self.assertIn('"stage": "confirm"', gate)
+        self.assertIn("_flow_confirm_markup", gate)
+        # … and only the confirm handler executes the actual revocation.
+        confirm = self.source.split("async def owner_flow_confirm", 1)[1].split("# ===", 1)[0]
+        self.assertIn("revoke_premium(", confirm)
+
 
 if __name__ == "__main__":
     unittest.main()
