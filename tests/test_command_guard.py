@@ -15,6 +15,7 @@ GUARD_SRC = ROOT / "music" / "AoiMusic" / "utils" / "command_guard.py"
 BOT_SRC = (ROOT / "music" / "AoiMusic" / "core" / "bot.py").read_text(encoding="utf-8")
 WAIFU_MAIN_SRC = (ROOT / "waifu" / "aoiwaifu" / "__main__.py").read_text(encoding="utf-8")
 HCLAIM_SRC = (ROOT / "waifu" / "aoiwaifu" / "modules" / "hclaim.py").read_text(encoding="utf-8")
+CTIME_SRC = (ROOT / "waifu" / "aoiwaifu" / "admin" / "ctime.py").read_text(encoding="utf-8")
 
 
 class _ContinuePropagation(Exception):
@@ -133,6 +134,11 @@ class GuardWiringTests(unittest.TestCase):
     def test_hclaim_still_guards_itself(self):
         fn_start = HCLAIM_SRC.index("async def mclaim")
         head = HCLAIM_SRC[fn_start:fn_start + 400]
+        self.assertIn("if not message.from_user", head)
+
+    def test_ctime_still_guards_itself(self):
+        fn_start = CTIME_SRC.index("async def set_ctime")
+        head = CTIME_SRC[fn_start:fn_start + 400]
         self.assertIn("if not message.from_user", head)
 
 

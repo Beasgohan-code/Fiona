@@ -27,6 +27,9 @@ async def is_admin(client: Client, chat_id: int, user_id: int) -> bool:
 
 @app.on_message(filters.command(["ctime", "changetime"]) & filters.group)
 async def set_ctime(client, message):
+    if not message.from_user or not getattr(message.from_user, "id", None):
+        # Channel posts / anonymous-admin sends — no user to attribute.
+        return
     chat_id = message.chat.id
     user_id = message.from_user.id
 
