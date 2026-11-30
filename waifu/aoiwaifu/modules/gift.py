@@ -7,6 +7,7 @@ from aoiwaifu.unit.rich_ui import (
     premium_text,
     rich_card,
     edit_panel,
+    edit_media_caption,
     reply_notice,
 )
 # ==============================================================================
@@ -198,12 +199,21 @@ async def on_callback_query(client, callback_query):
             f"<b>{html.escape(str(gift_item.get('receiver_first_name') or 'your friend'))}</b>'s collection.",
             '🎁',
         )
-        await edit_panel(callback_query.message, tr(confirmation, lang), reply_markup=None)
+        # Media card: only the caption can be edited — the rich/text lane
+        # blanks the caption on media messages.
+        msg = getattr(callback_query, 'message', None)
+        if msg is not None and (getattr(msg, 'video', None) is not None or getattr(msg, 'photo', None) is not None):
+            if not await edit_media_caption(msg, tr(confirmation, lang), reply_markup=None):
+                await edit_panel(callback_query.message, tr(confirmation, lang), reply_markup=None)
+        else:
+            await edit_panel(callback_query.message, tr(confirmation, lang), reply_markup=None)
     else:
         pending_gifts.pop((sender_id, receiver_id), None)
         await callback_query.answer(tr('Gift cancelled.', lang))
-        await edit_panel(
-            callback_query.message,
-            rich_card('Gift cancelled', 'No character was transferred.', '❌'),
-            reply_markup=None,
-        )
+        msg = getattr(callback_query, 'message', None)
+        cancel_card = rich_card('Gift cancelled', 'No character was transferred.', '❌')
+        if msg is not None and (getattr(msg, 'video', None) is not None or getattr(msg, 'photo', None) is not None):
+            if not await edit_media_caption(msg, cancel_card, reply_markup=None):
+                await edit_panel(callback_query.message, cancel_card, reply_markup=None)
+        else:
+            await edit_panel(callback_query.message, cancel_card, reply_markup=None)

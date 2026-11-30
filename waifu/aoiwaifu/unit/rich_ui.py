@@ -529,6 +529,35 @@ async def edit_notice(
     )
 
 
+async def edit_media_caption(message, caption: str, reply_markup=None) -> bool:
+    """Media messages can only have their caption edited.
+
+    Edits with native Telegram HTML via ``edit_caption`` (falling back to
+    ``edit_text`` for text messages). The rich-text/``edit_panel`` lane cannot
+    touch media and blanked the caption, so media edits must start here.
+    """
+    native = _native_caption(premium_text(str(caption or "")))
+    markup = reply_markup if reply_markup is not None else getattr(message, "reply_markup", None)
+    try:
+        await message.edit_caption(
+            caption=native,
+            reply_markup=markup,
+            parse_mode=ParseMode.HTML,
+        )
+        return True
+    except Exception:
+        try:
+            await message.edit_text(
+                text=native,
+                reply_markup=markup,
+                disable_web_page_preview=True,
+                parse_mode=ParseMode.HTML,
+            )
+            return True
+        except Exception:
+            return False
+
+
 async def edit_panel(message, text: str, reply_markup=None) -> bool:
     """Edit a Nyxa panel through the shared rich renderer, then fall back safely."""
     html = premium_text(text)

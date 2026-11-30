@@ -4,6 +4,7 @@ from aoiwaifu.unit.rich_ui import (
     reply_video_panel,
     reply_panel,
     edit_panel,
+    edit_media_caption,
     premium_button,
     premium_text,
     rich_showcase_panel,
@@ -128,7 +129,16 @@ async def who_have_it(client, callback_query):
             except Exception as exc:
                 logger.warning(f'edit_inline_text failed for collectors card: {exc}')
     else:
-        edited = await edit_panel(callback_query.message, caption)
+        # The message being edited is the photo/video card that /check just
+        # sent — a media message: Telegram can only change its caption, and
+        # only with native Telegram HTML. The rich/text edit lanes cannot
+        # touch media and used to blank the caption outright, so the caption
+        # edit goes first with the same compact markup the inline lane uses.
+        msg = getattr(callback_query, 'message', None)
+        if msg is not None:
+            edited = await edit_media_caption(msg, inline_caption)
+        if not edited:
+            edited = await edit_panel(callback_query.message, caption)
         if not edited:
             # Rich-lane edit can fail for richly-sent cards; guarantee the
             # collector list still reaches the user as a fresh reply.
