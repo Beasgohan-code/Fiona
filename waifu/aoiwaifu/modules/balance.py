@@ -22,6 +22,7 @@ from pyrogram.types import InlineKeyboardMarkup, Message
 from aoiwaifu import app, user_collection
 from aoiwaifu.admin.blocklist import is_user_blocklisted
 from aoiwaifu.unit.aoi_lang import get_effective_lang, t, tr, tr_panel
+from aoiwaifu.unit.owner_alert import notify_owner_alert
 import logging
 
 from aoiwaifu.unit import store_db as _store_db
@@ -474,6 +475,11 @@ async def pay(client: Client, message: Message):
                 )
             except Exception:
                 logger.exception("Pay rollback FAILED; %s coins are missing (sender %s)", amount, sender_id)
+                await notify_owner_alert(
+                    "pay-rollback-failed",
+                    "Pay rollback FAILED — coins are missing",
+                    f"sender={sender_id} recipient={recipient_id} amount={amount:,}",
+                )
             await reply_notice(message, tr("❌ The payment failed — you were not charged.", lang))
             return
         sender_name = html.escape(message.from_user.first_name or "User")

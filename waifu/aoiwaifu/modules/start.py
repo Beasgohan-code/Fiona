@@ -294,11 +294,24 @@ async def send_media_message(message, media, caption, buttons):
     )
 
 
+async def _maybe_send_tour_prompt(message, is_new_start: bool):
+    """Offer the first-run tour — never breaks /waifu if it fails."""
+    if not is_new_start:
+        return
+    try:
+        from aoiwaifu.modules.onboarding import maybe_send_tour_prompt
+
+        await maybe_send_tour_prompt(message)
+    except Exception as exc:
+        logging.getLogger(__name__).warning("onboarding tour prompt failed: %s", exc)
+
+
 @app.on_message(filters.command("waifu") & filters.private)
 async def start_private_command(client, message):
     await loading_sequence(message)
     user = message.from_user
     lang_already_set = True
+    is_new_start = False
     if user:
         existing_user = await user_collection.find_one({"id": user.id})
         is_new_start = not existing_user or not existing_user.get("has_started_bot")
@@ -328,11 +341,13 @@ async def start_private_command(client, message):
     if user and (not lang_already_set) and (not await has_user_set_lang(user.id)):
         prompt_caption, prompt_markup = build_dm_first_start_lang_prompt()
         await send_media_message(message, media, prompt_caption, prompt_markup)
+        await _maybe_send_tour_prompt(message, is_new_start)
         return
 
     user_lang = await get_user_lang(user.id if user else 0)
     caption, buttons = await generate_start_message(client, message, lang=user_lang)
     await send_media_message(message, media, caption, buttons)
+    await _maybe_send_tour_prompt(message, is_new_start)
 
 
 @app.on_message(filters.command("waifu") & filters.group)

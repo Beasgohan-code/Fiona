@@ -37,7 +37,7 @@ class GiftClaimTests(unittest.TestCase):
         body = _fn(self.src, "on_callback_query")
         self.assertIn("rolling back sender", body)
         rollback = body.index("rolling back sender")
-        section = body[rollback:rollback + 500]
+        section = body[rollback:rollback + 1000]
         # Rollback restores the pre-debit character list.
         self.assertIn("sender_characters_before", section)
         # The gift entry is popped on failure — never silently stuck.

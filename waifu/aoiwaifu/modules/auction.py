@@ -19,6 +19,7 @@ from pyrogram.types import InlineKeyboardMarkup
 from aoiwaifu import app, db, user_collection
 from aoiwaifu.admin.blocklist import is_user_blocklisted
 from aoiwaifu.unit.aoi_lang import get_effective_lang, tr
+from aoiwaifu.unit.owner_alert import notify_owner_alert
 from aoiwaifu.unit.rich_ui import (
     character_info_card,
     edit_panel,
@@ -284,6 +285,26 @@ async def _enqueue_refund(user_id, amount: int, refund_id: str) -> None:
         )
     except Exception as exc:
         LOGGER.error("Could not queue auction refund %s: %s", refund_id, exc)
+        await notify_owner_alert(
+            "auction-refund-enqueue-failed",
+            "Auction refund could not be queued — coins are stuck",
+            f"refund={refund_id} user={user_id} amount={int(amount or 0):,}",
+        )
+
+
+async def _alert_stuck_refund_if_due(item, refund_id: str) -> None:
+    """One alert per refund the first time it reaches 5 failed attempts."""
+    try:
+        attempts = int((item or {}).get("attempts") or 0) + 1
+        if attempts != 5:
+            return
+        await notify_owner_alert(
+            f"refund-stuck:{refund_id}",
+            "Auction refund keeps failing — 5 attempts",
+            f"refund={refund_id} user={(item or {}).get('user_id')} amount={int((item or {}).get('amount') or 0):,}",
+        )
+    except Exception as exc:
+        LOGGER.warning("stuck-refund alert failed: %s", exc)
 
 
 async def _process_pending_refunds(limit: int = 25) -> int:
@@ -304,12 +325,14 @@ async def _process_pending_refunds(limit: int = 25) -> int:
                     {"_id": item["_id"]},
                     {"$inc": {"attempts": 1}, "$set": {"last_attempt_at": _now()}},
                 )
+                await _alert_stuck_refund_if_due(item, refund_id)
             processed += 1
         except Exception as exc:
             await pending_refunds_collection.update_one(
                 {"_id": item["_id"]},
                 {"$inc": {"attempts": 1}, "$set": {"last_error": type(exc).__name__, "last_attempt_at": _now()}},
             )
+            await _alert_stuck_refund_if_due(item, refund_id)
     return processed
 
 
@@ -363,10 +386,20 @@ async def _settle_auction(auction: dict, reason: str = "ended") -> bool:
         delivered = await _deliver_escrow_copy(high_bidder, character, instance_id)
         if not delivered:
             LOGGER.error("Auction %s could not deliver escrowed character", auction_id)
+            await notify_owner_alert(
+                "auction-deliver-failed",
+                "Auction escrow delivery FAILED — character is stuck",
+                f"auction={auction_id} winner={high_bidder} amount={final_price} seller={auction.get('seller_id')}",
+            )
             return False
         paid = await _pay_seller(auction.get("seller_id"), final_price, auction_id)
         if not paid:
             LOGGER.error("Auction %s could not pay seller", auction_id)
+            await notify_owner_alert(
+                "auction-payout-failed",
+                "Auction payout FAILED — seller was not paid",
+                f"auction={auction_id} seller={auction.get('seller_id')} amount={final_price} winner={high_bidder}",
+            )
             return False
         closed_reason = "sold"
     else:
@@ -765,6 +798,23 @@ async def create_auction(client, message):
         LOGGER.error("Auction %s message failed; rolling back: %s", auction_id, exc)
         await _rollback_listing(auction)
         return await reply_notice(message, tr("⚠️ Telegram could not post the auction. Your character was returned safely.", lang))
+
+    # Wishlist alerts — DM collectors who saved this character. Best-effort:
+    # never breaks or delays the listing flow.
+    try:
+        from aoiwaifu.unit.wishlist_notify import notify_wishlisters
+
+        await notify_wishlisters(
+            client,
+            character_id=auction.get("character_id"),
+            character=escrow_character,
+            auction_id=auction_id,
+            start_price=auction.get("start_price"),
+            ends_at=auction.get("ends_at"),
+            seller_id=user_id,
+        )
+    except Exception as exc:
+        LOGGER.warning("Auction %s wishlist notify failed: %s", auction_id, exc)
 
 
 @app.on_message(filters.command("bid"))

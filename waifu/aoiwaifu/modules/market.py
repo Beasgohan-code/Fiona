@@ -36,6 +36,7 @@ from aoiwaifu.unit.rich_ui import (
 from aoiwaifu.unit.aoi_lang import get_effective_lang, get_user_lang, tr_panel
 from aoiwaifu.admin.blocklist import is_user_blocklisted
 from aoiwaifu.unit import store_logic, store_db
+from aoiwaifu.unit.owner_alert import notify_owner_alert
 
 logger = logging.getLogger(__name__)
 
@@ -396,6 +397,11 @@ async def bomb_command(client, message):
                 )
             except Exception:
                 logger.exception("Bomb rollback FAILED; character %s is missing (target %s, attacker %s)", (stolen or {}).get("id") if isinstance(stolen, dict) else stolen, target_id, user_id)
+                await notify_owner_alert(
+                    "bomb-rollback-failed",
+                    "Bomb rollback FAILED — character is missing",
+                    f"target={target_id} attacker={user_id} character={(stolen or {}).get('id') if isinstance(stolen, dict) else stolen}",
+                )
             await store_db.add_item_unlocked(user_id, "bomb")
             await reply_notice(
                 message,
@@ -516,6 +522,11 @@ async def steal_command(client, message):
                 )
             except Exception:
                 logger.exception("Steal rollback FAILED; %s coins are missing (target %s)", stolen, target_id)
+                await notify_owner_alert(
+                    "steal-rollback-failed",
+                    "Steal rollback FAILED — coins are missing",
+                    f"target={target_id} attacker={user_id} amount={stolen}",
+                )
             await reply_notice(
                 message,
                 tr_panel("❌ Your heist failed — nobody was robbed.", lang),

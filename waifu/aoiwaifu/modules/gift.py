@@ -29,6 +29,7 @@ from pyrogram.types import InlineKeyboardMarkup
 from pyrogram.enums import ParseMode
 from aoiwaifu import user_collection, ZYRO
 from aoiwaifu.admin.blocklist import is_user_blocklisted
+from aoiwaifu.unit.owner_alert import notify_owner_alert
 
 
 logger = logging.getLogger(__name__)
@@ -186,6 +187,11 @@ async def on_callback_query(client, callback_query):
                 await user_collection.update_one({'id': sender_id}, {'$set': {'characters': sender_characters_before}})
             except Exception:
                 logger.exception('Gift rollback failed; character %s may be missing for user %s', gift_character.get('id'), sender_id)
+                await notify_owner_alert(
+                    "gift-rollback-failed",
+                    "Gift rollback FAILED — character may be missing",
+                    f"sender={sender_id} receiver={receiver_id} character={gift_character.get('id') if isinstance(gift_character, dict) else gift_character}",
+                )
             pending_gifts.pop((sender_id, receiver_id), None)
             await callback_query.answer(tr('⚠️ The gift could not be delivered — nothing was transferred.', lang), show_alert=True)
             return
