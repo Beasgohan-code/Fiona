@@ -73,7 +73,7 @@ class SourcePinTests(unittest.TestCase):
         self.assertLess(body.index("_standing_callout"), body.index("_rank_table(rows"))
 
     def test_groups_tab_stays_userless_but_styled(self):
-        groups = self.src[self.src.index("async def _groups_caption"):self.src.index("async def _coins_caption")]
+        groups = self.src[self.src.index("async def top_group_callback"):self.src.index("async def mtop_callback")]
         self.assertIn("leaderboard_header('GROUP LEADERBOARD'", groups)
         self.assertNotIn("_personal_metric", groups)
 
