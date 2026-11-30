@@ -320,7 +320,7 @@ async def spawn_character(bot, chat_id: int, *, manual: bool = False) -> str:
         f"💎 <b>Rarity</b> · {html.escape(spawned['rarity'])}"
         "</blockquote>\n"
         "<p>🎯 <b>Catch it first:</b> <code>/hunt &lt;name&gt;</code> or <code>/guess &lt;name&gt;</code></p>",
-        "🌠",
+        "🌟",
     ))
     photo = spawned.get("img_url")
     sent = None
