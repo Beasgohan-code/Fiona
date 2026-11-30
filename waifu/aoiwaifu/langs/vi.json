@@ -43,8 +43,6 @@
   "weekly_claimed": "🎉 {user_name}, bạn đã nhận được quà hàng tuần!\n💰 +{amount} xu (Tổng: {new_balance:,} xu)",
   "wallet_card": "<b>💳 VÍ Nyxa</b>\n 👤 {user_name}\n\n 💰 Xu: {user_balance:,}\n ⭐ Đô la: {user_tokens:,}\n ⚡ Năng lượng: {energy}/{max_energy}\n 🕛 Làm mới sau {reset_in}\n{character_section}",
   "btn_extra_energy": "⚡ +35 Năng lượng",
-  "bio_bonus_instructions": "Mở Cài đặt Telegram → Chỉnh sửa Hồ sơ → Tiểu sử (Bio). Thêm @{bot_username} vào tiểu sử và lưu lại. Bạn sẽ nhận được +35⚡ Năng lượng (tối đa 135⚡).",
-  "bio_bonus_already": "Phần thưởng +35⚡ Năng lượng thêm của bạn đã được kích hoạt!",
   "pay_blocklisted": "🚫 Tài khoản của bạn nằm trong danh sách chặn. Thanh toán bị vô hiệu hóa.",
   "pay_usage": "Cách dùng: /pay <số_lượng> [@username/user_id] hoặc trả lời tin nhắn của người nhận.",
   "pay_invalid_amount": "Số lượng không hợp lệ. Vui lòng nhập số nguyên dương.",

@@ -43,8 +43,6 @@
   "weekly_claimed": "🎉 {user_name}, உங்கள் வாரப் பரிசு கிடைத்தது!\n💰 +{amount} காயின்கள் (மொத்தம்: {new_balance:,} காயின்கள்)\n",
   "wallet_card": "<b>🌸 Nyxa</b> ✦ <i>Wallet</i>\n 👤 {user_name}\n\n 💰 காயின்கள்: {user_balance:,}\n ⭐ ஸ்டார்கள்: {user_tokens:,}\n ⚡ ஆற்றல்: {energy}/{max_energy}\n 🕛 மீட்டமைக்க {reset_in}\n{character_section}\n\n",
   "btn_extra_energy": "⚡ +35 ஆற்றல்",
-  "bio_bonus_instructions": "டெலிகிராம் அமைப்புகள் → சுயவிவரம் திருத்து → பயோவைத் திறக்கவும். @{bot_username}-ஐ உங்கள் பயோவில் சேர்த்துச் சேமிக்கவும். உங்களுக்கு +35⚡ ஆற்றல் கிடைக்கும் (135⚡ வரை).\n",
-  "bio_bonus_already": "உங்கள் கூடுதல் 35⚡ ஆற்றல் போனஸ் ஏற்கனவே செயலில் உள்ளது!\n",
   "pay_blocklisted": "🚫 உங்கள் கணக்கு தடைப்பட்டியலில் உள்ளது. பணம் செலுத்துதல் முடக்கப்பட்டது.\n",
   "pay_usage": "பயன்பாடு: /pay <தொகை> [@username/user_id] அல்லது ஒரு பயனருக்குப் பதிலளிக்கவும்.\n",
   "pay_invalid_amount": "தவறான தொகை. நேர்மறை எண்ணை உள்ளிடவும்.\n",

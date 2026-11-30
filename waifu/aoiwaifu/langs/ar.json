@@ -43,8 +43,6 @@
   "weekly_claimed": "🎉 {user_name}، لقد حصلت على هديتك الأسبوعية!\n💰 +{amount} عملة (الإجمالي: {new_balance:,} عملة)",
   "wallet_card": "<b>💳 محفظة Nyxa</b>\n 👤 {user_name}\n\n 💰 العملات: {user_balance:,}\n ⭐ الدولارات: {user_tokens:,}\n ⚡ الطاقة: {energy}/{max_energy}\n 🕛 إعادة التعيين خلال {reset_in}\n{character_section}",
   "btn_extra_energy": "⚡ +35 طاقة",
-  "bio_bonus_instructions": "افتح إعدادات تيليجرام ← تعديل الملف الشخصي ← النبذة (Bio). أضف @{bot_username} في النبذة واحفظها. ستحصل على +35⚡ طاقة (حتى 135⚡).",
-  "bio_bonus_already": "مكافأة +35⚡ طاقة الإضافية مفعلة بالفعل!",
   "pay_blocklisted": "🚫 حسابك محظور. التحويلات معطلة.",
   "pay_usage": "الاستخدام: /pay <المبلغ> [@username/user_id] أو بالرد على رسالة مستخدم.",
   "pay_invalid_amount": "مبلغ غير صالح. يرجى إدخال رقم موجب.",

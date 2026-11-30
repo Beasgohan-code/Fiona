@@ -96,3 +96,16 @@ class MediaCaptionEditFixTests(unittest.TestCase):
         block = src[src.index("async def edit_media_caption"):src.index("async def edit_panel", src.index("async def edit_media_caption"))]
         self.assertIn("message.edit_text(", block)
         self.assertIn("disable_web_page_preview=True", block)
+
+
+class MediaSendRetryTests(unittest.TestCase):
+    def test_video_send_retries_with_disabled_parse_before_dropping_media(self):
+        src = RICH_UI.read_text(encoding="utf-8")
+        start = src.index('if media_url and kind in ("video", "gif"):')
+        block = src[start:src.index("# photo or unknown kind", start)]
+        # Native send → DISABLED-parse retry with tag-free caption → only then a text-only reply.
+        first = block.index("return await method(**media_arg, **fallback_kwargs)")
+        retry = block.index("parse_mode=ParseMode.DISABLED,")
+        fallback = block.index("message.reply_text(")
+        self.assertLess(first, retry)
+        self.assertLess(retry, fallback)

@@ -43,8 +43,6 @@
   "weekly_claimed": "🎉 {user_name}, umepata zawadi ya wiki!\n💰 +{amount} sarafu (jumla: {new_balance:,} sarafu)\n",
   "wallet_card": "<b>🌸 Nyxa</b> ✦ <i>Wallet</i>\n 👤 {user_name}\n\n 💰 Sarafu: {user_balance:,}\n ⭐ Dola: {user_tokens:,}\n ⚡ Nishati: {energy}/{max_energy}\n 🕛 Uwekaji upya {reset_in}\n{character_section}\n\n",
   "btn_extra_energy": "⚡ +35 nishati",
-  "bio_bonus_instructions": "Fungua mipangilio ya Telegram → Hariri wasifu → Bio. Ongeza @{bot_username} kwenye bio yako kisha uhifadhi. Utapata +35⚡ nishati (upeo 135⚡).\n",
-  "bio_bonus_already": "Bonasi yako ya ziada ya 35⚡ nishati tayari imewashwa!\n",
   "pay_blocklisted": "🚫 Akaunti yako iko kwenye orodha nyeusi. Malipo yamezimwa.\n",
   "pay_usage": "Matumizi: /pay <kiasi> [@username/user_id] au jibu mtumiaji.\n",
   "pay_invalid_amount": "Kiasi si sahihi. Toa nambari chanya.\n",

@@ -440,10 +440,21 @@ async def reply_media_panel(
         try:
             return await method(**media_arg, **fallback_kwargs)
         except Exception:
+            # Retry the send with a tag-free caption before giving up on the
+            # media: a caption formatting failure must not cost the video.
             plain = _plain_text(native_caption)
-            if plain:
-                return await message.reply_text(plain, reply_markup=reply_markup)
-            raise
+            try:
+                retry_kwargs = dict(kwargs)
+                retry_kwargs.update(
+                    caption=plain,
+                    reply_markup=reply_markup,
+                    parse_mode=ParseMode.DISABLED,
+                )
+                return await method(**media_arg, **retry_kwargs)
+            except Exception:
+                if plain:
+                    return await message.reply_text(plain, reply_markup=reply_markup)
+                raise
 
     # photo or unknown kind: native send_photo with a container-safe caption
     fallback_kwargs = dict(kwargs)

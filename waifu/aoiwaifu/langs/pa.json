@@ -43,8 +43,6 @@
   "weekly_claimed": "🎉 {user_name}, ਤੁਹਾਨੂੰ ਹਫ਼ਤਾਵਾਰੀ ਤੋਹਫ਼ਾ ਮਿਲਿਆ!\n💰 +{amount} ਕੋਇਨ (ਕੁੱਲ: {new_balance:,} ਕੋਇਨ)\n",
   "wallet_card": "<b>🌸 Nyxa</b> ✦ <i>Wallet</i>\n 👤 {user_name}\n\n 💰 ਕੋਇਨ: {user_balance:,}\n ⭐ ਸਟਾਰ: {user_tokens:,}\n ⚡ ਐਨਰਜੀ: {energy}/{max_energy}\n 🕛 ਰੀਸੈੱਟ {reset_in}\n{character_section}\n\n",
   "btn_extra_energy": "⚡ +35 ਐਨਰਜੀ",
-  "bio_bonus_instructions": "ਟੈਲੀਗਰਾਮ ਸੈਟਿੰਗਾਂ → ਪ੍ਰੋਫਾਈਲ ਸੋਧੋ → ਬਾਇਓ ਖੋਲ੍ਹੋ. @{bot_username} ਆਪਣੇ ਬਾਇਓ ਵਿੱਚ ਜੋੜੋ ਅਤੇ ਸੇਵ ਕਰੋ. ਤੁਹਾਨੂੰ +35⚡ ਐਨਰਜੀ ਮਿਲੇਗੀ (ਵੱਧ ਤੋਂ ਵੱਧ 135⚡).\n",
-  "bio_bonus_already": "ਤੁਹਾਡੀ ਵਾਧੂ 35⚡ ਐਨਰਜੀ ਬੋਨਸ ਪਹਿਲਾਂ ਹੀ ਸਰਗਰਮ ਹੈ!\n",
   "pay_blocklisted": "🚫 ਤੁਹਾਡਾ ਖਾਤਾ ਬਲੌਕਲਿਸਟ ਵਿੱਚ ਹੈ. ਭੁਗਤਾਨ ਰੋਕਿਆ ਗਿਆ.\n",
   "pay_usage": "ਵਰਤੋਂ: /pay <ਰਕਮ> [@username/user_id] ਜਾਂ ਕਿਸੇ ਯੂਜ਼ਰ ਨੂੰ ਰਿਪਲਾਈ ਕਰੋ.\n",
   "pay_invalid_amount": "ਅਵੈਧ ਰਕਮ. ਇੱਕ ਧਨਾਤਮਕ ਨੰਬਰ ਦਿਓ.\n",

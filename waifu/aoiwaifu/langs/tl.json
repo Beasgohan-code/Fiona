@@ -43,8 +43,6 @@
   "weekly_claimed": "🎉 {user_name}, natanggap mo ang lingguhang regalo!\n💰 +{amount} coins (kabuuan: {new_balance:,} coins)\n",
   "wallet_card": "<b>🌸 Nyxa</b> ✦ <i>Wallet</i>\n 👤 {user_name}\n\n 💰 Coins: {user_balance:,}\n ⭐ Stars: {user_tokens:,}\n ⚡ Enerhiya: {energy}/{max_energy}\n 🕛 I-reset {reset_in}\n{character_section}\n\n",
   "btn_extra_energy": "⚡ +35 enerhiya",
-  "bio_bonus_instructions": "Buksan ang mga setting ng Telegram → I-edit ang profile → Bio. Idagdag ang @{bot_username} sa iyong bio at i-save ito. Makakatanggap ka ng +35⚡ enerhiya (max 135⚡).\n",
-  "bio_bonus_already": "Aktibo na ang iyong dagdag na 35⚡ enerhiya bonus!\n",
   "pay_blocklisted": "🚫 Naka-blocklist ang iyong akaunti. Naka-disable ang mga bayad.\n",
   "pay_usage": "Paggamit: /pay <halaga> [@username/user_id] o mag-reply sa user.\n",
   "pay_invalid_amount": "Mali ang halaga. Magbigay ng positibong numero.\n",

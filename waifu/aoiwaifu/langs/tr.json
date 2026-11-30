@@ -43,8 +43,6 @@
   "weekly_claimed": "🎉 {user_name}, haftalık hediyeni aldın!\n💰 +{amount} altın (Toplam: {new_balance:,} altın)",
   "wallet_card": "<b>💳 Nyxa CÜZDAN</b>\n 👤 {user_name}\n\n 💰 Altın: {user_balance:,}\n ⭐ Yıldız: {user_tokens:,}\n ⚡ Enerji: {energy}/{max_energy}\n 🕛 Sıfırlanma: {reset_in}\n{character_section}",
   "btn_extra_energy": "⚡ +35 Enerji",
-  "bio_bonus_instructions": "Telegram Ayarları → Profili Düzenle → Biyografi (Bio) bölümünü açın. Biyografinize @{bot_username} ekleyin ve kaydedin. +35⚡ Enerji (135⚡'e kadar) kazanacaksınız.",
-  "bio_bonus_already": "Ekstra +35⚡ Enerji bonusunuz zaten aktif!",
   "pay_blocklisted": "🚫 Hesabınız kara listede. Ödemeler devre dışı.",
   "pay_usage": "Kullanım: /pay <miktar> [@username/user_id] veya bir kullanıcıya yanıt verin.",
   "pay_invalid_amount": "Geçersiz miktar. Lütfen pozitif bir sayı girin.",

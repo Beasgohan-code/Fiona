@@ -43,8 +43,6 @@
   "weekly_claimed": "🎉 {user_name}, आपको साप्ताहिक उपहार मिला!\n💰 +{amount} कॉइन्स (कुल: {new_balance:,} कॉइन्स)",
   "wallet_card": "<b>💳 Nyxa वॉलेट</b>\n 👤 {user_name}\n\n 💰 कॉइन्स: {user_balance:,}\n ⭐ डॉलर्स: {user_tokens:,}\n ⚡ एनर्जी: {energy}/{max_energy}\n 🕛 रीसेट: {reset_in} में\n{character_section}",
   "btn_extra_energy": "⚡ +35 एनर्जी",
-  "bio_bonus_instructions": "Telegram Settings → Edit Profile → Bio खोलें। अपने बायो में @{bot_username} जोड़ें और सेव करें। आपको +35⚡ एनर्जी (135⚡ तक) मिलेगी।",
-  "bio_bonus_already": "आपका +35⚡ अतिरिक्त एनर्जी बोनस पहले से सक्रिय है!",
   "pay_blocklisted": "🚫 आपका अकाउंट ब्लॉकलिस्ट में है। पेमेंट बंद हैं।",
   "pay_usage": "उपयोग: /pay <राशि> [@username/user_id] या किसी यूज़र के मैसेज पर रिप्लाई करें।",
   "pay_invalid_amount": "अमान्य राशि। कृपया एक सही संख्या दर्ज करें।",

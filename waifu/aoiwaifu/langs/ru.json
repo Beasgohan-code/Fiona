@@ -43,8 +43,6 @@
   "weekly_claimed": "🎉 {user_name}, вы получили еженедельный подарок!\n💰 +{amount} монет (Всего: {new_balance:,} монет)",
   "wallet_card": "<b>💳 КОШЕЛЁК Nyxa</b>\n 👤 {user_name}\n\n 💰 Монеты: {user_balance:,}\n ⭐ Доллары: {user_tokens:,}\n ⚡ Энергия: {energy}/{max_energy}\n 🕛 Сброс через {reset_in}\n{character_section}",
   "btn_extra_energy": "⚡ +35 Энергии",
-  "bio_bonus_instructions": "Откройте Настройки Telegram → Изменить профиль → О себе (Bio). Добавьте @{bot_username} в описание профиля и сохраните. Вы получите +35⚡ энергии (макс. 135⚡).",
-  "bio_bonus_already": "Ваш бонус +35⚡ энергии уже активен!",
   "pay_blocklisted": "🚫 Ваш аккаунт в блоклисте. Переводы отключены.",
   "pay_usage": "Использование: /pay <сумма> [@username/user_id] или ответом на сообщение.",
   "pay_invalid_amount": "Неверная сумма. Введите положительное число.",

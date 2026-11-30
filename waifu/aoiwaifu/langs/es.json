@@ -43,8 +43,6 @@
   "weekly_claimed": "🎉 ¡{user_name}, recibiste tu regalo semanal!\n💰 +{amount} monedas (Total: {new_balance:,} monedas)",
   "wallet_card": "<b>💳 BILLETERA Nyxa</b>\n 👤 {user_name}\n\n 💰 Monedas: {user_balance:,}\n ⭐ Estrellas: {user_tokens:,}\n ⚡ Energía: {energy}/{max_energy}\n 🕛 Reinicio en {reset_in}\n{character_section}",
   "btn_extra_energy": "⚡ +35 Energía",
-  "bio_bonus_instructions": "Abre Ajustes de Telegram → Editar perfil → Biografía. Añade @{bot_username} a tu bio y guárdalo. Recibirás +35⚡ de Energía (hasta 135⚡).",
-  "bio_bonus_already": "¡Tu bono extra de +35⚡ de Energía ya está activo!",
   "pay_blocklisted": "🚫 Tu cuenta está bloqueada. Los pagos están deshabilitados.",
   "pay_usage": "Uso: /pay <cantidad> [@username/user_id] o responde a un usuario.",
   "pay_invalid_amount": "Cantidad inválida. Ingresa un número positivo.",

@@ -43,8 +43,6 @@
   "weekly_claimed": "🎉 {user_name}, നിങ്ങൾക്ക് ആഴ്ചയിലെ സമ്മാനം ലഭിച്ചു!\n💰 +{amount} കോയിൻ (ആകെ: {new_balance:,} കോയിൻ)\n",
   "wallet_card": "<b>🌸 Nyxa</b> ✦ <i>Wallet</i>\n 👤 {user_name}\n\n 💰 കോയിനുകൾ: {user_balance:,}\n ⭐ ഡോളറുകൾ: {user_tokens:,}\n ⚡ എനർജി: {energy}/{max_energy}\n 🕛 റീസെറ്റ് {reset_in}\n{character_section}\n\n",
   "btn_extra_energy": "⚡ +35 എനർജി",
-  "bio_bonus_instructions": "ടെലിഗ്രാം ക്രമീകരണങ്ങൾ → പ്രൊഫൈൽ എഡിറ്റ് ചെയ്യുക → ബയോ തുറക്കുക. @{bot_username} നിങ്ങളുടെ ബയോയിൽ ചേർത്ത് സേവ് ചെയ്യുക. നിങ്ങൾക്ക് +35⚡ എനർജി ലഭിക്കും (135⚡ വരെ).\n",
-  "bio_bonus_already": "നിങ്ങളുടെ അധിക 35⚡ എനർജി ബോണസ് ഇതിനകം സജീവമാണ്!\n",
   "pay_blocklisted": "🚫 നിങ്ങളുടെ അക്കൗണ്ട് ബ്ലോക്ക്ലിസ്റ്റിലാണ്. പേയ്മെന്റുകൾ ഓഫാണ്.\n",
   "pay_usage": "ഉപയോഗം: /pay <തുക> [@username/user_id] അല്ലെങ്കിൽ ഒരു ഉപയോക്താവിന് മറുപടി നൽകുക.\n",
   "pay_invalid_amount": "അസാധുവായ തുക. ദയവായി പോസിറ്റീവ് സംഖ്യ നൽകുക.\n",

@@ -43,8 +43,6 @@
   "weekly_claimed": "🎉 {user_name}, আপনি সাপ্তাহিক উপহার পেয়েছেন!\n💰 +{amount} কয়েন (মোট: {new_balance:,} কয়েন)\n",
   "wallet_card": "<b>🌸 Nyxa</b> ✦ <i>Wallet</i>\n 👤 {user_name}\n\n 💰 কয়েন: {user_balance:,}\n ⭐ স্টার: {user_tokens:,}\n ⚡ এনার্জি: {energy}/{max_energy}\n 🕛 রিসেট {reset_in}\n{character_section}\n\n",
   "btn_extra_energy": "⚡ +35 এনার্জি",
-  "bio_bonus_instructions": "টেলিগ্রাম সেটিংস → প্রোফাইল সম্পাদনা → বায়ো খুলুন. @{bot_username} আপনার বায়োতে যোগ করে সেভ করুন. আপনি +35⚡ এনার্জি পাবেন (সর্বোচ্চ 135⚡).\n",
-  "bio_bonus_already": "আপনার অতিরিক্ত 35⚡ এনার্জি বোনাস ইতিমধ্যে সক্রিয়!\n",
   "pay_blocklisted": "🚫 আপনার অ্যাকাউন্ট ব্লকলিস্টে আছে. পেমেন্ট বন্ধ.\n",
   "pay_usage": "ব্যবহার: /pay <পরিমাণ> [@username/user_id] অথবা কোনো ইউজারকে রিপ্লাই দিন.\n",
   "pay_invalid_amount": "ভুল পরিমাণ. একটি ধনাত্মক সংখ্যা লিখুন.\n",

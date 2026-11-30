@@ -43,8 +43,6 @@
   "weekly_claimed": "🎉 {user_name}, మీకు వీక్లీ గిఫ్ట్ వచ్చింది!\n💰 +{amount} కాయిన్లు (మొత్తం: {new_balance:,} కాయిన్లు)\n",
   "wallet_card": "<b>🌸 Nyxa</b> ✦ <i>Wallet</i>\n 👤 {user_name}\n\n 💰 కాయిన్లు: {user_balance:,}\n ⭐ స్టార్లు: {user_tokens:,}\n ⚡ ఎనర్జీ: {energy}/{max_energy}\n 🕛 రీసెట్ {reset_in}\n{character_section}\n\n",
   "btn_extra_energy": "⚡ +35 ఎనర్జీ",
-  "bio_bonus_instructions": "టెలిగ్రామ్ సెట్టింగులు → ప్రొఫైల్ ఎడిట్ → బయోగ తెరవండి. @{bot_username} ను మీ బయోగలో జోడించి సేవ్ చేయండి. మీకు +35⚡ ఎనర్జీ వస్తుంది (గరిష్టంగా 135⚡).\n",
-  "bio_bonus_already": "మీ అదనపు 35⚡ ఎనర్జీ బోనస్ ఇదివరకే యాక్టివ్!\n",
   "pay_blocklisted": "🚫 మీ ఖాతా బ్లాక్లిస్ట్లో ఉంది. పేమెంట్లు నిలిపివేయబడ్డాయి.\n",
   "pay_usage": "వాడుక: /pay <మొత్తం> [@username/user_id] లేదా యూజర్కు రిప్లై చేయండి.\n",
   "pay_invalid_amount": "తప్పుడు మొత్తం. ధనాత్మక సంఖ్య నమోదు చేయండి.\n",

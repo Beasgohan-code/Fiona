@@ -43,8 +43,6 @@
   "weekly_claimed": "🎉 {user_name}၊ အပတ်စဉ်လက်ဆောင် ရရှိပါပြီ!\n💰 +{amount} ဒင်္ဂါး (စုစုပေါင်း: {new_balance:,} ဒင်္ဂါး)",
   "wallet_card": "<b>💳 Nyxa ပိုက်ဆံအိတ်</b>\n 👤 {user_name}\n\n 💰 ဒင်္ဂါး: {user_balance:,}\n ⭐ စတား: {user_tokens:,}\n ⚡ Energy: {energy}/{max_energy}\n 🕛 Reset ချိန်: {reset_in}\n{character_section}",
   "btn_extra_energy": "⚡ +35 Energy",
-  "bio_bonus_instructions": "Telegram Settings → Edit Profile → Bio သို့သွားပါ။ သင့် Bio တွင် @{bot_username} ကိုထည့်၍ သိမ်းဆည်းပါ။ +35⚡ Energy (135⚡ အထိ) ရရှိပါမည်။",
-  "bio_bonus_already": "သင်၏ +35⚡ Energy အပိုဆုမှာ အသက်ဝင်နေပြီးဖြစ်သည်!",
   "pay_blocklisted": "🚫 သင့်အကောင့်ကို ပိတ်ပင်ထားသဖြင့် ငွေလွှဲမရပါ။",
   "pay_usage": "အသုံးပြုနည်း: /pay <ပမာဏ> [@username/user_id] သို့မဟုတ် Reply ပြန်ပါ။",
   "pay_invalid_amount": "ပမာဏ မှားယွင်းနေပါသည်။ အပေါင်းကိန်းထည့်ပါ။",
