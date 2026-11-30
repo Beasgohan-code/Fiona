@@ -18,7 +18,7 @@ from pyrogram import filters
 from pyrogram.enums import ParseMode
 from aoiwaifu import *
 from pymongo import ReturnDocument
-from aoiwaifu.unit.aoi_rarity import RARITY_NAMES
+from aoiwaifu.unit.aoi_rarity import RARITY_NAMES, rarity_map as _RARITY_ID_MAP
 from aoiwaifu.unit.media_kind import media_kind
 from aoiwaifu.unit.anime_sets import apply_set_completion
 
@@ -107,7 +107,15 @@ RARITY_PRICE = {
     "💎 Luxury Edition": 1500000,
     "🔮 Limited Edition": 2000000,
 }
-SHOP_RARITIES = [(rarity, rarity.split(maxsplit=1)[0]) for rarity in RARITY_NAMES]
+# Rarity 14 (🎥 AMV Edition) is spawn-gated content — it is never for sale in
+# the shop. Hidden from the grid, and purchases via stale browse state are refused.
+_HIDDEN_SHOP_RARITY_IDS = {14}
+_HIDDEN_SHOP_RARITIES = {name for rid, name in _RARITY_ID_MAP.items() if rid in _HIDDEN_SHOP_RARITY_IDS}
+SHOP_RARITIES = [
+    (rarity, rarity.split(maxsplit=1)[0])
+    for rarity in RARITY_NAMES
+    if rarity not in _HIDDEN_SHOP_RARITIES
+]
 
 # Per-rarity premium icons. Glyph keys resolve against the supplied custom
 # emoji packs; everything else uses the nearest verified registry icon.
@@ -375,6 +383,8 @@ async def claim_character(client, callback_query):
         state = await _get_state(user_id)
         if not state or not state.get('characters'):
             return await callback_query.answer(tr('Open /shop again!', lang), show_alert=True)
+        if state.get('rarity') in _HIDDEN_SHOP_RARITIES:
+            return await callback_query.answer(tr('That rarity is not available in the shop.', lang), show_alert=True)
         idx = int(index_str)
         if idx < 0 or idx >= len(state['characters']):
             return await callback_query.answer(tr('Invalid character selection!', lang), show_alert=True)
