@@ -621,6 +621,31 @@ def extract_info_with_fallback(link, opts, return_options=False):
     raise Exception(f"All extract attempts failed: {summary or last_error}") from last_error
 
 
+def _download_with_extracted(info, download_opts, link):
+    """Download ``link`` using an already-extracted ``info`` dict when possible.
+
+    extract_info_with_fallback() pays for one full YouTube extraction to pick
+    the working options. Calling YoutubeDL.download() afterwards would repeat
+    that extraction with identical options — pure latency, often the slowest
+    part of a /song. process_ie_result() performs the download and
+    post-processing from the dict; it is the same second half of download().
+    Falls back to a full download([link]) if the pre-extracted route fails.
+    """
+    with _get_youtube_dl()(download_opts) as ydl:
+        if info:
+            try:
+                ydl.process_ie_result(info, download=True)
+                return
+            except Exception as exc:
+                _log(
+                    "warning",
+                    "_download_with_extracted: process_ie_result() failed (%s); "
+                    "falling back to full download()",
+                    exc,
+                )
+        ydl.download([link])
+
+
 NOTHING = {"cookies_dead": None}
 
 
@@ -1977,11 +2002,10 @@ class YouTube:
                 else:
                     _log("info", "audio_dl() file exists (%d bytes): %s", fsize, xyz)
                     return xyz
-            with _get_youtube_dl()(download_opts) as x:
-                x.download([link])
-                final_size = os.path.getsize(xyz) if os.path.exists(xyz) else 0
-                _log("info", "audio_dl() download done in %.1fs size=%d -> %s", time.monotonic() - dl_t0, final_size, xyz)
-                return xyz
+            _download_with_extracted(info, download_opts, link)
+            final_size = os.path.getsize(xyz) if os.path.exists(xyz) else 0
+            _log("info", "audio_dl() download done in %.1fs size=%d -> %s", time.monotonic() - dl_t0, final_size, xyz)
+            return xyz
 
         @asyncify
         def video_dl():
@@ -2008,8 +2032,7 @@ class YouTube:
                 else:
                     _log("info", "video_dl() file exists (%d bytes): %s", fsize, xyz)
                     return xyz
-            with _get_youtube_dl()(download_opts) as x:
-                x.download([link])
+            _download_with_extracted(info, download_opts, link)
             final_size = os.path.getsize(xyz) if os.path.exists(xyz) else 0
             _log("info", "video_dl() download done in %.1fs size=%d -> %s", time.monotonic() - dl_t0, final_size, xyz)
             return xyz
@@ -2031,8 +2054,7 @@ class YouTube:
             )
             filename = f"{info['id']}_{format_id}.mp4"
             file_path = os.path.join("downloads", filename)
-            with _get_youtube_dl()(download_opts) as x:
-                x.download([link])
+            _download_with_extracted(info, download_opts, link)
             if not os.path.exists(file_path):
                 stem = os.path.splitext(file_path)[0]
                 candidates = [
@@ -2075,8 +2097,7 @@ class YouTube:
             )
             filename = f"{info['id']}_{format_id}.mp3"
             file_path = os.path.join("downloads", filename)
-            with _get_youtube_dl()(download_opts) as x:
-                x.download([link])
+            _download_with_extracted(info, download_opts, link)
             return file_path
 
         try:

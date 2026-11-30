@@ -547,7 +547,9 @@ class YouTubeExtractFallbackTests(unittest.TestCase):
         for method in nested_downloads:
             source = ast.get_source_segment(YOUTUBE_FILE.read_text(encoding="utf-8"), method)
             self.assertIn("return_options=True", source, method.name)
-            self.assertIn("_get_youtube_dl()(download_opts)", source, method.name)
+            # The chosen options must flow into the shared helper, which reuses
+            # the already-extracted info instead of running a second extraction.
+            self.assertIn("_download_with_extracted(info, download_opts, link)", source, method.name)
 
     def test_runtime_fallback_uses_ytdlp_option_shape_without_duplicate_probe(self):
         seen_runtimes = []
