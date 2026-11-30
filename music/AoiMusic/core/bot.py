@@ -114,6 +114,12 @@ class AyuBot(Client):
             register_anchor_hook(self)
         except Exception:
             LOGGER(__name__).warning("anchor hook registration failed", exc_info=True)
+        try:
+            from AoiMusic.utils.command_guard import register_command_guard
+
+            register_command_guard(self)
+        except Exception:
+            LOGGER(__name__).warning("command guard registration failed", exc_info=True)
 
         if config.LOGGER_ID:
             try:

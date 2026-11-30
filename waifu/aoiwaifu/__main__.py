@@ -71,6 +71,15 @@ def main() -> None:
     for admin_module_name in ALL_ADMIN_MODULES:
         importlib.import_module("aoiwaifu.admin." + admin_module_name)
 
+    # Group=-200 gate: channel posts / anonymous-admin sends that look like
+    # commands never reach the handlers (they crashed those handlers before).
+    try:
+        from AoiMusic.utils.command_guard import register_command_guard
+
+        register_command_guard(AOI)
+    except Exception:
+        LOGGER("Nyxa").warning("command guard registration failed", exc_info=True)
+
     LOGGER("Nyxa").info(
         "🌸 Loaded %d user modules and %d admin modules successfully!",
         len(ALL_MODULES),

@@ -291,6 +291,9 @@ async def allowclaim_command(_, message: t_types.Message):
 
 @bot.on_message(filters.command(['hclaim', 'claim']))
 async def mclaim(_, message: t_types.Message):
+    if not message.from_user or not getattr(message.from_user, "id", None):
+        # Channel posts / anonymous-admin sends — nothing we can claim for.
+        return
     lang = await get_effective_lang(message)
     user_id = message.from_user.id
     mention = user_mention(message.from_user)
