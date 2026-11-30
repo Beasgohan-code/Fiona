@@ -441,33 +441,23 @@ _BTN_EMOJI_FALLBACK = {
 
 
 # Missing emojis mapped to DB-verified equivalents (player + banner icons).
+# Missing emojis mapped to DB-verified equivalents (player + banner icons).
+# Contract (pinned by tests/test_premium_emoji_fallback.py): every key below
+# is absent from smart_emoji_db.json, and every value resolves there or in the
+# custom emoji packs — otherwise the mapping is a silent no-op.
 _DB_EMOJI_FALLBACK = {
-    "▶": "⏺",
-    "⏸": "⏹",
-    "🛑": "🚫",
-    "❌": "⛔",
-    "⏩": "⚡",
-    "⏪": "◀",
-    "⬅": "◀",
-    "➡": "🔛",
-    "⏳": "⌛",
-    "⏱": "🕐",
-    "⚙": "🎛",
-    "➕": "📂",
-    "💬": "🗯",
-    "🚀": "🛩",
-    "🔁": "🔃",
-    "🔇": "🔅",
-    "🔊": "⚡",
-    "🎲": "🎯",
-    "🎵": "🎧",
-    "🔑": "🔠",
-    "🧑": "👤",
-    "🧑‍💻": "👨‍💻",
-    "📡": "📟",
-    "🌐": "🌎",
-    "🐍": "🐉",
-    "💎": "💠",
+    '🧑\u200d💻': '💻',
+    '🐍': '💻',
+    '🌋': '🔥',
+    '🎰': '🎲',
+    '🕓': '🕒',
+    '📨': '✉',
+    '📪': '🚫',
+    '✕': '✖',
+    '✓': '✔',
+    '❇': '✨',
+    '➥': '➡',
+    '➣': '➡',
 }
 
 
