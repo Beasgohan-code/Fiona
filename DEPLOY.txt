@@ -166,3 +166,31 @@ the usual environment variables set:
 The script is idempotent (atomic $ne guard), so re-running it is safe —
 users already badged for a set are never paid twice. Run the dry run
 first, eyeball the counts, then apply.
+
+BIO BONUS BACKFILL (ONE-OFF)
+----------------------------
+Users who claimed the /bio bonus before the Stars+coins release got the
+8 stars but never the 20,000 coins (and cannot re-claim). From the deployed
+host, with the usual environment variables set:
+
+    python backfill_bio_bonus.py
+    python backfill_bio_bonus.py --before 2026-11-27        # dry run with cutoff
+    python backfill_bio_bonus.py --before 2026-11-27 --apply # pay the missing coins
+
+The cutoff is your Stars+coins release deploy time — claims at/after it
+already include the coins. --apply refuses without --before. Idempotent
+via a bio_bonus_coins_paid flag; safe to re-run.
+
+REFERRALS BACKFILL (ONE-OFF)
+----------------------------
+Legacy referral rows stored referred_id/referrer_id with mixed types, so
+string-typed duplicates slipped past the upsert and double-paid referrers.
+From the deployed host, with the usual environment variables set:
+
+    python backfill_referrals.py                            # report only, no writes
+    python backfill_referrals.py --apply                     # normalize string/double IDs to ints
+    python backfill_referrals.py --apply --void-duplicates   # also stamp extras void:true (no balance changes)
+    python backfill_referrals.py --build-index               # full unique index, after dedupe
+
+The script never touches user balances: duplicate rewards may have been
+spent already, and any rebalancing is a manual admin decision.
