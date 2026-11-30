@@ -95,8 +95,8 @@ async def premium_buy_callback(client, callback_query):
     boost = int(spec["coin_boost"] * 100)
     description = (
         f"{premium_tiers.PURCHASE_DAYS} days of {spec['label']} Premium: "
-        f"{spec['claims']}× daily claims, {spec['odds']:g}× high-rarity odds, "
-        f"free store items, +{boost}% spin & weekly coins."
+        f"{spec['claims']}× daily claims, high-rarity claims only with a {spec['odds']:g}× "
+        f"extra weight inside that pool, free store items, +{boost}% spin & weekly coins."
     )
     try:
         await client.send_invoice(

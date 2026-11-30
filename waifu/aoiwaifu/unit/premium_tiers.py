@@ -1,13 +1,17 @@
 """Nyxa Premium tiers — single source of truth.
 
 Three tiers: ``silver`` < ``gold`` < ``diamond``. Everything tier-related
-(pricing in Telegram Stars, daily-claim quota, high-rarity claim odds,
+(pricing in Telegram Stars, daily-claim quota, high-rarity-only claims,
 spin/weekly coin boosts, panel copy) is defined here so handlers, the
 owner panel and the purchase flow agree on the numbers.
 
+Premium members draw /hclaim characters from high-rarity rarities only
+(see ``high_only`` in modules/hclaim.py); the odds boost applies inside
+that high-rarity pool.
+
 Legacy premium documents with no ``tier`` are treated as ``gold``: their
-2 claims/day + 3× odds sit between Silver and Diamond, and updating them
-to Gold can never reduce what they already had.
+2 claims/day + high-rarity-only claims sit between Silver and Diamond, and
+updating them to Gold can never reduce what they already had.
 
 Tunables are constants — adjust prices/quotas here, never inline.
 """
@@ -116,7 +120,8 @@ def perk_lines(tier) -> str:
     return (
         "🎁 <b>Free store items</b> — market purchases cost 0 coins\n"
         f"🎲 <b>{claims}× daily claims</b> — /hclaim up to {claims} times per day\n"
-        f"🍀 <b>{odds:g}× high-rarity odds</b> — better odds for rare claim characters\n"
+        "🌟 <b>High rarity claims only</b> — /hclaim draws from Legendary, Mythic, Celestial, Luxury, Limited & Special rarities\n"
+        f"🍀 <b>{odds:g}× high-rarity odds</b> — boosted weighting inside the high-rarity pool\n"
         f"💰 <b>+{boost}% coins</b> — boosted spin and weekly coin payouts"
     )
 

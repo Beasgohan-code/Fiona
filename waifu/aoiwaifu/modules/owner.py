@@ -185,9 +185,10 @@ _PAGES = {
         "<code>/unpremium [user_id/@username]</code> · Revoke premium\n"
         "<code>/pinfo [user_id/@username]</code> · Membership status & perks\n"
         "<code>/buypremium</code> · Members self-serve with Telegram ⭐ — payment is handled by Telegram\n"
-        "Tiers · 🥈 Silver <code>60 ⭐</code> — 2× daily claims, 2× high-rarity odds, +10% spin & weekly coins\n"
-        "Tiers · 🥇 Gold <code>120 ⭐</code> — 3× daily claims, 3× high-rarity odds, +25% spin & weekly coins\n"
-        "Tiers · 💎 Diamond <code>240 ⭐</code> — 4× daily claims, 4× high-rarity odds, +50% spin & weekly coins\n"
+        "Tiers · 🥈 Silver <code>60 ⭐</code> — 2× daily claims, high-rarity claims only, 2× weight, +10% spin & weekly coins\n"
+        "Tiers · 🥇 Gold <code>120 ⭐</code> — 3× daily claims, high-rarity claims only, 3× weight, +25% spin & weekly coins\n"
+        "Tiers · 💎 Diamond <code>240 ⭐</code> — 4× daily claims, high-rarity claims only, 4× weight, +50% spin & weekly coins\n"
+        "All tiers: /hclaim draws from high rarities only (Legendary/Mythic/Celestial/Luxury/Limited/Special), unowned copies first then high-rarity dupes; falls back to the normal pool only when no high-rarity character is drawable.\n"
         "All tiers: free store items, 30-day terms that stack, higher tier always kept. Legacy members without a tier count as Gold.\n"
         "⭐ purchases (currency XTR) grant automatically on payment — no manual step needed.\n"
         "<b>Quick actions below grant/revoke without typing commands.</b>",

@@ -176,8 +176,15 @@ async def set_claim_rarity_weight(rarity_id: int, weight: float, updated_by: int
     _claim_weights_loaded = True
 
 
-async def get_unique_characters(user_id, target_rarities=None, high_boost: float = 1.0):
-    """Choose an unowned claimable character using the configured rarity weights."""
+async def get_unique_characters(user_id, target_rarities=None, high_boost: float = 1.0, high_only: bool = False):
+    """Choose an unowned claimable character using the configured rarity weights.
+
+    ``high_only`` (premium members) restricts the draw to high-rarity rarities
+    for as long as any high-rarity character is drawable — unowned copies stay
+    first, already-owned high rarities are repeated afterwards. Only when no
+    high-rarity character is drawable at all (all high weights at 0, or the
+    catalog holds none) does the draw fall back to the full claim pool.
+    """
     try:
         await load_claim_rarity_weights()
         user_data = await user_collection.find_one({"id": user_id}, {"characters.id": 1}) or {}
@@ -194,28 +201,47 @@ async def get_unique_characters(user_id, target_rarities=None, high_boost: float
             rarity_id for rarity_id in allowed_ids
             if claim_rarity_weights.get(rarity_id, 0) > 0
         ]
-        enabled_rarities = [rarity_map[rarity_id] for rarity_id in enabled_ids]
-        if not enabled_rarities:
-            return []
 
-        available_unclaimed = await collection.distinct(
-            "rarity",
-            {"rarity": {"$in": enabled_rarities}, "id": {"$nin": claimed_ids}},
-        )
-        available_ids = [
-            rarity_id for rarity_id in enabled_ids
-            if rarity_map[rarity_id] in available_unclaimed
-        ]
-        unique_only = bool(available_ids)
-        if not unique_only:
-            available_any = await collection.distinct(
-                "rarity", {"rarity": {"$in": enabled_rarities}}
+        async def _draw(pool_ids):
+            """Unique-first draw from ``pool_ids``; dupes allowed after.
+
+            Returns ``(rarity_id, unique_only)`` or ``(None, False)`` when the
+            pool yields nothing.
+            """
+            rarities = [rarity_map[rarity_id] for rarity_id in pool_ids]
+            if not rarities:
+                return None, False
+            available_unclaimed = await collection.distinct(
+                "rarity",
+                {"rarity": {"$in": rarities}, "id": {"$nin": claimed_ids}},
             )
             available_ids = [
-                rarity_id for rarity_id in enabled_ids
-                if rarity_map[rarity_id] in available_any
+                rarity_id for rarity_id in pool_ids
+                if rarity_map[rarity_id] in available_unclaimed
             ]
-        rarity_id = pick_claim_rarity(available_ids, claim_rarity_weights, high_boost=high_boost)
+            unique_only = bool(available_ids)
+            if not unique_only:
+                available_any = await collection.distinct(
+                    "rarity", {"rarity": {"$in": rarities}}
+                )
+                available_ids = [
+                    rarity_id for rarity_id in pool_ids
+                    if rarity_map[rarity_id] in available_any
+                ]
+            picked = pick_claim_rarity(available_ids, claim_rarity_weights, high_boost=high_boost)
+            return picked, unique_only
+
+        rarity_id = None
+        unique_only = False
+        if high_only:
+            high_enabled = [
+                rarity_id for rarity_id in enabled_ids
+                if is_high_rarity(rarity_map.get(rarity_id, ""))
+            ]
+            if high_enabled:
+                rarity_id, unique_only = await _draw(high_enabled)
+        if rarity_id is None:
+            rarity_id, unique_only = await _draw(enabled_ids)
         if rarity_id is None:
             return []
 
@@ -338,7 +364,7 @@ async def mclaim(_, message: t_types.Message):
                 premium_text(rich_card('Claim already collected', f"Your next daily claim unlocks in <code>{html.escape(formatted_time)}</code>.{extra}", '⏳')),
                 parse_mode='html',
             )
-        unique_characters = await get_unique_characters(user_id, high_boost=(_premium_tiers.odds_boost(tier) if tier else 1.0))
+        unique_characters = await get_unique_characters(user_id, high_boost=(_premium_tiers.odds_boost(tier) if tier else 1.0), high_only=bool(tier))
         if not unique_characters:
             return await reply_panel(message,
                 premium_text(rich_card('No claim available', 'There are no eligible characters right now. Please try again later.', '🚫')),

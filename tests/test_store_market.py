@@ -156,6 +156,13 @@ class MarketContractTests(unittest.TestCase):
         self.assertIn("claim_allowance", hclaim)
         self.assertIn("odds_boost", hclaim)
         self.assertIn("daily_claim_count", hclaim)
+        # Premium members draw from high rarities only (unowned first,
+        # high-rarity dupes after) with a normal-pool fallback when no
+        # high-rarity character is drawable at all.
+        self.assertIn("high_only: bool = False", hclaim)
+        self.assertIn("high_only=bool(tier)", hclaim)
+        self.assertIn("high_enabled", hclaim)
+        self.assertIn("is_high_rarity(rarity_map.get(rarity_id, \"\"))", hclaim)
 
     def test_help_advertises_store_commands(self):
         help_source = (ROOT / "waifu/aoiwaifu/unit/aoi_help.py").read_text(encoding="utf-8")

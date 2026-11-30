@@ -68,9 +68,9 @@ HELP_DATA = {
             "• `/buypremium` — Buy premium with Telegram ⭐ (Silver 60 · Gold 120 · Diamond 240 per 30 days)\n"
             "• Premium\n"
             "  – 🎁 Every tier: free store items\n"
-            "  – 🥈 Silver: 2× daily claims, 2× high-rarity odds, +10% spin/weekly coins\n"
-            "  – 🥇 Gold: 3× daily claims, 3× high-rarity odds, +25% spin/weekly coins\n"
-            "  – 💎 Diamond: 4× daily claims, 4× high-rarity odds, +50% spin/weekly coins\n"
+            "  – 🥈 Silver: 2× daily claims, high-rarity claims only (2× weight), +10% spin/weekly coins\n"
+            "  – 🥇 Gold: 3× daily claims, high-rarity claims only (3× weight), +25% spin/weekly coins\n"
+            "  – 💎 Diamond: 4× daily claims, high-rarity claims only (4× weight), +50% spin/weekly coins\n"
             "  – Terms stack; your higher tier is kept. Owners grant with `/premium`"
         ),
     },

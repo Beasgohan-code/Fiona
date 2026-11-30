@@ -62,6 +62,7 @@ class PremiumTiersConfigTests(unittest.TestCase):
             perks = premium_tiers.perk_lines(tier)
             self.assertIn("Free store items", perks)
             self.assertIn(f"{premium_tiers.TIERS[tier]['claims']}×", perks)
+            self.assertIn("High rarity claims only", perks)
         prices = premium_tiers.price_lines()
         for price in ("60", "120", "240"):
             self.assertIn(price, prices)
