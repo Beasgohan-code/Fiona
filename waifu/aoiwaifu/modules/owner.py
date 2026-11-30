@@ -35,6 +35,19 @@ _PAGES = {
         "All money commands validate balances; deductions cannot make coins negative.",
         "💰",
     ),
+    "premium": (
+        "Premium & membership",
+        "<code>/premium &lt;4d|12h|1w&gt; [silver|gold|diamond] [user_id/@username]</code> · Grant or extend premium (time stacks; default tier gold)\n"
+        "<code>/unpremium [user_id/@username]</code> · Revoke premium\n"
+        "<code>/pinfo [user_id/@username]</code> · Membership status & perks\n"
+        "<code>/buypremium</code> · Members self-serve with Telegram ⭐ — payment is handled by Telegram\n"
+        "Tiers · 🥈 Silver <code>60 ⭐</code> — 2× daily claims, 2× high-rarity odds, +10% spin & weekly coins\n"
+        "Tiers · 🥇 Gold <code>120 ⭐</code> — 3× daily claims, 3× high-rarity odds, +25% spin & weekly coins\n"
+        "Tiers · 💎 Diamond <code>240 ⭐</code> — 4× daily claims, 4× high-rarity odds, +50% spin & weekly coins\n"
+        "All tiers: free store items, 30-day terms that stack, higher tier always kept. Legacy members without a tier count as Gold.\n"
+        "⭐ purchases (currency XTR) grant automatically on payment — no manual step needed.",
+        "👑",
+    ),
     "spawning": (
         "Spawn & claim controls",
         "In a group: <code>/spawn</code> manually starts a round; <code>/checkspawn</code> shows progress; <code>/changetime &lt;count&gt;</code> changes the threshold.\n"
@@ -62,6 +75,9 @@ def _home_markup():
         [
             premium_button("Spawning & claims", emoji="DICE_LUCK", callback_data="ownerpanel:spawning"),
             premium_button("Safety", emoji="SHIELD_ADMIN", callback_data="ownerpanel:safety"),
+        ],
+        [
+            premium_button("Premium", emoji="STAR", callback_data="ownerpanel:premium"),
         ],
     ])
 
@@ -98,7 +114,7 @@ async def owner_overview(client: Client, message: Message):
     )
 
 
-@app.on_callback_query(filters.regex(r"^ownerpanel:(home|characters|economy|spawning|safety)$"))
+@app.on_callback_query(filters.regex(r"^ownerpanel:(home|characters|economy|premium|spawning|safety)$"))
 async def owner_panel_page(client: Client, callback_query: CallbackQuery):
     """Navigate owner-panel sections without exposing admin notes to other users."""
     if not callback_query.from_user or not OWNER_ID or callback_query.from_user.id != OWNER_ID:

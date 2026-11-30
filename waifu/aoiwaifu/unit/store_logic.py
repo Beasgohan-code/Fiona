@@ -74,7 +74,9 @@ COOLDOWN_STEAL = 3600
 MAGNET_BONUS = 2_000
 LUCKY_BONUS_COINS = 50
 XP_MULTIPLIER = 2
-PREMIUM_CLAIM_MAX = 2
+# Legacy flat-premium tunables (kept for backwards compatibility; the live
+# system is tiered in unit/premium_tiers.py — these match the Gold tier).
+PREMIUM_CLAIM_MAX = 3
 PREMIUM_CLAIM_BOOST = 3.0
 
 INVENTORY_TTL_HOURS = 24

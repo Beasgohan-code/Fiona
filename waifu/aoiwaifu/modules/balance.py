@@ -27,6 +27,7 @@ import logging
 
 from aoiwaifu.unit import store_db as _store_db
 from aoiwaifu.unit import store_logic as _store_logic
+from aoiwaifu.unit import premium_tiers as _premium_tiers
 
 logger = logging.getLogger(__name__)
 
@@ -308,16 +309,21 @@ async def weekly_gift(client: Client, message: Message):
         )
         return
 
-    weekly_amount = 2000
+    _weekly_tier = await _store_db.get_premium_tier(user_id)
+    weekly_amount = int(2000 * _premium_tiers.coin_multiplier(_weekly_tier))
     await user_collection.update_one(
         {"id": user_id, "last_weekly": now},
         {"$inc": {"balance": weekly_amount}},
     )
     new_balance, _ = await get_balance(user_id)
+    boost_note = (
+        f"\n👑 {_premium_tiers.tier_label(_weekly_tier)} boost applied"
+        if _weekly_tier else ""
+    )
     card = rich_card(
         "Weekly coins received",
         rich_quote(
-            f"🎁 Reward: <b>+{weekly_amount:,} coins</b>\n"
+            f"🎁 Reward: <b>+{weekly_amount:,} coins</b>{boost_note}\n"
             f"💰 Wallet balance: <code>{new_balance:,}</code>"
         ),
         "🎁",

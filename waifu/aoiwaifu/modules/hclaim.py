@@ -32,7 +32,8 @@ from datetime import datetime, timedelta
 from aoiwaifu import ZYRO as bot
 from aoiwaifu.unit import store_db as _store_db
 from aoiwaifu.unit import claim_settings as _claim_settings
-from aoiwaifu.unit.store_logic import is_high_rarity, PREMIUM_CLAIM_MAX, PREMIUM_CLAIM_BOOST
+from aoiwaifu.unit.store_logic import is_high_rarity
+from aoiwaifu.unit import premium_tiers as _premium_tiers
 from aoiwaifu import OWNER_ID, user_collection, collection, user_guess_progress, SUPPORT_CHAT_ID, SUPPORT_CHAT, db, rarity_map
 from aoiwaifu.unit.anime_sets import apply_set_completion
 
@@ -319,24 +320,25 @@ async def mclaim(_, message: t_types.Message):
         if not user_data:
             user_data = {'id': user_id, 'username': message.from_user.username, 'first_name': message.from_user.first_name, 'characters': [], 'last_daily_reward': None}
             await user_collection.insert_one(user_data)
-        premium = await _store_db.is_user_premium(user_id)
+        tier = await _store_db.get_premium_tier(user_id)
+        premium = tier is not None
         now_utc = datetime.utcnow()
         last_claimed_date = user_data.get('last_daily_reward')
         same_day = bool(last_claimed_date and hasattr(last_claimed_date, 'date') and last_claimed_date.date() == now_utc.date())
         claims_today = int(user_data.get('daily_claim_count', 0) or 0) if same_day else 0
-        max_claims = PREMIUM_CLAIM_MAX if premium else 1
+        max_claims = _premium_tiers.claim_allowance(tier) if tier else 1
         if claims_today >= max_claims:
             remaining_time = timedelta(days=1) - (now_utc - last_claimed_date)
             formatted_time = await format_time_delta(remaining_time)
             if premium:
-                extra = f'\n<i>Premium daily quota used ({claims_today}/{max_claims}).</i>'
+                extra = f'\n<i>{_premium_tiers.tier_label(tier)} premium daily quota used ({claims_today}/{max_claims}).</i>'
             else:
-                extra = f'\n<i>Free quota used ({claims_today}/{max_claims}). 👑 Premium members claim {PREMIUM_CLAIM_MAX}× per day.</i>'
+                extra = f'\n<i>Free quota used ({claims_today}/{max_claims}). 👑 Premium members claim more per day — /pinfo.</i>'
             return await reply_panel(message,
                 premium_text(rich_card('Claim already collected', f"Your next daily claim unlocks in <code>{html.escape(formatted_time)}</code>.{extra}", '⏳')),
                 parse_mode='html',
             )
-        unique_characters = await get_unique_characters(user_id, high_boost=(PREMIUM_CLAIM_BOOST if premium else 1.0))
+        unique_characters = await get_unique_characters(user_id, high_boost=(_premium_tiers.odds_boost(tier) if tier else 1.0))
         if not unique_characters:
             return await reply_panel(message,
                 premium_text(rich_card('No claim available', 'There are no eligible characters right now. Please try again later.', '🚫')),
@@ -380,10 +382,10 @@ async def mclaim(_, message: t_types.Message):
         except Exception as exc:
             logger.warning('set completion check failed: %s', exc)
         for character in unique_characters:
-            tier = '👑 Premium' if premium else '⭐ Free'
+            premium_badge = (f'👑 {_premium_tiers.tier_label(tier)}' if premium else '⭐ Free')
             next_line = ('Your next claim unlocks tomorrow.'
                          if claims_today + 1 >= max_claims
-                         else 'Your premium 2nd claim is ready — run /hclaim again!')
+                         else 'Another claim is ready — run /hclaim again!')
             caption = premium_text(character_info_card(
                 character.get('name', 'Unknown'),
                 character.get('anime', 'Unknown'),
@@ -392,7 +394,7 @@ async def mclaim(_, message: t_types.Message):
                 heading='Daily character claimed',
                 heading_icon='🎁',
                 extra_lines=[
-                    f"{tier} · <b>Claims today</b> <code>{claims_today + 1}/{max_claims}</code> · ❖ <b>Total claimed</b> <code>{total_claimed}</code>",
+                    f"{premium_badge} · <b>Claims today</b> <code>{claims_today + 1}/{max_claims}</code> · ❖ <b>Total claimed</b> <code>{total_claimed}</code>",
                     *([set_line] if set_line else []),
                 ],
                 footer=f"<i>Congratulations, {mention}! {next_line}</i>",

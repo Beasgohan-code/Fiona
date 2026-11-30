@@ -6,8 +6,10 @@ Mongo-native twin of Summon-bot's SQL item store:
   migrated lazily on first use.
 - Buys/sells/consumes run under a per-user in-process lock (``store_db``).
 - Cooldowns live in the dedicated ``cooldowns`` collection.
-- Premium lives in the dedicated ``premium`` collection; grants are
-  owner-only and stack onto an active term.
+- Premium lives in the dedicated ``premium`` collection. Three tiers
+  (silver/gold/diamond — see unit/premium_tiers.py): owner grants via
+  /premium, or self-serve purchase with Telegram Stars via /buypremium
+  (native MTProto invoice flow). Terms stack; the higher tier wins.
 """
 
 from pyrogram import filters, enums
@@ -36,6 +38,7 @@ from aoiwaifu.unit.rich_ui import (
 from aoiwaifu.unit.aoi_lang import get_effective_lang, get_user_lang, tr_panel
 from aoiwaifu.admin.blocklist import is_user_blocklisted
 from aoiwaifu.unit import store_logic, store_db
+from aoiwaifu.unit import premium_tiers
 from aoiwaifu.unit.owner_alert import notify_owner_alert
 
 logger = logging.getLogger(__name__)
@@ -60,7 +63,8 @@ async def _resolve_target(message):
     args = list((message.command or [])[1:])
     target_token = next(
         (token for token in args
-         if not store_logic.parse_premium_duration(token)),
+         if not store_logic.parse_premium_duration(token)
+         and not premium_tiers.normalize_tier(token)),
         None,
     )
     if target_token is None:
@@ -83,13 +87,14 @@ async def _resolve_target(message):
 # /market
 # ==========================================================================
 
-def _market_text(balance: int, owned: dict, premium_until) -> str:
+def _market_text(balance: int, owned: dict, premium_until, premium_tier=None) -> str:
     lines = [
         f"💰 <b>Your Coins:</b> <code>{int(balance):,}</code>",
     ]
     if premium_until and premium_until > datetime.utcnow():
         left = store_logic.format_duration(premium_until - datetime.utcnow())
-        lines.append(f"👑 <b>Premium active</b> — every item is FREE! ({_esc(left)} left)")
+        tier_txt = f" ({premium_tiers.tier_glyph(premium_tier)} {premium_tiers.tier_label(premium_tier)})" if premium_tier else ""
+        lines.append(f"👑 <b>Premium active</b>{tier_txt} — every item is FREE! ({_esc(left)} left)")
     lines.append("\n" + rich_section("ITEMS IN STOCK", "🛒"))
     for item_id in store_logic.ITEM_ORDER:
         item = store_logic.ITEMS[item_id]
@@ -144,9 +149,10 @@ async def _market_caption(user_id: int) -> str:
     inventory = await store_db.get_inventory(user_id)
     owned = await _owned_map(user_id, inventory)
     premium_until = await store_db.get_premium_until(user_id)
+    premium_tier = await store_db.get_premium_tier(user_id)
     caption = rich_card(
         "Nyxa Market",
-        _market_text(int(doc.get("balance", 0) or 0), owned, premium_until),
+        _market_text(int(doc.get("balance", 0) or 0), owned, premium_until, premium_tier),
         "🏪",
     )
     return caption
@@ -240,12 +246,14 @@ async def _inventory_panel(user_id: int):
         unique = len(harem)
     inventory = await store_db.get_inventory(user_id)
     premium_until = await store_db.get_premium_until(user_id)
+    premium_tier = await store_db.get_premium_tier(user_id)
     lines = []
     if premium_until and premium_until > datetime.utcnow():
         left = store_logic.format_duration(premium_until - datetime.utcnow())
-        lines.append(f"👑 <b>Premium:</b> <code>Active</code> ({_esc(left)} left)")
+        tier_txt = f" · {premium_tiers.tier_glyph(premium_tier)} {premium_tiers.tier_label(premium_tier)}" if premium_tier else ""
+        lines.append(f"👑 <b>Premium:</b> <code>Active</code>{_esc(tier_txt)} ({_esc(left)} left)")
     else:
-        lines.append("⭐ <b>Premium:</b> <code>Not active</code> (ask the bot owner for /premium)")
+        lines.append("⭐ <b>Premium:</b> <code>Not active</code> (see <code>/buypremium</code> or ask the owner for /premium)")
     lines.append(f"🎴 <b>Harem:</b> <code>{unique:,}</code> unique / <code>{len(harem):,}</code> copies")
     lines.append("\n" + rich_section("BAG", "🎒"))
 
@@ -595,14 +603,11 @@ async def skip_command(client, message):
 
 
 # ==========================================================================
-# Premium: /premium (owner), /unpremium (owner), /pinfo
+# Premium: /premium (owner), /unpremium (owner), /pinfo, /buypremium
 # ==========================================================================
 
-PREMIUM_PERKS_BLOCK = (
-    "🎁 <b>Free store items</b> — purchases cost 0 coins while you're premium\n"
-    "🎲 <b>2× daily claims</b> — claim twice a day instead of once\n"
-    "🍀 <b>3× high-rarity odds</b> — boosted odds for high-rarity characters when claiming"
-)
+def _perks_html(tier) -> str:
+    return premium_tiers.perk_lines(premium_tiers.normalize_tier(tier) or premium_tiers.DEFAULT_TIER)
 
 
 async def _target_or_self(message):
@@ -644,10 +649,15 @@ async def premium_command(client, message):
         await reply_notice(message, tr_panel("⛔ Only the bot owner can grant premium.", lang))
         return
 
+    args = list((message.command or [])[1:])
     duration = next(
-        (store_logic.parse_premium_duration(token) for token in (message.command or [])[1:]),
+        (store_logic.parse_premium_duration(token) for token in args),
         None,
     )
+    tier = next(
+        (premium_tiers.normalize_tier(token) for token in args),
+        None,
+    ) or premium_tiers.DEFAULT_TIER
     target = await _target_or_self(message)
     if duration is None:
         await reply_notice(
@@ -655,7 +665,9 @@ async def premium_command(client, message):
             tr_panel(
                 "💡 <b>Usage:</b> reply to a user with <code>/premium 4d</code>, or <code>/premium 4d &lt;user_id/@username&gt;</code>\n"
                 "Units: <code>h</code> hours, <code>d</code> days, <code>w</code> weeks\n"
-                "Stacks onto an active term — granting 4d to a member with 2d left gives 6d.",
+                "Stacks onto an active term — granting 4d to a member with 2d left gives 6d.\n"
+                "Optional tier: <code>/premium 4d gold &lt;user&gt;</code> (<code>silver</code> / <code>gold</code> / <code>diamond</code>, default gold).\n"
+                "Granting a lower tier never demotes a member on a higher one.",
                 lang,
             ),
             parse_mode=enums.ParseMode.HTML,
@@ -666,20 +678,22 @@ async def premium_command(client, message):
         return
     target_id, target_name = target
 
-    new_until = await store_db.grant_premium(target_id, duration, granted_by=message.from_user.id)
+    new_until = await store_db.grant_premium(target_id, duration, granted_by=message.from_user.id, tier=tier)
+    active_tier = await store_db.get_premium_tier(target_id) or tier
     notified = await _dm_premium_notice(
         client,
         target_id,
-        f"👑 <b>Premium activated!</b>\n\n"
+        f"👑 <b>{premium_tiers.full_name(active_tier)} activated!</b>\n\n"
         f"📅 <b>Valid until</b> · <code>{new_until:%Y-%m-%d %H:%M} UTC</code>\n\n"
-        f"💎 <b>Your perks</b>\n{PREMIUM_PERKS_BLOCK}\n\n"
+        f"💎 <b>Your perks</b>\n{_perks_html(active_tier)}\n\n"
         "Use <code>/pinfo</code> any time to check your membership.",
     )
     body = (
         f"👤 <b>User</b> · {_target_mention(target_id, target_name)} (<code>{int(target_id)}</code>)\n"
+        f"👑 <b>Tier</b> · {premium_tiers.tier_glyph(active_tier)} {premium_tiers.tier_label(active_tier)}\n"
         f"📅 <b>Expires</b> · <code>{new_until:%Y-%m-%d %H:%M} UTC</code>\n"
         + ("📨 <i>Member notified in DM.</i>\n" if notified else "📪 <i>Couldn't DM the member — they may not have started the bot.</i>\n")
-        + f"\n💎 <b>Perks unlocked</b>\n{PREMIUM_PERKS_BLOCK}"
+        + f"\n💎 <b>Perks unlocked</b>\n{_perks_html(active_tier)}"
     )
     await reply_panel(
         message,
@@ -706,7 +720,7 @@ async def unpremium_command(client, message):
         client,
         target_id,
         "🚫 <b>Premium ended</b>\n\n"
-        "Your premium membership was revoked. Store purchases cost coins again, and daily claims are back to 1 per day.",
+        "Your premium membership was revoked. Store purchases cost coins again, and your daily claim quota is back to 1.",
     )
     extra = (
         f"\n⏳ <b>Had remaining</b> · <code>{_esc(store_logic.format_duration(was_until - datetime.utcnow()))}</code>"
@@ -715,7 +729,7 @@ async def unpremium_command(client, message):
     body = (
         f"👤 <b>User</b> · {_target_mention(target_id, target_name)} (<code>{int(target_id)}</code>){extra}\n"
         + ("📨 <i>Member notified in DM.</i>\n" if notified else "📪 <i>Couldn't DM the member.</i>\n")
-        + "\nStore purchases cost coins again, and daily claims are back to 1 per day."
+        + "\nStore purchases cost coins again, and your daily claim quota is back to 1."
     )
     await reply_panel(
         message,
@@ -740,23 +754,26 @@ async def pinfo_command(client, message):
         mention = user_mention(message.from_user)
 
     until = await store_db.get_premium_until(user_id)
+    tier = await store_db.get_premium_tier(user_id)
     now = datetime.utcnow()
     if until and until > now:
         left = store_logic.format_duration(until - now)
+        tier_txt = f"{premium_tiers.tier_glyph(tier)} {premium_tiers.tier_label(tier)}"
         body = (
             f"👤 <b>User</b> · {mention}\n"
-            f"👑 <b>Status</b> · 🟢 <code>Active</code>\n"
+            f"👑 <b>Status</b> · 🟢 <code>{_esc(tier_txt)}</code>\n"
             f"⏳ <b>Remaining</b> · <code>{_esc(left)}</code>\n"
             f"📅 <b>Expires</b> · <code>{until:%Y-%m-%d %H:%M} UTC</code>\n\n"
-            f"💎 <b>Your perks</b>\n{PREMIUM_PERKS_BLOCK}"
+            f"💎 <b>Your perks</b>\n{_perks_html(tier)}"
         )
     else:
         body = (
             f"👤 <b>User</b> · {mention}\n"
             f"👑 <b>Status</b> · 🔴 <code>Not active</code>\n\n"
             "⭐ <b>What premium unlocks</b>\n"
-            f"{PREMIUM_PERKS_BLOCK}\n\n"
-            "Ask the bot owner for <code>/premium</code> to activate it."
+            f"{_perks_html(premium_tiers.DEFAULT_TIER)}\n\n"
+            f"💎 <b>Tiers & pricing</b> (30 days)\n{premium_tiers.price_lines()}\n\n"
+            "Buy with Telegram ⭐ using <code>/buypremium</code>, or ask the bot owner for <code>/premium</code>."
         )
     await reply_panel(
         message,

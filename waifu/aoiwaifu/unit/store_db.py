@@ -26,6 +26,18 @@ from aoiwaifu import (
 )
 from aoiwaifu.unit import store_logic
 
+try:
+    from aoiwaifu.unit import premium_tiers
+except Exception:  # pragma: no cover - minimal/stubbed environments (tests)
+    import importlib.util as _ilu
+    from pathlib import Path as _Path
+
+    _spec = _ilu.spec_from_file_location(
+        "premium_tiers", _Path(__file__).with_name("premium_tiers.py")
+    )
+    premium_tiers = _ilu.module_from_spec(_spec)
+    _spec.loader.exec_module(premium_tiers)
+
 _locks = {}
 _indexes_ready = False
 
@@ -290,16 +302,39 @@ async def owned_uses(user_id: int, item_id: str) -> int:
 # Premium
 # --------------------------------------------------------------------------
 
-async def get_premium_until(user_id: int):
+async def get_premium(user_id: int):
+    """Return ``(expires_at|None, tier|None)``.
+
+    Legacy documents with no ``tier`` are reported as the default (gold) tier —
+    their perks were at least that good. Expired/absent docs → ``(None, None)``.
+    """
     await ensure_migrated(user_id)
-    doc = await premium_users_collection.find_one({"user_id": int(user_id)}, {"expires_at": 1})
+    doc = await premium_users_collection.find_one({"user_id": int(user_id)}, {"expires_at": 1, "tier": 1})
     until = (doc or {}).get("expires_at")
     if isinstance(until, str):
         try:
             until = datetime.fromisoformat(until)
         except ValueError:
-            return None
-    return until if isinstance(until, datetime) else None
+            return None, None
+    if not isinstance(until, datetime):
+        return None, None
+    tier = premium_tiers.normalize_tier((doc or {}).get("tier"))
+    if doc and tier is None:
+        tier = premium_tiers.DEFAULT_TIER
+    return until, tier
+
+
+async def get_premium_until(user_id: int):
+    until, _tier = await get_premium(user_id)
+    return until
+
+
+async def get_premium_tier(user_id: int):
+    """Active tier string ('gold', …) or None when not currently premium."""
+    until, tier = await get_premium(user_id)
+    if until and until > _utcnow():
+        return tier or premium_tiers.DEFAULT_TIER
+    return None
 
 
 async def is_user_premium(user_id: int) -> bool:
@@ -307,18 +342,30 @@ async def is_user_premium(user_id: int) -> bool:
     return bool(until and until > _utcnow())
 
 
-async def grant_premium(user_id: int, delta, granted_by=None) -> datetime:
-    """Extend an active premium, otherwise start a fresh term from now."""
+async def grant_premium(user_id: int, delta, granted_by=None, tier=None) -> datetime:
+    """Extend an active premium, otherwise start a fresh term from now.
+
+    Stacking rule: the term always extends by ``delta``; the tier is the
+    BETTER of (requested tier, currently-held tier) so a cheaper grant never
+    demotes a higher active tier.
+    """
     async with _lock_for(user_id):
         await ensure_migrated(user_id)
-        until = await get_premium_until(user_id)
-        base = until if (until and until > _utcnow()) else _utcnow()
+        current_until, current_tier = await get_premium(user_id)
+        base = current_until if (current_until and current_until > _utcnow()) else _utcnow()
         new_until = base + delta
+        requested = premium_tiers.normalize_tier(tier) or premium_tiers.DEFAULT_TIER
+        new_tier = (
+            premium_tiers.better_tier(requested, current_tier)
+            if (current_until and current_until > _utcnow() and current_tier)
+            else requested
+        )
         await premium_users_collection.update_one(
             {"user_id": int(user_id)},
             {
                 "$set": {
                     "expires_at": new_until,
+                    "tier": new_tier,
                     "granted_at": _utcnow(),
                     **({"granted_by": int(granted_by)} if granted_by is not None else {}),
                 }

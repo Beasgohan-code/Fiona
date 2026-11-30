@@ -19,6 +19,8 @@ from pymongo import ReturnDocument
 
 from aoiwaifu import app, user_collection
 from aoiwaifu.admin.blocklist import is_user_blocklisted
+from aoiwaifu.unit import premium_tiers as _premium_tiers
+from aoiwaifu.unit import store_db as _store_db
 from aoiwaifu.unit.aoi_lang import get_effective_lang, tr, tr_panel
 
 SPIN_COOLDOWN = timedelta(hours=24)
@@ -65,7 +67,10 @@ async def daily_spin(client: Client, message: Message):
         )
         return await reply_panel(message,premium_text(tr(card, lang)), parse_mode=enums.ParseMode.HTML)
 
-    reward = random.choices(SPIN_REWARDS, weights=SPIN_WEIGHTS, k=1)[0]
+    base_reward = random.choices(SPIN_REWARDS, weights=SPIN_WEIGHTS, k=1)[0]
+    premium_tier = await _store_db.get_premium_tier(user_id)
+    coin_mult = _premium_tiers.coin_multiplier(premium_tier)
+    reward = int(base_reward * coin_mult)
     claim_filter = {"id": user_id}
     claim_filter["last_spin"] = previous if "last_spin" in user else {"$exists": False}
     updated = await user_collection.find_one_and_update(
@@ -87,8 +92,9 @@ async def daily_spin(client: Client, message: Message):
         (
             rich_quote(f"🎉 <b>{first_name}</b>, the wheel chose you!"),
             rich_quote(
-                f"🏆 Payout: <b>+{reward:,} coins</b>\n"
-                f"💰 Wallet balance: <code>{new_balance:,}</code>"
+                f"🏆 Payout: <b>+{reward:,} coins</b>"
+                + (f" <i>(👑 {_premium_tiers.tier_label(premium_tier)} boost applied)</i>" if premium_tier else "")
+                + f"\n💰 Wallet balance: <code>{new_balance:,}</code>"
             ),
             "<i>Your next spin unlocks in 24 hours. Good luck next time!</i>",
         )

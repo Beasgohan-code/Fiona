@@ -353,6 +353,48 @@ class PremiumTests(unittest.TestCase):
 
         asyncio.run(scenario())
 
+    def test_grant_persists_tier_and_never_demotes_active_member(self):
+        async def scenario():
+            await _seed_user(self.pkg, 42, balance=0)
+            # fresh grant, explicit tier
+            until1 = await self.store_db.grant_premium(42, timedelta(days=10), tier="diamond")
+            self.assertEqual(await self.store_db.get_premium_tier(42), "diamond")
+            # cheaper tier stacks time but never demotes an active member
+            until2 = await self.store_db.grant_premium(42, timedelta(days=5), tier="silver")
+            self.assertEqual(until2, until1 + timedelta(days=5))
+            self.assertEqual(await self.store_db.get_premium_tier(42), "diamond")
+            # a fresh grant after expiry resets to the requested tier
+            await self.store_db.revoke_premium(42)
+            await self.store_db.grant_premium(42, timedelta(days=1), tier="silver")
+            self.assertEqual(await self.store_db.get_premium_tier(42), "silver")
+            # a higher tier upgrades an active member mid-term
+            await self.store_db.grant_premium(42, timedelta(days=1), tier="gold")
+            self.assertEqual(await self.store_db.get_premium_tier(42), "gold")
+
+        asyncio.run(scenario())
+
+    def test_legacy_tierless_premium_doc_reads_as_gold(self):
+        async def scenario():
+            until = datetime(2999, 1, 1)
+            await self.pkg.premium_users_collection.insert_one(
+                {"user_id": 77, "expires_at": until, "granted_at": datetime(2026, 1, 1)}
+            )
+            self.assertEqual(await self.store_db.get_premium_tier(77), "gold")
+            self.assertTrue(await self.store_db.is_user_premium(77))
+
+        asyncio.run(scenario())
+
+    def test_expired_doc_has_no_tier(self):
+        async def scenario():
+            until = datetime(2000, 1, 1)
+            await self.pkg.premium_users_collection.insert_one(
+                {"user_id": 78, "expires_at": until, "tier": "diamond"}
+            )
+            self.assertIsNone(await self.store_db.get_premium_tier(78))
+            self.assertFalse(await self.store_db.is_user_premium(78))
+
+        asyncio.run(scenario())
+
 
 class CooldownTests(unittest.TestCase):
     def setUp(self):

@@ -152,7 +152,9 @@ class MarketContractTests(unittest.TestCase):
         self.assertIn('consume_item(user_id, "magnet", 1)', balance)
         self.assertIn('consume_item(user_id, "xp", 1)', guess)
         self.assertIn('consume_item(user_id, "lucky", 1)', guess)
-        self.assertIn("is_user_premium", hclaim)
+        self.assertIn("get_premium_tier", hclaim)
+        self.assertIn("claim_allowance", hclaim)
+        self.assertIn("odds_boost", hclaim)
         self.assertIn("daily_claim_count", hclaim)
 
     def test_help_advertises_store_commands(self):

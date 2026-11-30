@@ -41,6 +41,8 @@ PRIVATE_COMMANDS = (
     ("weekly", "Claim your weekly reward"),
     ("bio", "Earn 8 stars and 20k coins for adding the bot to your bio"),
     ("exchange", "Convert 100+ stars into coins"),
+    ("pinfo", "View your premium membership and perks"),
+    ("buypremium", "Buy premium tiers with Telegram Stars"),
     ("shop", "Browse collection shop"),
     ("sell", "Sell one duplicate character for coins"),
     ("sellall", "Preview and sell duplicate characters"),

@@ -64,8 +64,14 @@ HELP_DATA = {
             "• `/bomb <reply/ID/@user>` — Steal a random character from another collector's harem (24h cooldown)\n"
             "• `/steal <reply/ID/@user>` — Heist coins from a collector (1h cooldown)\n"
             "• `/skipticket <1|2|3>` — Reset your `/daily` cooldown, load a Bomb Shield, or load a Steal Shield (uses a Skip Ticket)\n"
-            "• `/pinfo` — Check your premium membership\n"
-            "• Premium (granted via the owner) — free store items, 2× daily claims, boosted high-rarity claim odds"
+            "• `/pinfo` — Check your premium membership and tier\n"
+            "• `/buypremium` — Buy premium with Telegram ⭐ (Silver 60 · Gold 120 · Diamond 240 per 30 days)\n"
+            "• Premium\n"
+            "  – 🎁 Every tier: free store items\n"
+            "  – 🥈 Silver: 2× daily claims, 2× high-rarity odds, +10% spin/weekly coins\n"
+            "  – 🥇 Gold: 3× daily claims, 3× high-rarity odds, +25% spin/weekly coins\n"
+            "  – 💎 Diamond: 4× daily claims, 4× high-rarity odds, +50% spin/weekly coins\n"
+            "  – Terms stack; your higher tier is kept. Owners grant with `/premium`"
         ),
     },
     "trade": {
