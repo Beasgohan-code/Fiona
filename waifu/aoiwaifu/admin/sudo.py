@@ -21,6 +21,7 @@ from pyrogram.types import InlineKeyboardMarkup, CallbackQuery
 from aoiwaifu import OWNER_ID, SUDO
 from aoiwaifu import app, db, require_power
 import html
+import logging
 from aoiwaifu.unit.aoi_parse_fix import SudoUsersHybrid
 from aoiwaifu.unit.sudo_mirror import mirror_to_music, unmirror_from_music
 
@@ -155,7 +156,11 @@ async def sudo_list(client, message):
     if message.from_user.id != OWNER_ID:
         await reply_notice(message, tr('You do not have permission to use this command.', lang))
         return
-    users = await sudo_users.find().to_list(length=None)
+    try:
+        users = await sudo_users.find().to_list(length=None)
+    except Exception:
+        logging.getLogger(__name__).exception("waifusudolist: database read failed")
+        return await reply_notice(message, tr('⚠️ Could not load the sudo list right now — the database is unreachable. Please try again shortly.', lang))
     if not users:
         await reply_notice(message, tr('There are no sudo users.', lang))
         return

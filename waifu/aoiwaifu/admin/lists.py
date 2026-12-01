@@ -3,6 +3,7 @@
 from aoiwaifu.unit.rich_ui import (
     reply_notice,
 )
+import logging
 import os
 import tempfile
 from pyrogram import Client, filters
@@ -46,9 +47,13 @@ async def send_users_document(client: Client, message: Message):
         await reply_notice(message, tr("Only for Sudo users.", lang))
         return
 
-    lines = []
-    async for doc in user_collection.find({}, {"first_name": 1, "id": 1}):
-        lines.append(f"{doc.get('first_name', 'Unknown')} ({doc.get('id', '?')})")
+    try:
+        lines = []
+        async for doc in user_collection.find({}, {"first_name": 1, "id": 1}):
+            lines.append(f"{doc.get('first_name', 'Unknown')} ({doc.get('id', '?')})")
+    except Exception:
+        logging.getLogger(__name__).exception("list: database read failed")
+        return await reply_notice(message, tr("⚠️ Could not build the user export right now — the database is unreachable. Please try again shortly.", lang))
 
     await _send_export_document(
         message,
@@ -66,9 +71,13 @@ async def send_groups_document(client: Client, message: Message):
         await reply_notice(message, tr("Only for Sudo users.", lang))
         return
 
-    lines = []
-    async for doc in top_global_groups_collection.find({}, {"group_name": 1, "chat_id": 1}):
-        lines.append(f"{doc.get('group_name', 'Unknown')} ({doc.get('chat_id', '?')})")
+    try:
+        lines = []
+        async for doc in top_global_groups_collection.find({}, {"group_name": 1, "chat_id": 1}):
+            lines.append(f"{doc.get('group_name', 'Unknown')} ({doc.get('chat_id', '?')})")
+    except Exception:
+        logging.getLogger(__name__).exception("groups: database read failed")
+        return await reply_notice(message, tr("⚠️ Could not build the group export right now — the database is unreachable. Please try again shortly.", lang))
 
     await _send_export_document(
         message,

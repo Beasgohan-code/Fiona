@@ -56,6 +56,13 @@ logger = logging.getLogger(__name__)
 loop = asyncio.get_running_loop()
 
 
+async def _is_log_on() -> bool:
+    """Log toggles must never gate /start itself — fail closed (no log) on DB errors."""
+    try:
+        return bool(await is_on_off(config.LOG))
+    except Exception:
+        return False
+
 def _logger_user(user) -> str:
     """Identity block for logger messages: name, username, id.
 
@@ -83,7 +90,11 @@ def _logger_user(user) -> str:
 @LanguageStart
 async def start_comm(client, message: Message, _):
     chat_id = message.chat.id
-    is_first_start = await add_served_user(message.from_user.id)
+    try:
+        is_first_start = await add_served_user(message.from_user.id)
+    except Exception as exc:
+        logger.warning("add_served_user failed (%s); continuing with /start", exc)
+        is_first_start = False
     if is_first_start:
         try:
             from aoiwaifu import GLOG
@@ -196,7 +207,7 @@ async def start_comm(client, message: Message, _):
         if name[0:3] == "sud":
             await sudoers_list(client=client, message=message, _=_)
             await asyncio.sleep(1)
-            if await is_on_off(config.LOG):
+            if await _is_log_on():
                 return await send_rich(
                     config.LOGGER_ID,
                     f"<p>{pemoji('🧮')} <b>#Sudolist_Open</b></p>"
@@ -259,7 +270,7 @@ async def start_comm(client, message: Message, _):
             )
             await edit_rich(chat_id, mid, body)
             await asyncio.sleep(1)
-            if await is_on_off(config.LOG):
+            if await _is_log_on():
                 return await send_rich(
                     config.LOGGER_ID,
                     f"<p>{pemoji('🚀')} <b>#Track_Info</b> {html.escape(str(title))}</p>"
@@ -278,7 +289,7 @@ async def start_comm(client, message: Message, _):
         body += out
         await send_rich(chat_id, body)
 
-        if await is_on_off(config.LOG):
+        if await _is_log_on():
             return await send_rich(
                 config.LOGGER_ID,
                 f"<p>{pemoji('👋')} <b>#New_Start</b></p>"

@@ -17,6 +17,10 @@ from AoiMusic.misc import SUDOERS
 from AoiMusic.utils.database import get_lang, is_maintenance
 from AoiMusic.utils.premium import normalize_text
 
+import logging
+
+LOGGER = logging.getLogger(__name__)
+
 languages = {}
 commands = {}
 helpers = {}
@@ -134,13 +138,26 @@ def command(
     case_sensitive: bool = False,
 ):
     async def func(flt, client: Client, message: Message):
-        lang_code = await get_lang(message.chat.id)
+        # Blocking Mongo reads must never kill a command silently: if the
+        # database is unreachable, degrade to English strings and fail open on
+        # maintenance mode, so the owner/sudo can still diagnose live. When
+        # the database is healthy this behaves exactly as before.
+        try:
+            lang_code = await get_lang(message.chat.id)
+        except Exception as exc:
+            LOGGER.warning("command(): get_lang failed (%s); using en", exc)
+            lang_code = "en"
         try:
             _ = get_string(lang_code)
         except Exception:
             _ = get_string("en")
 
-        if not await is_maintenance():
+        try:
+            maintenance = await is_maintenance()
+        except Exception as exc:
+            LOGGER.warning("command(): is_maintenance failed (%s); continuing", exc)
+            maintenance = False
+        if not maintenance:
             if (
                 message.from_user and message.from_user.id not in SUDOERS
             ) or not message.from_user:

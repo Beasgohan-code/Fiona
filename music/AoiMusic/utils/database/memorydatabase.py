@@ -360,7 +360,13 @@ async def set_instant_play(chat_id: int, mode: bool):
 async def get_lang(chat_id: int) -> str:
     mode = langm.get(chat_id)
     if not mode:
-        lang = await langdb.find_one({"chat_id": chat_id})
+        try:
+            lang = await langdb.find_one({"chat_id": chat_id})
+        except Exception as exc:
+            # Degrade to English without caching so recovery is immediate
+            # once the database is reachable again; never kill a command.
+            logging.getLogger(__name__).warning("get_lang: Mongo read failed (%s); using 'en'", exc)
+            return "en"
         if not lang:
             langm[chat_id] = "en"
             return "en"
@@ -623,7 +629,11 @@ async def add_off(on_off: int):
 
 async def is_maintenance():
     if not maintenance:
-        get = await onoffdb.find_one({"on_off": 1})
+        try:
+            get = await onoffdb.find_one({"on_off": 1})
+        except Exception as exc:
+            logging.getLogger(__name__).warning("is_maintenance: Mongo read failed (%s); treating maintenance as off", exc)
+            return False
         if not get:
             maintenance.clear()
             maintenance.append(2)

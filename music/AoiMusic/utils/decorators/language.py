@@ -1,7 +1,11 @@
 
 #
 import asyncio
+import logging
+
 from pyrogram.enums import ChatType
+
+LOGGER = logging.getLogger(__name__)
 
 from strings import get_string
 from AoiMusic.misc import SUDOERS
@@ -16,12 +20,22 @@ def language(mystic):
             language = get_string(language)
         except Exception:
             language = get_string("en")
-        if not await is_maintenance():
+        try:
+            maintenance = await is_maintenance()
+        except Exception as exc:
+            LOGGER.warning("language(): is_maintenance failed (%s); continuing", exc)
+            maintenance = False
+        if not maintenance:
             if not message.from_user or message.from_user.id not in SUDOERS:
                 if message.chat.type == ChatType.PRIVATE:
                     return await reply_note(message, language["maint_4"])
                 return
-        if await is_commanddelete_on(message.chat.id):
+        try:
+            commanddelete_on = await is_commanddelete_on(message.chat.id)
+        except Exception as exc:
+            LOGGER.warning("language(): is_commanddelete_on failed (%s); skipping", exc)
+            commanddelete_on = False
+        if commanddelete_on:
             # The command message is what the anchor hook registered; if it is
             # deleted here without forgetting, the next rich card replies to a
             # dead message and Telegram strips its premium emoji.
@@ -47,7 +61,12 @@ def languageCB(mystic):
             language = get_string(language)
         except Exception:
             language = get_string("en")
-        if not await is_maintenance():
+        try:
+            maintenance = await is_maintenance()
+        except Exception as exc:
+            LOGGER.warning("languageCB(): is_maintenance failed (%s); continuing", exc)
+            maintenance = False
+        if not maintenance:
             if CallbackQuery.from_user.id not in SUDOERS:
                 if CallbackQuery.message.chat.type == ChatType.PRIVATE:
                     return await CallbackQuery.answer(
