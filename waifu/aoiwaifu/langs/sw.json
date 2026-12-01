@@ -11,7 +11,7 @@
   "btn_back": "⬅ Nyuma",
   "btn_close": "✖ Funga",
   "start_private_caption": "<b>🌸 Nyxa</b> ✦ <i>Your Ultimate Waifu Catcher</i>\n\n🌸 <b>Konnichiwa!</b> Mimi ni <b>{bot_name}</b> ✦\nNinakusanya waifu na husbando nadra kwenye mazungumzo yako!\n\n ✦ <b>Jinsi ya kucheza</b> ✦\n• 💠 <b>Span:</b> waifu huonekana unapozungumza kwenye kundi\n• 🎯 <b>Kamata:</b> tumia <b>/grab character name</b> kwanza\n• 🎴 <b>Harem:</b> tazama mkusanyiko wako kwa /harem\n• 👤 <b>Wasifu:</b> tazama dossier yako kwa /profile\n• 🎮 <b>Michezo:</b> cheza michezo midogo kwa <code>@{bot_username} games</code>\n• 🎁 <b>Rufaa:</b> pata $25 + sarafu 1k kwa kila mwaliko kwa /refer\n• 🌐 <b>Lugha:</b> badilisha muda wowote kwa /lang\n\n⚡ <b>Ucheleweshaji:</b> <code>{ping} ms</code>    ⏳ <b>Muda wa kazi:</b> <code>{uptime}</code>",
-  "start_group_caption": "<b>🌸 Nyxa</b> ✦ <i>Nyxa haipo {group_title}!</i>\n\nEndelea kuzungumza — wahusika adimu wa anime wataonekana unapozungumza.\nWaifu akionekana, mkamate kwa <b>/grab character name</b>!\n\nTumia /harem kuona mkusanyiko wako, /settings kubadilisha lugha ya kundi, /help kwa amri zote.\n",
+  "start_group_caption": "<b>🌸 Nyxa</b> ✦ <i>Nyxa haipo {group_title}!</i>\n\n<blockquote>✨ Endelea kuzungumza — wahusika adimu wa anime wataonekana unapozungumza.\nWaifu akionekana, mkamate kwa <b>/grab character name</b>!</blockquote>\n\n<blockquote>🎴 Tumia /harem kuona mkusanyiko wako, /settings kubadilisha lugha ya kundi, /help kwa amri zote.</blockquote>",
   "btn_add_to_group": "➕ Ongeza kwenye kundi",
   "btn_support": "💬 Msaada",
   "btn_updates": "📢 Masasisho",

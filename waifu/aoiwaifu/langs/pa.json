@@ -11,7 +11,7 @@
   "btn_back": "⬅ ਪਿੱਛੇ",
   "btn_close": "✖ ਬੰਦ ਕਰੋ",
   "start_private_caption": "<b>🌸 Nyxa</b> ✦ <i>Your Ultimate Waifu Catcher</i>\n\n🌸 <b>Konnichiwa!</b> ਮੈਂ <b>{bot_name}</b> ਹਾਂ ✦\nਦੁਰਲੱਭ ਵਾਇਫੂ ਤੇ ਹੱਸਬੈਂਡੋ ਇਕੱਠੇ ਕਰਨ ਲਈ ਤੁਹਾਡੇ ਚੈਟ ਵਿੱਚ ਘੁੰਮਦੀ ਹਾਂ!\n\n ✦ <b>ਕਿਵੇਂ ਖੇਡਣਾ ਹੈ</b> ✦\n• 💠 <b>ਸਪੈਨ:</b> ਗਰੁੱਪ ਵਿੱਚ ਚੈਟ ਕਰਨ ਤੇ ਵਾਇਫੂ ਨਜ਼ਰ ਆਉਂਦੀ ਹੈ\n• 🎯 <b>ਫੜੋ:</b> ਪਹਿਲਾਂ <b>/grab character name</b> ਵਰਤੋ\n• 🎴 <b>ਹੇਰਮ:</b> /harem ਨਾਲ ਆਪਣੀ ਕਲੈਕਸ਼ਨ ਵੇਖੋ\n• 👤 <b>ਪ੍ਰੋਫਾਈਲ:</b> /profile ਨਾਲ ਆਪਣਾ ਡੌਸੀਅਰ ਵੇਖੋ\n• 🎮 <b>ਗੇਮਜ਼:</b> <code>@{bot_username} games</code> ਨਾਲ ਮਿਨੀ-ਗੇਮ ਖੇਡੋ\n• 🎁 <b>ਰੇਫਰ:</b> /refer ਨਾਲ ਹਰੇਕ ਸੱਦੇ ਤੇ $25 + 1k ਕੋਇਨ ਕਮਾਓ\n• 🌐 <b>ਭਾਸ਼ਾ:</b> /lang ਨਾਲ ਕਦੇ ਵੀ ਬਦਲੋ\n\n⚡ <b>ਲੈਟੈਂਸੀ:</b> <code>{ping} ms</code>    ⏳ <b>ਅੱਪਟਾਈਮ:</b> <code>{uptime}</code>",
-  "start_group_caption": "<b>🌸 Nyxa</b> ✦ <i>{group_title} ਵਿੱਚ Nyxa ਸਰਗਰਮ!</i>\n\nਗੱਲਬਾਤ ਜਾਰੀ ਰੱਖੋ — ਚੈਟ ਕਰਨ ਤੇ ਦੁਰਲੱਭ ਐਨੀਮੇ ਪਾਤਰ ਨਜ਼ਰ ਆਉਣਗੇ।\nਜਦੋਂ ਕੋਈ ਵਾਇਫੂ ਆਵੇ, <b>/grab character name</b> ਨਾਲ ਉਸਨੂੰ ਫੜ ਲਓ!\n\nਆਪਣੀ ਕਲੈਕਸ਼ਨ ਵੇਖਣ ਲਈ /harem, ਗਰੁੱਪ ਦੀ ਭਾਸ਼ਾ ਬਦਲਣ ਲਈ /settings, ਸਾਰੇ ਕਮਾਂਡ ਲਈ /help ਵਰਤੋ।\n",
+  "start_group_caption": "<b>🌸 Nyxa</b> ✦ <i>{group_title} ਵਿੱਚ Nyxa ਸਰਗਰਮ!</i>\n\n<blockquote>✨ ਗੱਲਬਾਤ ਜਾਰੀ ਰੱਖੋ — ਚੈਟ ਕਰਨ ਤੇ ਦੁਰਲੱਭ ਐਨੀਮੇ ਪਾਤਰ ਨਜ਼ਰ ਆਉਣਗੇ।\nਜਦੋਂ ਕੋਈ ਵਾਇਫੂ ਆਵੇ, <b>/grab character name</b> ਨਾਲ ਉਸਨੂੰ ਫੜ ਲਓ!</blockquote>\n\n<blockquote>🎴 ਆਪਣੀ ਕਲੈਕਸ਼ਨ ਵੇਖਣ ਲਈ /harem, ਗਰੁੱਪ ਦੀ ਭਾਸ਼ਾ ਬਦਲਣ ਲਈ /settings, ਸਾਰੇ ਕਮਾਂਡ ਲਈ /help ਵਰਤੋ।</blockquote>",
   "btn_add_to_group": "➕ ਗਰੁੱਪ ਵਿੱਚ ਸ਼ਾਮਲ ਕਰੋ",
   "btn_support": "💬 ਸਪੋਰਟ",
   "btn_updates": "📢 ਅੱਪਡੇਟ",

@@ -11,7 +11,7 @@
   "btn_back": "⬅ Kembali",
   "btn_close": "✖ Tutup",
   "start_private_caption": "<b>🌸 Nyxa</b> ✦ <i>Your Ultimate Waifu Catcher</i>\n\n🌸 <b>Konnichiwa!</b> Saya <b>{bot_name}</b> ✦\nMemburu waifu dan husbando yang jarang dalam sembang anda!\n\n ✦ <b>Cara bermain</b> ✦\n• 💠 <b>Span:</b> waifu muncul semasa sembang dalam kumpulan\n• 🎯 <b>Tangkap:</b> guna <b>/grab character name</b> dahulu\n• 🎴 <b>Harem:</b> lihat koleksi anda dengan /harem\n• 👤 <b>Profil:</b> lihat dossier anda dengan /profile\n• 🎮 <b>Permainan:</b> main mini game dengan <code>@{bot_username} games</code>\n• 🎁 <b>Rujukan:</b> dapatkan $25 + 1k koin setiap jemputan dengan /refer\n• 🌐 <b>Bahasa:</b> tukar bila-bila masa dengan /lang\n\n⚡ <b>Kelewatan:</b> <code>{ping} ms</code>    ⏳ <b>Masa operasi:</b> <code>{uptime}</code>",
-  "start_group_caption": "<b>🌸 Nyxa</b> ✦ <i>Nyxa aktif di {group_title}!</i>\n\nTeruskan bersembang — watak anime yang jarang akan muncul semasa bersembang.\nApabila waifu muncul, tangkap dia dengan <b>/grab character name</b>!\n\nGuna /harem untuk koleksi anda, /settings untuk tetapan bahasa kumpulan, /help untuk semua arahan.\n",
+  "start_group_caption": "<b>🌸 Nyxa</b> ✦ <i>Nyxa aktif di {group_title}!</i>\n\n<blockquote>✨ Teruskan bersembang — watak anime yang jarang akan muncul semasa bersembang.\nApabila waifu muncul, tangkap dia dengan <b>/grab character name</b>!</blockquote>\n\n<blockquote>🎴 Guna /harem untuk koleksi anda, /settings untuk tetapan bahasa kumpulan, /help untuk semua arahan.</blockquote>",
   "btn_add_to_group": "➕ Tambah ke kumpulan",
   "btn_support": "💬 Sokongan",
   "btn_updates": "📢 Kemas Kini",

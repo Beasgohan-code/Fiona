@@ -11,7 +11,7 @@
   "btn_back": "⬅ Quay lại",
   "btn_close": "✖ Đóng",
   "start_private_caption": "<b>🌸 Nyxa</b> ✦ <i>Your Ultimate Waifu Catcher</i>\n\n🌸 <b>Konnichiwa!</b> Mình là <b>{bot_name}</b> ✦\nMình dạo quanh các nhóm chat để thả những waifu &amp; husbando hiếm cho các nhà sưu tầm!\n\n ✦ <b>CÁCH CHƠI</b> ✦\n• 💠 <b>Xuất hiện:</b> Nhân vật xuất hiện khi mọi người trò chuyện trong nhóm\n• 🎯 <b>Bắt:</b> Hãy là người đầu tiên dùng <b>/grab tên nhân vật</b>\n• 🎴 <b>Harem:</b> Xem bộ sưu tập qua /harem\n• 👤 <b>Hồ sơ:</b> Kiểm tra hồ sơ của bạn qua /profile\n• 🎮 <b>Trò chơi:</b> Chơi mini-game qua <code>@{bot_username} games</code>\n• 🎁 <b>Giới thiệu:</b> Nhận $25 + 1k xu mỗi lượt mời qua /refer\n• 🌐 <b>Ngôn ngữ:</b> Đổi ngôn ngữ bất cứ lúc nào qua /lang\n\n⚡ <b>Độ trễ:</b> <code>{ping} ms</code>    ⏳ <b>Hoạt động:</b> <code>{uptime}</code>",
-  "start_group_caption": "<b>🌸 Nyxa</b> ✦ <i>Nyxa đang hoạt động trong {group_title}!</i>\n\nHãy tiếp tục trò chuyện — các nhân vật anime hiếm sẽ xuất hiện khi mọi người nhắn tin.\nKhi waifu xuất hiện, hãy dùng <b>/grab tên nhân vật</b> để bắt họ!\n\nDùng /harem để xem bộ sưu tập, /settings để đổi ngôn ngữ nhóm hoặc /help để xem tất cả lệnh.",
+  "start_group_caption": "<b>🌸 Nyxa</b> ✦ <i>Nyxa đang hoạt động trong {group_title}!</i>\n\n<blockquote>✨ Hãy tiếp tục trò chuyện — các nhân vật anime hiếm sẽ xuất hiện khi mọi người nhắn tin.\nKhi waifu xuất hiện, hãy dùng <b>/grab tên nhân vật</b> để bắt họ!</blockquote>\n\n<blockquote>🎴 Dùng /harem để xem bộ sưu tập, /settings để đổi ngôn ngữ nhóm hoặc /help để xem tất cả lệnh.</blockquote>",
   "btn_add_to_group": "➕ Thêm Nhóm",
   "btn_support": "💬 Hỗ trợ",
   "btn_updates": "📢 Tin tức",

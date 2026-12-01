@@ -11,7 +11,7 @@
   "btn_back": "⬅ Back",
   "btn_close": "✖ Close",
   "start_private_caption": "<b>🌸 Nyxa</b> ✦ <i>Your Ultimate Waifu Catcher</i>\n\n🌸 <b>Konnichiwa!</b> I am <b>{bot_name}</b> ✦\nI wander through your chats dropping rare waifus &amp; husbandos for collectors to claim!\n\n ✦ <b>How To Play</b> ✦\n• 💠 <b>Spawn:</b> Waifus appear as members chat in groups\n• 🎯 <b>Catch:</b> Be first to use <b>/grab character name</b>\n• 🎴 <b>Harem:</b> View your collection via /harem\n• 👤 <b>Profile:</b> Check your dossier via /profile\n• 🎮 <b>Games:</b> Play mini-games via <code>@{bot_username} games</code>\n• 🎁 <b>Refer:</b> Earn $25 + 1k coins per invite via /refer\n• 🌐 <b>Language:</b> Change anytime via /lang\n\n⚡ <b>Latency:</b> <code>{ping} ms</code>    ⏳ <b>Uptime:</b> <code>{uptime}</code>",
-  "start_group_caption": "<b>🌸 Nyxa</b> ✦ <i>Blooming in {group_title}</i>\n\nKeep the conversation flowing — rare anime characters spawn as you chat.\nWhen a waifu appears, use <b>/grab character name</b> to capture them!\n\nUse /harem to see your collection, /settings to change group language, or /help for all commands.",
+  "start_group_caption": "<b>🌸 Nyxa</b> ✦ <i>Blooming in {group_title}</i>\n\n<blockquote>✨ Keep the conversation flowing — rare anime characters spawn as you chat.\nWhen a waifu appears, use <b>/grab character name</b> to capture them!</blockquote>\n\n<blockquote>🎴 Use /harem to see your collection, /settings to change group language, or /help for all commands.</blockquote>",
   "btn_add_to_group": "➕ Add to Group",
   "btn_support": "💬 Support",
   "btn_updates": "📢 Updates",

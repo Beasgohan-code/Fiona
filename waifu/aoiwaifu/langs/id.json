@@ -11,7 +11,7 @@
   "btn_back": "⬅ Kembali",
   "btn_close": "✖ Tutup",
   "start_private_caption": "<b>🌸 Nyxa</b> ✦ <i>Your Ultimate Waifu Catcher</i>\n\n🌸 <b>Konnichiwa!</b> Aku adalah <b>{bot_name}</b> ✦\nAku berkeliling di grup chat untuk memunculkan waifu &amp; husbando langka untuk dikoleksi!\n\n ✦ <b>CARA BERMAIN</b> ✦\n• 💠 <b>Spawn:</b> Karakter muncul saat anggota mengobrol di grup\n• 🎯 <b>Tangkap:</b> Jadilah yang pertama ketik <b>/grab nama karakter</b>\n• 🎴 <b>Harem:</b> Lihat koleksimu via /harem\n• 👤 <b>Profil:</b> Cek profil kolektormu via /profile\n• 🎮 <b>Game:</b> Mainkan mini-game via <code>@{bot_username} games</code>\n• 🎁 <b>Undang:</b> Dapatkan $25 + 1k koin per teman via /refer\n• 🌐 <b>Bahasa:</b> Ganti bahasa kapan saja via /lang\n\n⚡ <b>Latensi:</b> <code>{ping} ms</code>    ⏳ <b>Waktu Aktif:</b> <code>{uptime}</code>",
-  "start_group_caption": "<b>🌸 Nyxa</b> ✦ <i>Nyxa aktif di {group_title}!</i>\n\nTeruslah mengobrol — karakter anime langka muncul saat kalian chat.\nSaat waifu muncul, gunakan <b>/grab nama karakter</b> untuk menangkapnya!\n\nGunakan /harem untuk melihat koleksi, /settings untuk bahasa grup, atau /help untuk semua perintah.",
+  "start_group_caption": "<b>🌸 Nyxa</b> ✦ <i>Nyxa aktif di {group_title}!</i>\n\n<blockquote>✨ Teruslah mengobrol — karakter anime langka muncul saat kalian chat.\nSaat waifu muncul, gunakan <b>/grab nama karakter</b> untuk menangkapnya!</blockquote>\n\n<blockquote>🎴 Gunakan /harem untuk melihat koleksi, /settings untuk bahasa grup, atau /help untuk semua perintah.</blockquote>",
   "btn_add_to_group": "➕ Ke Grup",
   "btn_support": "💬 Bantuan",
   "btn_updates": "📢 Info",

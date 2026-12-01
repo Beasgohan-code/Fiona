@@ -11,7 +11,7 @@
   "btn_back": "⬅ Zurück",
   "btn_close": "✖ Schließen",
   "start_private_caption": "<b>🌸 Nyxa</b> ✦ <i>Deine ultimative Waifu-Jägerin</i>\n\n🌸 <b>Konnichiwa!</b> Ich bin <b>{bot_name}</b> ✦\nIch streife durch deine Chats und lasse seltene Waifus &amp; Husbandos zum Einfangen fallen!\n\n ✦ <b>SO SPIELST DU</b> ✦\n• 💠 <b>Spawn:</b> Waifus erscheinen, wenn Mitglieder chatten\n• 🎯 <b>Fangen:</b> Sei der Erste mit <b>/grab Name</b>\n• 🎴 <b>Harem:</b> Sieh deine Sammlung mit /harem\n• 👤 <b>Profil:</b> Dein Dossier mit /profile\n• 🎮 <b>Spiele:</b> Mini-Spiele via <code>@{bot_username} games</code>\n• 🎁 <b>Empfehlung:</b> Verdiene 25 $ + 1000 Coins pro Einladung mit /refer\n• 🌐 <b>Sprache:</b> Jederzeit änderbar mit /lang\n\n⚡ <b>Latenz:</b> <code>{ping} ms</code>    ⏳ <b>Uptime:</b> <code>{uptime}</code>",
-  "start_group_caption": "<b>🌸 Nyxa</b> ✦ <i>Nyxa ist aktiv in {group_title}!</i>\n\nReden wir — seltene Anime-Charaktere erscheinen, während ihr chattet.\nWenn eine Waifu erscheint, nutze <b>/grab Name</b>, um sie zu fangen!\n\nMit /harem siehst du deine Sammlung, mit /settings änderst du die Gruppensprache, und mit /help alle Befehle.",
+  "start_group_caption": "<b>🌸 Nyxa</b> ✦ <i>Nyxa ist aktiv in {group_title}!</i>\n\n<blockquote>✨ Reden wir — seltene Anime-Charaktere erscheinen, während ihr chattet.\nWenn eine Waifu erscheint, nutze <b>/grab Name</b>, um sie zu fangen!</blockquote>\n\n<blockquote>🎴 Mit /harem siehst du deine Sammlung, mit /settings änderst du die Gruppensprache, und mit /help alle Befehle.</blockquote>",
   "btn_add_to_group": "➕ Gruppe hinzufügen",
   "btn_support": "💬 Support",
   "btn_updates": "📢 Updates",

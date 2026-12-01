@@ -505,12 +505,12 @@ def _page_markup() -> InlineKeyboardMarkup:
 def _home_text(owner_name, rows):
     return rich_card(
         "Nyxa owner control",
-        f"Welcome back, <b>{owner_name}</b> 👋\n"
+        f"<b>Welcome back, {owner_name}</b> 👋\n"
         "<i>Live overview of the whole bot — every section below.</i>\n\n"
         + rich_table(("METRIC", "NOW"), rows)
         + "\n\n<b>What's where</b>\n"
-          "🟢 <code>green</code> = do/execute · 🔵 <code>blue</code> = view/navigate · 🔴 <code>red</code> = destructive (always two-tap)\n"
-          "<i>Risky actions are confirm-gated and written to the 🧾 audit log.</i>",
+          "<blockquote>🟢 <code>green</code> = do/execute · 🔵 <code>blue</code> = view/navigate · 🔴 <code>red</code> = destructive (always two-tap)\n"
+          "<i>Risky actions are confirm-gated and written to the 🧾 audit log.</i></blockquote>",
         "👑",
     )
 
@@ -518,7 +518,7 @@ def _home_text(owner_name, rows):
 def _page_text(page: str) -> str:
     title, body, emoji = _PAGES[page]
     footer = "\n\n<i>Owner-only · buttons act immediately; risky ones always ask first.</i>"
-    return rich_card(title, body + footer, emoji)
+    return rich_card(title, f"<blockquote>{body}</blockquote>" + footer, emoji)
 
 
 async def _edit(callback_query: CallbackQuery, text: str, markup: InlineKeyboardMarkup) -> None:

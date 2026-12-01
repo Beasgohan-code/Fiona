@@ -11,7 +11,7 @@
   "btn_back": "⬅ পিছনে",
   "btn_close": "✖ বন্ধ করুন",
   "start_private_caption": "<b>🌸 Nyxa</b> ✦ <i>Your Ultimate Waifu Catcher</i>\n\n🌸 <b>Konnichiwa!</b> আমি <b>{bot_name}</b> ✦\nবিরল ওয়াইফু ও হসব্যান্ডো সংগ্রহ করতে আপনার চ্যাটে ঘুরে বেড়াই!\n\n ✦ <b>কীভাবে খেলবেন</b> ✦\n• 💠 <b>স্প্যান:</b> গ্রুপে চ্যাট করলে ওয়াইফু দেখা দেয়\n• 🎯 <b>ধরুন:</b> আগে <b>/grab character name</b> ব্যবহার করুন\n• 🎴 <b>হারেম:</b> /harem দিয়ে আপনার সংগ্রহ দেখুন\n• 👤 <b>প্রোফাইল:</b> /profile দিয়ে আপনার ডসিয়ার দেখুন\n• 🎮 <b>গেমস:</b> <code>@{bot_username} games</code> দিয়ে মিনি-গেম খেলুন\n• 🎁 <b>রেফার:</b> /refer দিয়ে প্রতিটি আমন্ত্রণে $25 + 1k কয়েন আয় করুন\n• 🌐 <b>ভাষা:</b> /lang দিয়ে যেকোনো সময় পরিবর্তন করুন\n\n⚡ <b>লেটেন্সি:</b> <code>{ping} ms</code>    ⏳ <b>আপটাইম:</b> <code>{uptime}</code>",
-  "start_group_caption": "<b>🌸 Nyxa</b> ✦ <i>{group_title}-এ Nyxa সক্রিয়!</i>\n\nকথোপকথন চালিয়ে যান — চ্যাট করলে বিরল অ্যানিমে চরিত্র দেখা দেবে।\nকোনো ওয়াইফু দেখা দিলে <b>/grab character name</b> দিয়ে তাকে ধরুন!\n\nআপনার সংগ্রহ দেখতে /harem, গ্রুপের ভাষা বদলাতে /settings, সব কমান্ডের জন্য /help ব্যবহার করুন।\n",
+  "start_group_caption": "<b>🌸 Nyxa</b> ✦ <i>{group_title}-এ Nyxa সক্রিয়!</i>\n\n<blockquote>✨ কথোপকথন চালিয়ে যান — চ্যাট করলে বিরল অ্যানিমে চরিত্র দেখা দেবে।\nকোনো ওয়াইফু দেখা দিলে <b>/grab character name</b> দিয়ে তাকে ধরুন!</blockquote>\n\n<blockquote>🎴 আপনার সংগ্রহ দেখতে /harem, গ্রুপের ভাষা বদলাতে /settings, সব কমান্ডের জন্য /help ব্যবহার করুন।</blockquote>",
   "btn_add_to_group": "➕ গ্রুপে যোগ করুন",
   "btn_support": "💬 সাপোর্ট",
   "btn_updates": "📢 আপডেট",

@@ -11,7 +11,7 @@
   "btn_back": "⬅ Voltar",
   "btn_close": "✖ Fechar",
   "start_private_caption": "<b>🌸 Nyxa</b> ✦ <i>Your Ultimate Waifu Catcher</i>\n\n🌸 <b>Konnichiwa!</b> Eu sou <b>{bot_name}</b> ✦\nEu passo pelos grupos soltando waifus e husbandos raros para colecionadores capturarem!\n\n ✦ <b>COMO JOGAR</b> ✦\n• 💠 <b>Spawn:</b> Personagens aparecem enquanto conversam no grupo\n• 🎯 <b>Capturar:</b> Seja o primeiro a usar <b>/grab nome</b>\n• 🎴 <b>Harém:</b> Veja sua coleção com /harem\n• 👤 <b>Perfil:</b> Confira seu dossiê com /profile\n• 🎮 <b>Jogos:</b> Jogue minigames via <code>@{bot_username} games</code>\n• 🎁 <b>Indicar:</b> Ganhe $25 + 1k moedas por convite em /refer\n• 🌐 <b>Idioma:</b> Altere a qualquer momento com /lang\n\n⚡ <b>Latência:</b> <code>{ping} ms</code>    ⏳ <b>Online:</b> <code>{uptime}</code>",
-  "start_group_caption": "<b>🌸 Nyxa</b> ✦ <i>Nyxa está ativo em {group_title}!</i>\n\nMantenha a conversa fluindo — personagens raros de anime aparecem conforme vocês conversam.\nQuando uma waifu aparecer, use <b>/grab nome</b> para capturá-la!\n\nUse /harem para ver sua coleção, /settings para mudar o idioma do grupo ou /help para todos os comandos.",
+  "start_group_caption": "<b>🌸 Nyxa</b> ✦ <i>Nyxa está ativo em {group_title}!</i>\n\n<blockquote>✨ Mantenha a conversa fluindo — personagens raros de anime aparecem conforme vocês conversam.\nQuando uma waifu aparecer, use <b>/grab nome</b> para capturá-la!</blockquote>\n\n<blockquote>🎴 Use /harem para ver sua coleção, /settings para mudar o idioma do grupo ou /help para todos os comandos.</blockquote>",
   "btn_add_to_group": "➕ Ao Grupo",
   "btn_support": "💬 Suporte",
   "btn_updates": "📢 Canal",
