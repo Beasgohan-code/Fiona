@@ -22,6 +22,7 @@ from pyrogram.types import (
 import config
 from AoiMusic.misc import SUDOERS
 from AoiMusic.utils.manage_db import get_chat_settings, get_connection
+from AoiMusic.utils.manage_ui import notice_block
 from AoiMusic.utils.premium_emoji import pbtn, pe
 
 NO_PREVIEW = LinkPreviewOptions(is_disabled=True)
@@ -120,8 +121,7 @@ async def check_admin_and_bot(
     if not caller_ok:
         await mgmt_reply(
             message,
-            f"<blockquote>{pe('LOCK')} <b>ᴀᴄᴄᴇss ᴅᴇɴɪᴇᴅ</b>\n"
-            f"ʏᴏᴜ ɴᴇᴇᴅ <code>{perm or 'admin'}</code> ᴘᴇʀᴍɪssɪᴏɴ ᴛᴏ ᴜsᴇ ᴛʜɪs ᴄᴏᴍᴍᴀɴᴅ.</blockquote>",
+            notice_block(f"{pe('LOCK')} <b>ᴀᴄᴄᴇss ᴅᴇɴɪᴇᴅ</b> — ɴᴇᴇᴅ <code>{perm or 'admin'}</code>", "err"),
         )
         return False
 
@@ -131,15 +131,13 @@ async def check_admin_and_bot(
         if bot_member.status != ChatMemberStatus.ADMINISTRATOR:
             await mgmt_reply(
                 message,
-                f"<blockquote>{pe('WARNING')} <b>ʙᴏᴛ ɪs ɴᴏᴛ ᴀᴅᴍɪɴ</b>\n"
-                f"ᴘʀᴏᴍᴏᴛᴇ ᴍᴇ ᴀs ᴀᴅᴍɪɴ ᴡɪᴛʜ <code>{perm or 'admin'}</code> ʀɪɢʜᴛs ғɪʀsᴛ.</blockquote>",
+                notice_block(f"{pe('WARNING')} <b>ʙᴏᴛ ɪs ɴᴏᴛ ᴀᴅᴍɪɴ</b> — ᴘʀᴏᴍᴏᴛᴇ ᴍᴇ ᴡɪᴛʜ <code>{perm or 'admin'}</code>", "warn"),
             )
             return False
         if perm and not getattr(bot_member.privileges, perm, False):
             await mgmt_reply(
                 message,
-                f"<blockquote>{pe('WARNING')} <b>ᴍɪssɪɴɢ ʙᴏᴛ ᴘᴇʀᴍɪssɪᴏɴ</b>\n"
-                f"ɪ ɴᴇᴇᴅ <code>{perm}</code> ᴘᴇʀᴍɪssɪᴏɴ ᴛᴏ ᴅᴏ ᴛʜᴀᴛ.</blockquote>",
+                notice_block(f"{pe('WARNING')} <b>ᴍɪssɪɴɢ ʙᴏᴛ ᴘᴇʀᴍɪssɪᴏɴ</b> — ɪ ɴᴇᴇᴅ <code>{perm}</code>", "warn"),
             )
             return False
     except Exception:

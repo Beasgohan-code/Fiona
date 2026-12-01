@@ -158,6 +158,7 @@ ADMIN_COMMANDS = (
     ('resetgoodbye', 'Reset the goodbye template'),
     ('cleanwelcome', 'Delete old welcome messages'),
     ('joinrequest', 'Configure join-request handling'),
+    ('manage', 'Unified group management control panel'),
     ('approve', 'Approve a trusted member'),
     ('unapprove', 'Remove a member from the approved list'),
     ('approved', 'List approved members'),
