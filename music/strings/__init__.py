@@ -167,13 +167,21 @@ def command(
                 message.from_user and message.from_user.id not in SUDOERS
             ) or not message.from_user:
                 LOGGER.info(
-                    "command(): maintenance mode — dropped %r from user %s in chat %s",
+                    "command(): maintenance mode — dropping %r from user %s in chat %s (sudo=%s)",
                     (message.text or "").split(maxsplit=1)[0],
                     getattr(message.from_user, "id", None),
                     message.chat.id,
+                    sorted(SUDOERS) if SUDOERS else "[]",
                 )
                 if message.chat.type == ChatType.PRIVATE:
-                    await message.reply_text(_["maint_4"])
+                    try:
+                        await message.reply_text(_["maint_4"])
+                        LOGGER.info("command(): maintenance notice delivered to %s", message.chat.id)
+                    except Exception as send_exc:
+                        LOGGER.warning(
+                            "command(): maintenance notice FAILED for chat %s: %s: %s",
+                            message.chat.id, type(send_exc).__name__, send_exc,
+                        )
                     return False
                 return False
 
@@ -273,6 +281,12 @@ def command(
                 )
                 return True
 
+        LOGGER.info(
+            "command(): no match for text=%r (lang=%s, chat=%s)",
+            text,
+            lang_code,
+            message.chat.id,
+        )
         return False
 
     if prefixes == "" or prefixes is None:
