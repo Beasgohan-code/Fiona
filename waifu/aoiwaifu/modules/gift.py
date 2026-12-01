@@ -18,7 +18,8 @@ from aoiwaifu.unit.rich_ui import (
 #   - Purpose: Manages character gifting (/gift) between users and records
 #     temporary in-memory gift logs (non-Mongo) for the VIP Admin Panel.
 #   - Components: gift command handler, confirm/cancel callback, auto_cancel_gift,
-#     _announce_gift (public gift card + receiver DM; not persisted).
+#     _announce_gift (public gift card + receiver DM with a 'Say thanks' button,
+#     delivered by on_gift_thanks; nothing persisted).
 #   - Roots / Routes:
 #       * Command: /gift <character_id> (reply to recipient)
 #       * Callbacks: confirm_gift, cancel_gift
@@ -28,6 +29,7 @@ from aoiwaifu.unit.rich_ui import (
 from aoiwaifu.unit.aoi_lang import get_user_lang, get_chat_lang, get_effective_lang, set_user_lang, set_chat_lang, has_user_set_lang, t, tr
 import asyncio
 import html
+import time
 from pyrogram import filters
 from pyrogram.types import InlineKeyboardMarkup
 from pyrogram.enums import ParseMode
@@ -279,6 +281,14 @@ async def _announce_gift(client, callback_query, gift_item, gift_character, rece
         premium_button('See collection', emoji='USERS_GROUP', style='PRIMARY',
                        switch_inline_query_current_chat=f'collection.{receiver_id}'),
     ]])
+    dm_buttons = [premium_button('My collection', emoji='USERS_GROUP', style='PRIMARY',
+                                 switch_inline_query_current_chat=f'collection.{receiver_id}')]
+    if sender_id is not None:
+        dm_buttons.append(
+            premium_button('Say thanks', emoji='GIFT', style='SUCCESS',
+                           callback_data=f'giftthanks:{int(sender_id)}:{cid}')
+        )
+    dm_keyboard = InlineKeyboardMarkup([dm_buttons])
 
     group_caption = character_info_card(
         name, anime, rarity, cid,
@@ -295,22 +305,87 @@ async def _announce_gift(client, callback_query, gift_item, gift_character, rece
         footer=f"<i>Open /waifu — <b>{html.escape(name)}</b> is yours now 💝</i>",
     )
 
-    async def _send(chat_id, caption):
+    async def _send(chat_id, caption, markup):
         if vid_url:
-            await send_media_panel(client, chat_id=chat_id, video=vid_url, caption=caption, reply_markup=keyboard)
+            await send_media_panel(client, chat_id=chat_id, video=vid_url, caption=caption, reply_markup=markup)
         elif img_url:
-            await send_media_panel(client, chat_id=chat_id, photo=img_url, caption=caption, reply_markup=keyboard)
+            await send_media_panel(client, chat_id=chat_id, photo=img_url, caption=caption, reply_markup=markup)
         else:
-            await send_panel(client, chat_id, caption, reply_markup=keyboard)
+            await send_panel(client, chat_id, caption, reply_markup=markup)
 
     msg = getattr(callback_query, 'message', None)
     chat_id = getattr(getattr(msg, 'chat', None), 'id', None)
     if chat_id:
         try:
-            await _send(chat_id, tr(group_caption, lang))
+            await _send(chat_id, tr(group_caption, lang), keyboard)
         except Exception:
             logger.warning('Gift group announcement failed for chat %s', chat_id, exc_info=True)
     try:
-        await _send(receiver_id, tr(dm_caption, lang))
+        await _send(receiver_id, tr(dm_caption, lang), dm_keyboard)
     except Exception:
         logger.info('Gift DM to %s failed (user may have DMs closed)', receiver_id)
+
+
+# Best-effort anti-spam for the "Say thanks" button: one thanks per
+# (tapper, giver, character) per 10 minutes, in-memory only.
+_thanks_guard: dict[tuple, float] = {}
+_THANKS_COOLDOWN = 600
+
+
+@ZYRO.on_callback_query(filters.regex(r"^giftthanks:\d+:"))
+async def on_gift_thanks(client, callback_query):
+    lang = await get_effective_lang(callback_query)
+    tapper = callback_query.from_user
+    if tapper is None:
+        return await callback_query.answer()
+    try:
+        parts = callback_query.data.split(":", 2)
+        sender_id = int(parts[1])
+        character_id = parts[2] if len(parts) > 2 else "?"
+    except (ValueError, IndexError):
+        return await callback_query.answer(tr('Malformed thanks button.', lang), show_alert=True)
+
+    tapper_name = tapper.first_name or 'Someone'
+    if tapper.id == sender_id:
+        return await callback_query.answer(tr('That gift is from you 😄', lang), show_alert=True)
+
+    now = time.monotonic()
+    if len(_thanks_guard) > 4096:
+        # Bounded cache: drop expired entries first, then the oldest.
+        expired = [k for k, v in _thanks_guard.items() if now - v >= _THANKS_COOLDOWN]
+        for k in expired:
+            _thanks_guard.pop(k, None)
+        if len(_thanks_guard) > 4096:
+            _thanks_guard.pop(next(iter(_thanks_guard)), None)
+    key = (tapper.id, sender_id, character_id)
+    if now - _thanks_guard.get(key, 0) < _THANKS_COOLDOWN:
+        return await callback_query.answer(tr('You already said thanks for this one 💝', lang), show_alert=True)
+    _thanks_guard[key] = now
+
+    # Best-effort character lookup — falls back to the raw id.
+    char_name = f"#{character_id}"
+    try:
+        doc = await user_collection.find_one({'id': tapper.id}, {'characters': 1})
+        characters = (doc or {}).get('characters') or []
+        match = next(
+            (c for c in characters
+             if isinstance(c, dict) and str(c.get('id')) == str(character_id)),
+            None,
+        )
+        if match:
+            char_name = str(match.get('name') or char_name)
+    except Exception:
+        logger.info('Thanks-button character lookup failed for cid %s', character_id, exc_info=True)
+
+    thanks_card = rich_card(
+        'A thank-you note',
+        f"💌 <b>{html.escape(tapper_name)}</b> says thanks for the gift of "
+        f"<b>{html.escape(str(char_name))}</b>!",
+        '💝',
+    )
+    try:
+        await send_panel(client, sender_id, tr(thanks_card, lang))
+    except Exception:
+        logger.info('Could not deliver gift thanks to %s (DMs closed?)', sender_id)
+        return await callback_query.answer(tr('Could not deliver — their DMs are closed.', lang), show_alert=True)
+    await callback_query.answer(tr('Your thanks was delivered 💝', lang), show_alert=True)

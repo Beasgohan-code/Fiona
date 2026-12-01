@@ -23,7 +23,7 @@ are not copied wholesale.
 | `/check`, `/info` | `/check` |
 | `/search`, `/find` | `/search`, `/sips` or the bot's inline search |
 | `/summon`, `/guess` | `/summon`, `/guess` and related Nyxa catch aliases (`/hunt`, `/protecc`, `/collect`, `/grab`). Auto- and manual-spawn cards carry a premium Hint button that answers ephemerally with a masked-name clue (e.g. Goku → G__u); stale or already-caught spawns reject the hint |
-| `/fav`, `/pay`, `/shop`, `/gift`, `/hmode` | Same Nyxa commands |
+| `/fav`, `/pay`, `/shop`, `/gift`, `/hmode` | Same Nyxa commands — `/gift` also posts a celebration card in the chat (character media + From→To mentions) and DMs the receiver an 'A gift arrived!' card with a 'Say thanks' button that relays a private thank-you to the giver; best effort, never persisted |
 | `/top`, `/rank` | `/top`, `/rank` |
 | `/market` | Nyxa-native coin store (`/market`) selling Summon-parity gear: Bomb, Lucky Ticket, Skip Ticket, Coin Magnet, Steal Shield, Bomb Shield and XP Boost — per-purchase uses, 24h expiry, per-item caps, premium members pay nothing on every tier; items live in the dedicated `user_inventory` collection, cooldowns in `cooldowns`, legacy embedded documents are migrated lazily on first use |
 | `/inv`, `/inventory` | `/inv` and `/inventory` — bag contents with uses + hours left, premium status, and collection totals; back button returns to the market |

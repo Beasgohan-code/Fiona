@@ -40,7 +40,7 @@ class GiftAnnounceTests(unittest.TestCase):
         self.assertIn("send_panel(", body)
         # Group send targets the chat the callback came from; DM targets the receiver.
         self.assertIn("chat_id = getattr(getattr(msg, 'chat', None), 'id', None)", body)
-        self.assertIn("await _send(receiver_id, tr(dm_caption, lang))", body)
+        self.assertIn("await _send(receiver_id, tr(dm_caption, lang), dm_keyboard)", body)
         # The card shows From/To with tg:// mentions.
         self.assertIn("tg://user?id={int(sender_id)}", body)
         self.assertIn("tg://user?id={receiver_id}", body)
@@ -63,3 +63,30 @@ class GiftAnnounceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GiftThanksTests(unittest.TestCase):
+    def setUp(self):
+        self.src = GIFT_SRC.read_text(encoding="utf-8")
+
+    def test_dm_keyboard_carries_thanks_button(self):
+        body = _fn(self.src, "_announce_gift")
+        self.assertIn("giftthanks:{int(sender_id)}:{cid}", body)
+        self.assertIn("dm_keyboard", body)
+        self.assertIn("await _send(receiver_id, tr(dm_caption, lang), dm_keyboard)", body)
+
+    def test_thanks_handler_is_guarded_and_read_only(self):
+        body = _fn(self.src, "on_gift_thanks")
+        # Registered on the giftthanks:* prefix.
+        self.assertIn("filters.regex(r\"^giftthanks:\\d+:\")", self.src)
+        # Can't thank yourself, can't double-tap for 10 minutes.
+        self.assertIn("tapper.id == sender_id", body)
+        self.assertIn("_thanks_guard", body)
+        self.assertIn("_THANKS_COOLDOWN", body)
+        # Thanks card is delivered to the GIVER.
+        self.assertIn("await send_panel(client, sender_id, tr(thanks_card, lang))", body)
+        # Read-only against Mongo (lookup only) — nothing is ever written.
+        for token in ("update_one", "insert_one", "$push", "$inc"):
+            self.assertNotIn(token, body)
+        # The guard is bounded.
+        self.assertIn("len(_thanks_guard) > 4096", body)

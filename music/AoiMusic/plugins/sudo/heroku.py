@@ -216,7 +216,7 @@ async def usage_dynos(client, message, _):
         "Accept": "application/vnd.heroku+json; version=3.account-quotas",
     }
     path = "/accounts/" + account_id + "/actions/get-quota"
-    r = requests.get("https://api.heroku.com" + path, headers=headers)
+    r = requests.get("https://api.heroku.com" + path, headers=headers, timeout=15)
     if r.status_code != 200:
         return await dyno.edit("Unable to fetch.")
     result = r.json()
