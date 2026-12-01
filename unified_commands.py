@@ -9,8 +9,6 @@ PRIVATE_COMMANDS = (
     ("help", "Browse music, moderation, and collection help"),
     ("ping", "Check bot and voice-service status"),
     ("server", "View Nyxa community stats"),
-    ("play", "Play audio in a voice chat"),
-    ("queue", "Show the current queue"),
     ("song", "Find or download a song"),
     ("lyrics", "Look up lyrics"),
     ("waifu", "Open the character collection panel"),

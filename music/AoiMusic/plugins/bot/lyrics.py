@@ -135,6 +135,27 @@ async def lyrics_status(client, message: Message):
     await send_rich(chat_id, body)
 
 
+@app.on_message(
+    command(["LYRICS_STATUS_COMMAND", "LYRICS_TEXT_COMMAND"],
+            prefixes=["/", "!", "%", ",", "@", "#"])
+    & filters.private
+)
+async def lyrics_lookup_private(client, message: Message):
+    """DM twin of /lyrics.
+
+    Only the text lookup is meaningful in private: the voice-chat panel
+    toggles a panel that can only exist inside a group's voice chat, so a
+    bare /lyrics in DM prints usage instead of a dead VC control.
+    """
+    asked = " ".join(message.command[1:]).strip()
+    if not asked:
+        return await reply_note(
+            message,
+            "🎵 <b>Lyrics</b>\nSend <code>/lyrics &lt;song name&gt;</code> — e.g. <code>/lyrics kesariya</code>.",
+        )
+    await _lyrics_text(client, message, asked)
+
+
 @app.on_callback_query(filters.regex(r"^lyrics\|(on|off)$"))
 async def lyrics_toggle(client, CallbackQuery):
     chat_id = CallbackQuery.message.chat.id

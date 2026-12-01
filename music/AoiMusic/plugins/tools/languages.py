@@ -64,6 +64,51 @@ def languages_panel(_, title, chat_id):
     return body
 
 
+def languages_keyboard_private(_):
+    rows = []
+    row = []
+    for lang_key in languages_present:
+        row.append(
+            rich_button(
+                rich_esc(languages_present[lang_key]),
+                callback_data=f"languages:{lang_key}",
+                style="primary",
+            )
+        )
+        if len(row) == 2:
+            rows.append(rich_button_row(*row))
+            row = []
+    if row:
+        rows.append(rich_button_row(*row))
+    rows.append(
+        rich_button_row(
+            rich_button(
+                rich_esc(_["CLOSE_BUTTON"]),
+                callback_data="close",
+                style="danger",
+                emoji="CLOSE",
+            )
+        )
+    )
+    return "".join(rows)
+
+
+def languages_panel_private(_):
+    body = rich_heading(f"{pe('GLOBE_LANG')} Language Settings", level=4)
+    body += f"<p>{rich_esc('ᴛᴜɴᴇ ᴛʜᴇ ʟᴀɴɢᴜᴀɢᴇ ɪ ᴜꜱᴇ ᴡɪᴛʜ ʏᴏᴜ ɪɴ ᴘʀɪᴠᴀᴛᴇ ᴄʜᴀᴛꜱ.')}</p>"
+    body += languages_keyboard_private(_)
+    return body
+
+
+@app.on_message(command("LANGUAGE_COMMAND") & filters.private & ~BANNED_USERS)
+@language
+async def langs_command_private(client, message: Message, _):
+    await send_rich(
+        message.chat.id,
+        languages_panel_private(_),
+    )
+
+
 @app.on_message(command("LANGUAGE_COMMAND") & filters.group & ~BANNED_USERS)
 @language
 async def langs_command(client, message: Message, _):
@@ -109,6 +154,14 @@ async def language_markup(client, CallbackQuery, _):
             show_alert=True,
         )
     await set_lang(CallbackQuery.message.chat.id, langauge)
+    chat = CallbackQuery.message.chat
+    if (getattr(chat, "id", 0) or 0) > 0:
+        # Private chat: keep the DM-scoped panel instead of the group-branded one.
+        return await edit_rich(
+            chat.id,
+            CallbackQuery.message.id,
+            languages_panel_private(_),
+        )
     return await edit_rich(
         CallbackQuery.message.chat.id,
         CallbackQuery.message.id,
