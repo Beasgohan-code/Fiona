@@ -198,7 +198,7 @@ async def daily_gift(client: Client, message: Message):
 
     # Hard claim gate — atomically claim today *before* paying or consuming
     # items, so concurrent /dailygift taps can't double-credit or eat a magnet.
-    today_start = datetime.combine(today, time.min)
+    today_start = datetime.combine(today, datetime.min.time())
     claimed, now = await _claim_gate(user_id, "last_daily", today_start)
     if not claimed:
         await _daily_claimed_panel(message, lang)
