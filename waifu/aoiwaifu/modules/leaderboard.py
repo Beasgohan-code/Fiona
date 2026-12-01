@@ -21,6 +21,9 @@ from aoiwaifu import (
 )
 from aoiwaifu.admin.blocklist import get_blocklisted_id_variants
 from aoiwaifu.unit.aoi_lang import get_effective_lang, tr, tr_panel
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 def _photo_url():
@@ -139,8 +142,16 @@ async def ctop(client: Client, message: Message):
 @app.on_message(filters.command(["st", "server"]))
 async def stats(client: Client, message: Message):
     lang = await get_effective_lang(message)
-    user_count = await user_collection.count_documents({})
-    group_ids = await group_user_totals_collection.distinct("group_id")
+    try:
+        user_count = await user_collection.count_documents({})
+        group_ids = await group_user_totals_collection.distinct("group_id")
+    except Exception:
+        logger.warning("server stats: community metrics unavailable; answering with a notice", exc_info=True)
+        return await reply_panel(
+            message,
+            premium_text(rich_card("Community stats unavailable", "Could not load the community metrics right now. Please try again.", "⚠️")),
+            parse_mode=enums.ParseMode.HTML,
+        )
     group_count = len(group_ids or [])
     body = rich_table(
         ("METRIC", "TOTAL"),

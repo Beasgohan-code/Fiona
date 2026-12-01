@@ -1,0 +1,88 @@
+# OPERATIONS — Nyxa on Render
+
+Incident playbook for the merged bot (music + collection, one process, one bot token).
+Read this top-down when the bot goes quiet — it maps each symptom to the exact log
+line to search for. The bot is deployed from the `arena/080bb1b2-fiona` branch.
+
+## First response: is it even running?
+
+1. Render → service **fiona** → **Deploys** — newest deploy must say **Live**.
+   A Docker rebuild takes minutes and the bot is **completely offline** until
+   it flips to Live. Testing mid-rebuild = silence everywhere.
+2. Hit **Restart** on the service once. This clears the classic
+   Telegram **`409 Conflict`** double-instance flap (old + new container
+   both polling the same token) which mutes the bot for everyone.
+3. `/health` on the service URL returns 200 only when the bot client **and**
+   the assistant session are connected and startup completed; otherwise it
+   returns 503 with the reason in JSON. `/live` only says the process is up.
+
+## "Commands are dead in DM" — triage by log line
+
+Search the logs bottom-up after the last restart:
+
+| Log line | Meaning | Fix |
+|---|---|---|
+| `MUSIC MODULES FAILED TO LOAD (n/m): <modules>` | One or more music plugins crashed at import on the live box (works in CI, fails here — env difference) | The bot stays up; the listed commands stay down. Paste the module name — it identifies the import that failed (e.g. a missing env var at import time). |
+| `COLLECTION MODULES FAILED TO LOAD (n/m): <modules>` | Same for the collection side | Same — paste the names. |
+| *(no such line, and no `Loaded … plugins` line at all)* | Boot died before plugins loaded (e.g. Mongo unreachable at import, invalid `MONGO_DB_URI`) | Check Atlas is not **paused** (free tier auto-pauses), check the URI, restart. |
+| `Could not preload bans` | Non-fatal; bot continues | Ignore unless bans matter right now. |
+| `send_rich (normal message) failed …` then `plain last-resort also failed` | Telegram rejected even a plain message — MTProto session/token problem | Check BOT_TOKEN validity / bot was kicked/blocked; redeploy; check for two instances (409). |
+| `is_maintenance failed (%s); treating as not under maintenance` | Mongo hiccup at filter time (commands still work — fail-open) | Check Atlas latency; usually self-heals. |
+| A DM reply shows a **maintenance notice** | Maintenance mode is ON — only the owner bypasses it | Clear the `{"on_off": 1}` doc in the `onoffdb` collection (or run `/maintenance` as sudo). |
+| `409 Conflict` | Two instances polling the same token | Restart the service; make sure no second deployment of the same repo is running. |
+| `ChatWriteForbidden` / `ChannelPrivate` | Bot lacks permission in that chat — DM/group reply blocked by Telegram, not by code | Fix permissions; nothing to deploy. |
+
+## Environment variables that must be right
+
+- `OWNER_ID` — numeric Telegram ID of the owner (e.g. `6265999542`). If empty,
+  `SUDOERS` may end up **empty** and maintenance-mode blocks *everyone*
+  (the DM blackout). Check this first when *all* commands die in DM.
+- `MONGO_DB_URI` — must be reachable from the container. Atlas free tier
+  **pauses automatically** — an unreachable Atlas is Mongo-error, and Mongo
+  errors make every Mongo-touching command fail or degrade.
+- `BOT_TOKEN` — must be the current token; a revoked token = **everything**
+  dead with no in-bot error (Telegram API unreachable).
+- `STRING_SESSIONS` — assistant sessions; without them, music playback is
+  unavailable but the rest of the bot works.
+- `YT_COOKIES` — path to cookies for YouTube; without it, some music lookups fail.
+
+## Mongo collections that matter for DMs
+
+- `onoffdb` — `{on_off: 1}` means **maintenance ON** (sudo-only). Delete the
+  doc to return to normal.
+- `sudoers` — `{sudo: "sudo"}` with the `sudoers` list; the owner is added
+  automatically at boot when `OWNER_ID` is set.
+- `langdb` / user lang caches — languages fall back to `en` on failure.
+- `users` (user_collection) — balances, streaks, claim gates (`last_weekly`,
+  `last_daily`). Wallet commands answer with a notice when Mongo is down.
+
+## Smoke test after any deploy or restart
+
+In the bot's DM:
+
+1. `/start` — must answer within a few seconds with the home card (or, worst
+   case, a plain-text fallback bubble — never silence).
+2. `/me` — profile card.
+3. `/weekly` — a claim card or the "wallet unreachable" notice — never silence.
+4. `/song believer` — a download card or a lookup error — never silence.
+5. In a group: `/play <song>` — voice-chat features require the assistant
+   session; group-only by design.
+
+## What CI covers (and what it cannot)
+
+CI (GitHub Actions, on every push/PR):
+
+- `deployment-imports` rehearses the exact import phase (patches + all plugin
+  imports, deployed order, no network) — catches import-time crashes.
+- Unit tests (581+) — handler/gate logic pins.
+- Ruff (F821/F811/F541) — high-signal syntax/name classes.
+
+CI **cannot** see the live environment: Mongo reachability, Atlas pause state,
+token validity, Telegram-side blocks, Render rebuild timing. Every outage
+that happens with a green CI has a log line in this file's table.
+
+## PR and branch facts (2026-12)
+
+- `main` holds only a README stub; the full bot lives on
+  `arena/080bb1b2-fiona` (PR #1). Render deploys **the branch**, not main.
+- Base branch (`main`) is behind on purpose until PR #1 is merged.
