@@ -407,16 +407,41 @@ async def run() -> None:
                 _probe_start = _probe_cmds_en.get("START_COMMAND") if isinstance(_probe_cmds_en, dict) else None
             except Exception as _cmds_exc:  # noqa: BLE001
                 _probe_start = f"ERROR {type(_cmds_exc).__name__}: {_cmds_exc}"
+            # Deferred registrations (cbgram add_handler defers via background
+            # task when a loop is running) need loop iterations to land.
+            await asyncio.sleep(2)
+            _groups = getattr(app.dispatcher, "groups", {}) or {}
+            _total_handlers = sum(len(_h) for _h in _groups.values())
+            _start_loaded = any(
+                getattr(getattr(_h, "callback", None), "__module__", "") == "AoiMusic.plugins.bot.start"
+                for _h in [_h for _hh in _groups.values() for _h in _hh]
+            )
+            try:
+                _lang_probe = await __import__("AoiMusic.utils.database", fromlist=["get_lang"]).get_lang(_probe_owner)
+            except Exception as _lang_exc:  # noqa: BLE001
+                _lang_probe = f"ERROR {type(_lang_exc).__name__}: {_lang_exc}"
+            try:
+                from pyrogram.types.messages_and_media.message import Str as _ProbeStr
+                _probe_msg2 = _ProbeMessage()
+                _probe_msg2.text = _ProbeStr("/start")
+                _probe_res2 = await _probe_filter.__call__(app, _probe_msg2)
+            except Exception as _str_exc:  # noqa: BLE001
+                _probe_res2 = f"ERROR {type(_str_exc).__name__}: {_str_exc}"
             LOGGER("Nyxa").warning(
-                "SELFTEST command-filter: matched=%s prefixes=%s start_cmds=%s "
-                "me_type=%s me_username=%r regex_probe=%s languages=%s",
+                "SELFTEST command-filter: matched=%s matched_str=%s prefixes=%s start_cmds=%s "
+                "me_type=%s me_username=%r regex_probe=%s languages=%s "
+                "handlers=%d start_plugin_handlers=%s lang_of_owner=%r",
                 _probe_res,
+                _probe_res2,
                 sorted(_probe_filter.prefixes) if getattr(_probe_filter, "prefixes", None) is not None else None,
                 _probe_start,
                 type(getattr(app, "me", None)).__name__,
                 getattr(getattr(app, "me", None), "username", None),
                 _probe_regex,
                 sorted(_strings_mod.commands),
+                _total_handlers,
+                _start_loaded,
+                _lang_probe,
             )
         except Exception as _probe_exc:  # noqa: BLE001
             LOGGER("Nyxa").warning(

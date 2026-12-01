@@ -53,7 +53,13 @@ from AoiMusic.utils.rich_msg import (
 
 
 logger = logging.getLogger(__name__)
-loop = asyncio.get_running_loop()
+try:
+    loop = asyncio.get_running_loop()
+except RuntimeError:
+    # Imported outside a running loop (sync import, tests, tooling): the plugin
+    # must still register its handlers instead of vanishing silently.
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
 
 
 @app.on_message(command("STATS_COMMAND") & ~BANNED_USERS)

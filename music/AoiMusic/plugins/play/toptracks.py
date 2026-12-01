@@ -36,7 +36,13 @@ from AoiMusic.utils.stream.stream import stream
 
 
 logger = logging.getLogger(__name__)
-loop = asyncio.get_running_loop()
+try:
+    loop = asyncio.get_running_loop()
+except RuntimeError:
+    # Imported outside a running loop (sync import, tests, tooling): the plugin
+    # must still register its handlers instead of vanishing silently.
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
 
 
 @app.on_callback_query(filters.regex("get_playmarkup") & ~BANNED_USERS)
