@@ -18,8 +18,13 @@ from __future__ import annotations
 
 
 from pyrogram import filters
-from pyrogram.enums import ChatPermissions, ParseMode
-from pyrogram.types import CallbackQuery, InlineKeyboardMarkup, Message
+from pyrogram.enums import ParseMode
+from pyrogram.types import (
+    CallbackQuery,
+    ChatPermissions,
+    InlineKeyboardMarkup,
+    Message,
+)
 
 from config import BANNED_USERS
 from AoiMusic import app
