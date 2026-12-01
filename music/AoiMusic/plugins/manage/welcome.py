@@ -40,7 +40,7 @@ __HELP__ = f"""
 
 <code>/welcome</code> &lt;on|off&gt; — Toggle welcome messages
 <code>/goodbye</code> &lt;on|off&gt; — Toggle goodbye messages
-<code>/setwelcome</code> &lt;text&gt; — Custom welcome (vars: <code>{{first}}</code>, <code>{{mention}}</code>, <code>{{chatname}}</code>, <code>{{id}}</code>)
+<code>/setwelcome</code> &lt;text&gt; — Custom welcome (vars: <code>{{first}}</code>, <code>{{mention}}</code>, <code>{{chatname}}</code>, <code>{{id}}</code>) — or reply to a message: its text/caption &amp; photo/video/GIF/document become the welcome
 <code>/setgoodbye</code> &lt;text&gt; — Custom goodbye text
 <code>/resetwelcome</code> / <code>/resetgoodbye</code> — Reset to default
 <code>/cleanwelcome</code> &lt;on|off&gt; — Delete previous welcome message
@@ -76,6 +76,18 @@ def _format_tpl(tpl: str, user, chat_title: str) -> str:
         .replace("{chatname}", esc(chat_title or "this group"))
         .replace("{id}", str(user.id))
     )
+
+
+def _extract_media(msg) -> dict | None:
+    """Serialize a replied message's media as {type, file_id} for the welcome."""
+    if msg is None:
+        return None
+    for attr, media_type in (("photo", "photo"), ("video", "video"), ("animation", "animation"), ("document", "document")):
+        media = getattr(msg, attr, None)
+        file_id = getattr(media, "file_id", None) if media else None
+        if file_id:
+            return {"type": media_type, "file_id": file_id}
+    return None
 
 
 async def _toggle_welcome_flag(client, message: Message, key: str, label: str):
@@ -127,20 +139,28 @@ async def set_welcome_cmd(client, message: Message):
     chat_id = message.chat.id
     if not await check_admin_and_bot(client, message, chat_id, "can_change_info"):
         return
-    text = (
-        message.text.split(None, 1)[1]
-        if len(message.command) > 1
-        else (message.reply_to_message.text if message.reply_to_message and message.reply_to_message.text else "")
-    )
-    if not text:
+    reply = message.reply_to_message
+    if len(message.command) > 1:
+        text = message.text.split(None, 1)[1].strip()
+    else:
+        text = ((reply.caption or reply.text or "") if reply else "").strip()
+    media = _extract_media(reply)
+    if not text and not media:
         return await mgmt_reply(
             message,
-            f"<blockquote>{pe('INFO')} <b>ᴜsᴀɢᴇ:</b> <code>/setwelcome Welcome {{mention}} to {{chatname}}!</code></blockquote>",
+            f"<blockquote>{pe('INFO')} <b>ᴜsᴀɢᴇ:</b> <code>/setwelcome Welcome {{mention}} to {{chatname}}!</code>\n"
+            f"<b>ᴏʀ</b> reply to any message — its text/caption &amp; photo/video/GIF/document become the welcome\n"
+            f"Template vars: <code>{{first}}</code> <code>{{mention}}</code> <code>{{chatname}}</code> <code>{{id}}</code></blockquote>",
         )
-    await update_welcome(chat_id, {"welcome_text": text, "welcome_on": True})
+    await update_welcome(chat_id, {
+        "welcome_text": text or None,
+        "welcome_media": media,
+        "welcome_on": True,
+    })
+    extra = " (with media)" if media else ""
     await mgmt_reply(
         message,
-        f"<blockquote>{pe('CHECK_CIRCLE')} <b>ᴄᴜsᴛᴏᴍ ᴡᴇʟᴄᴏᴍᴇ sᴀᴠᴇᴅ &amp; ᴇɴᴀʙʟᴇᴅ.</b></blockquote>",
+        f"<blockquote>{pe('CHECK_CIRCLE')} <b>ᴄᴜsᴛᴏᴍ ᴡᴇʟᴄᴏᴍᴇ sᴀᴠᴇᴅ &amp; ᴇɴᴀʙʟᴇᴅ{extra}.</b></blockquote>",
     )
 
 
@@ -171,7 +191,7 @@ async def reset_welcome_cmd(client, message: Message):
     chat_id = message.chat.id
     if not await check_admin_and_bot(client, message, chat_id, "can_change_info"):
         return
-    await update_welcome(chat_id, {"welcome_text": None})
+    await update_welcome(chat_id, {"welcome_text": None, "welcome_media": None})
     await mgmt_reply(message, f"<blockquote>{pe('REFRESH')} <b>ᴡᴇʟᴄᴏᴍᴇ ᴍᴇssᴀɢᴇ ʀᴇsᴇᴛ ᴛᴏ ᴅᴇғᴀᴜʟᴛ.</b></blockquote>")
 
 
@@ -233,6 +253,12 @@ async def member_join_leave_handler(client, update: ChatMemberUpdated):
                 pass
         tpl = w.get("welcome_text") or DEFAULT_WELCOME
         text = _format_tpl(tpl, user, chat.title)
+        has_custom_text = bool(w.get("welcome_text"))
+        media = w.get("welcome_media") if isinstance(w.get("welcome_media"), dict) else None
+        media_type = (media or {}).get("type")
+        media_file_id = (media or {}).get("file_id")
+        # No custom text and a media welcome → media alone (no caption spam).
+        caption = text if has_custom_text or not (media_type and media_file_id) else None
         kb = None
         if w.get("welcome_mute"):
             try:
@@ -251,17 +277,44 @@ async def member_join_leave_handler(client, update: ChatMemberUpdated):
                 )
             except Exception:
                 pass
+        media_senders = {
+            "photo": client.send_photo,
+            "video": client.send_video,
+            "animation": client.send_animation,
+            "document": client.send_document,
+        }
+        send_media = media_senders.get(media_type or "")
         try:
-            sent = await client.send_message(
-                chat.id,
-                text,
-                parse_mode=ParseMode.HTML,
-                reply_markup=kb,
-                link_preview_options=NO_PREVIEW,
-            )
+            if send_media and media_file_id:
+                sent = await send_media(
+                    chat.id,
+                    media_file_id,
+                    caption=caption,
+                    parse_mode=ParseMode.HTML,
+                    reply_markup=kb,
+                )
+            else:
+                sent = await client.send_message(
+                    chat.id,
+                    caption,
+                    parse_mode=ParseMode.HTML,
+                    reply_markup=kb,
+                    link_preview_options=NO_PREVIEW,
+                )
             await update_welcome(chat.id, {"last_welcome_id": sent.id})
         except Exception:
-            pass
+            # Stored media can go stale — never leave the group without a welcome.
+            try:
+                sent = await client.send_message(
+                    chat.id,
+                    _format_tpl(DEFAULT_WELCOME, user, chat.title),
+                    parse_mode=ParseMode.HTML,
+                    reply_markup=kb,
+                    link_preview_options=NO_PREVIEW,
+                )
+                await update_welcome(chat.id, {"last_welcome_id": sent.id})
+            except Exception:
+                pass
 
     # Left
     elif old and (not new or str(new.status).endswith("LEFT")):

@@ -196,6 +196,7 @@ async def get_welcome(chat_id: int) -> Dict[str, Any]:
         "welcome_on": False,
         "goodbye_on": False,
         "welcome_text": None,
+        "welcome_media": None,
         "goodbye_text": None,
         "clean_welcome": False,
         "clean_service": False,
