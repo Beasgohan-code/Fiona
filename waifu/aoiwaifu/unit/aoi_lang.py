@@ -73,6 +73,20 @@ user_lang_set_cache: dict[int, bool] = {}
 chat_langs_cache: dict[int, str] = {}
 chat_lang_set_cache: dict[int, bool] = {}
 
+# Bounded in-memory caches: unbounded growth over months of uptime is a slow
+# memory leak in busy groups. FIFO eviction once full (4k entries is far more
+# than any active user set and costs nothing to re-fetch from Mongo).
+_LANG_CACHE_CAP = 4096
+
+
+def _cache_put(cache: dict, key, value) -> None:
+    if key not in cache and len(cache) >= _LANG_CACHE_CAP:
+        try:
+            cache.pop(next(iter(cache)))
+        except StopIteration:
+            pass
+    cache[key] = value
+
 _LANG_DATA: dict[str, dict] = {}
 _SORTED_PHRASES: dict[str, list[tuple[str, str]]] = {}
 
@@ -329,8 +343,8 @@ async def get_user_lang(user_id: int | None) -> str:
         doc = await user_collection.find_one({"id": uid}, {"lang": 1, "lang_set": 1})
         if doc and doc.get("lang"):
             code = normalize_lang_code(doc.get("lang"))
-            user_langs_cache[uid] = code
-            user_lang_set_cache[uid] = bool(doc.get("lang_set", True))
+            _cache_put(user_langs_cache, uid, code)
+            _cache_put(user_lang_set_cache, uid, bool(doc.get("lang_set", True)))
             return code
     except Exception:
         pass
@@ -350,8 +364,8 @@ async def has_user_set_lang(user_id: int | None) -> bool:
         from aoiwaifu import user_collection
         doc = await user_collection.find_one({"id": uid}, {"lang": 1, "lang_set": 1})
         if doc and doc.get("lang_set") and doc.get("lang"):
-            user_langs_cache[uid] = normalize_lang_code(doc.get("lang"))
-            user_lang_set_cache[uid] = True
+            _cache_put(user_langs_cache, uid, normalize_lang_code(doc.get("lang")))
+            _cache_put(user_lang_set_cache, uid, True)
             return True
     except Exception:
         pass
@@ -361,8 +375,8 @@ async def has_user_set_lang(user_id: int | None) -> bool:
 async def set_user_lang(user_id: int, lang_code: str) -> str:
     uid = int(user_id)
     norm = normalize_lang_code(lang_code)
-    user_langs_cache[uid] = norm
-    user_lang_set_cache[uid] = True
+    _cache_put(user_langs_cache, uid, norm)
+    _cache_put(user_lang_set_cache, uid, True)
     try:
         from aoiwaifu import user_collection
         await user_collection.update_one(
@@ -396,8 +410,8 @@ async def get_chat_lang(chat_id: int | str | None) -> str:
             doc = await db["chat_langs"].find_one({"chat_id": cid}, {"lang": 1})
         if doc and doc.get("lang"):
             code = normalize_lang_code(doc.get("lang"))
-            chat_langs_cache[cid] = code
-            chat_lang_set_cache[cid] = True
+            _cache_put(chat_langs_cache, cid, code)
+            _cache_put(chat_lang_set_cache, cid, True)
             return code
     except Exception:
         pass
@@ -407,8 +421,8 @@ async def get_chat_lang(chat_id: int | str | None) -> str:
 async def set_chat_lang(chat_id: int | str, lang_code: str) -> str:
     cid = int(chat_id)
     norm = normalize_lang_code(lang_code)
-    chat_langs_cache[cid] = norm
-    chat_lang_set_cache[cid] = True
+    _cache_put(chat_langs_cache, cid, norm)
+    _cache_put(chat_lang_set_cache, cid, True)
     try:
         from aoiwaifu import group_user_totals_collection, db
         await group_user_totals_collection.update_one(

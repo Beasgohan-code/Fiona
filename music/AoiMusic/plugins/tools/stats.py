@@ -374,13 +374,15 @@ async def bot_stats_sudo_cb(client, CallbackQuery, _):
     free = hdd.free / (1024.0**3)
     free = str(free)
     mod = len(ALL_MODULES)
-    db = pymongodb
-    call = db.command("dbstats")
-    datasize = call["dataSize"] / 1024
-    datasize = str(datasize)
-    storage = call["storageSize"] / 1024
-    objects = call["objects"]
-    collections = call["collections"]
+    # Sync pymongo would block the event loop on a slow/dead Mongo — offload it.
+    try:
+        call = await asyncio.to_thread(pymongodb.command, "dbstats")
+        datasize = str(call["dataSize"] / 1024)
+        storage = str(call["storageSize"] / 1024)
+        objects = call["objects"]
+        collections = call["collections"]
+    except Exception:
+        datasize, storage, objects, collections = "?", "?", "?", "?"
 
     served_chats = len(await get_served_chats())
     served_users = len(await get_served_users())

@@ -73,38 +73,43 @@ def _uptime() -> str:
 
 
 async def _live_stats() -> list[tuple[str, str]]:
-    async def _count(coro):
+    # Probed concurrently and bounded — a dead database must not stall the
+    # panel (previously up to ~8 sequential 10s Mongo waits).
+    async def _probe(awaitable, fmt=str, default="—", timeout=8.0):
         try:
-            return str(await coro)
+            value = await asyncio.wait_for(awaitable, timeout)
         except Exception:
-            return "—"
+            return default
+        try:
+            return fmt(value)
+        except Exception:
+            return default
 
-    user_count = await _count(user_collection.count_documents({}))
-    try:
-        groups = len(await group_user_totals_collection.distinct("group_id") or [])
-        group_count = f"{groups:,}"
-    except Exception:
-        group_count = "—"
-    catalog_count = await _count(catalog_collection.count_documents({}))
-    try:
-        premium_count = str(
-            await premium_users_collection.count_documents(
+    user_count, group_count, catalog_count, premium_count, maintenance, logger_state, backup_last = await asyncio.gather(
+        _probe(user_collection.count_documents({})),
+        _probe(group_user_totals_collection.distinct("group_id"), lambda d: f"{len(d or []):,}"),
+        _probe(catalog_collection.count_documents({})),
+        _probe(
+            premium_users_collection.count_documents(
                 {"expires_at": {"$gt": datetime.utcnow(), "$type": "date"}}
             )
-        )
-    except Exception:
-        premium_count = "—"
-    maintenance = await _maintenance_state()
-    logger_state = await _logger_state()
-    backup_last = await _last_backup()
+        ),
+        _probe(_maintenance_state(), lambda v: v or "<code>unknown</code>", "<code>unknown</code>"),
+        _probe(_logger_state(), lambda v: v or "<code>unknown</code>", "<code>unknown</code>"),
+        _probe(
+            _last_backup(),
+            lambda v: v.strftime("%d %b %Y") if v else "<code>never</code>",
+            "<code>never</code>",
+        ),
+    )
     rows = [
         ("👥 Collectors", f"<code>{user_count}</code>"),
         ("🌐 Active groups", f"<code>{group_count}</code>"),
         ("🎴 Catalog characters", f"<code>{catalog_count}</code>"),
         ("👑 Active premium", f"<code>{premium_count}</code>"),
-        ("🛠 Maintenance", maintenance or "<code>unknown</code>"),
-        ("📝 Logger", logger_state or "<code>unknown</code>"),
-        ("💾 Last backup", backup_last or "<code>never</code>"),
+        ("🛠 Maintenance", maintenance),
+        ("📝 Logger", logger_state),
+        ("💾 Last backup", backup_last),
         ("⏱ Panel uptime", f"<code>{_uptime()}</code>"),
     ]
     return rows
