@@ -124,7 +124,7 @@ async def gift(client, message):
             parse_mode=ParseMode.HTML,
             reply_markup=keyboard,
         )
-    asyncio.create_task(auto_cancel_gift(sender_id, receiver_id))
+    _spawn_background(auto_cancel_gift(sender_id, receiver_id))
 
 
 @ZYRO.on_callback_query(filters.create(lambda _, __, query: query.data in ['confirm_gift', 'cancel_gift']))
@@ -389,3 +389,15 @@ async def on_gift_thanks(client, callback_query):
         logger.info('Could not deliver gift thanks to %s (DMs closed?)', sender_id)
         return await callback_query.answer(tr('Could not deliver — their DMs are closed.', lang), show_alert=True)
     await callback_query.answer(tr('Your thanks was delivered 💝', lang), show_alert=True)
+
+# Strong references to fire-and-forget tasks — without this, the event loop
+# may garbage-collect a task before it finishes (PEP 3156), which would
+# silently drop the 1-hour auto-cancel of pending gifts.
+_BACKGROUND_TASKS: set = set()
+
+
+def _spawn_background(coro):
+    task = asyncio.create_task(coro)
+    _BACKGROUND_TASKS.add(task)
+    task.add_done_callback(_BACKGROUND_TASKS.discard)
+    return task

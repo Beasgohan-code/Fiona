@@ -469,7 +469,7 @@ def _system_markup() -> InlineKeyboardMarkup:
 
 def _back_markup(page: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([[
-        premium_button(f"← Back", emoji="BACK_ARROW", style="PRIMARY", callback_data=f"ownerpanel:{page}"),
+        premium_button("← Back", emoji="BACK_ARROW", style="PRIMARY", callback_data=f"ownerpanel:{page}"),
     ]])
 
 

@@ -11,6 +11,7 @@ from AoiMusic import app
 from AoiMusic.core.call import AoiCall
 from AoiMusic.misc import SUDOERS, db
 from AoiMusic.plugins import extra_plugins_enabled
+from AoiMusic.utils.background import spawn
 from AoiMusic.utils.database import (
     delete_filter,
     get_cmode,
@@ -55,7 +56,7 @@ async def stop_music(cli, message: Message):
                 await message.delete()
             except Exception:
                 pass
-        asyncio.create_task(_del_cmd())
+        spawn(_del_cmd())
     try:
         language = await get_lang(message.chat.id)
         _ = get_string(language)
@@ -107,7 +108,7 @@ async def stop_music(cli, message: Message):
                         await m.delete()
                     except Exception:
                         pass
-                asyncio.create_task(_del_old())
+                spawn(_del_old())
     except Exception:
         pass
     await AoiCall.stop_stream(chat_id)

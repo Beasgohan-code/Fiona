@@ -74,9 +74,8 @@ async def paste_neko(code: str):
 @language
 async def log_(client, message, _):
     async def _get_log():
-        log = open(config.LOG_FILE_NAME)
-        lines = log.readlines()
-        log.close()
+        with open(config.LOG_FILE_NAME) as log:
+            lines = log.readlines()
         data = ""
         try:
             NUMB = int(message.text.split(None, 1)[1])

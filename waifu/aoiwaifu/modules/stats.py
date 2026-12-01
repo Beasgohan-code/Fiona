@@ -10,6 +10,7 @@ from aoiwaifu.unit.rich_ui import (
     rich_table,
     _native_caption,
 )
+import asyncio
 import html
 import re
 from datetime import date, datetime, timedelta
@@ -353,7 +354,7 @@ async def profile_and_stats_handler(client: Client, message: Message):
             client, target_user_id, stats.get("featured_photo_url")
         )
         stats["portrait_kind"] = portrait_kind
-        card = build_profile_card(stats, featured_image=featured_image, profile_image=profile_image)
+        card = await asyncio.to_thread(build_profile_card, stats, featured_image=featured_image, profile_image=profile_image)
         await reply_photo_panel(message,
             photo=card,
             caption=caption,
@@ -391,7 +392,7 @@ async def profile_refresh_callback(client: Client, callback_query: CallbackQuery
             client, target_user_id, stats.get("featured_photo_url")
         )
         stats["portrait_kind"] = portrait_kind
-        card = build_profile_card(stats, featured_image=featured_image, profile_image=profile_image)
+        card = await asyncio.to_thread(build_profile_card, stats, featured_image=featured_image, profile_image=profile_image)
         try:
             await callback_query.message.edit_media(
                 media=InputMediaPhoto(
