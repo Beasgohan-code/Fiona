@@ -46,7 +46,7 @@ def _powers_keyboard(user_id: int, powers: dict):
             style='SUCCESS' if enabled else 'DANGER',
             callback_data=f'toggle_{user_id}_{power}',
         )
-        buttons.append([premium_button(power, emoji='KEY_ACCESS', callback_data='noop'), toggle])
+        buttons.append([premium_button(power, emoji='KEY_ACCESS', style='PRIMARY', callback_data='noop'), toggle])
     buttons.append([premium_button('Close', emoji='CLOSE', style='DANGER', callback_data='close_keyboard')])
     return InlineKeyboardMarkup(buttons)
 

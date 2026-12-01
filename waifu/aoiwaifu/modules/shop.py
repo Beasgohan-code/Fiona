@@ -149,7 +149,7 @@ def _rarity_button_icon(rarity: str) -> str:
 def build_shop_keyboard() -> InlineKeyboardMarkup:
     """Rarity grid shown by the 'Open Shop' step (Summon-style SELECT RARITY)."""
     buttons = [
-        premium_button(rarity.split(maxsplit=1)[1], emoji=_rarity_button_icon(rarity), callback_data=f'xeno_{i}')
+        premium_button(rarity.split(maxsplit=1)[1], emoji=_rarity_button_icon(rarity), style='PRIMARY', callback_data=f'xeno_{i}')
         for i, (rarity, _) in enumerate(SHOP_RARITIES)
     ]
     keyboard = [buttons[i:i + 3] for i in range(0, len(buttons), 3)]
@@ -285,7 +285,7 @@ async def show_character(client, msg, user_id):
             premium_button(f"Buy · {price:,}", emoji='CART', style='SUCCESS', callback_data=f"claim_{data['index']}"),
         ],
         [
-            premium_button('Refresh · 5k', emoji='REFRESH', callback_data='refresh_chars'),
+            premium_button('Refresh · 5k', emoji='REFRESH', style='SUCCESS', callback_data='refresh_chars'),
             premium_button('Back', emoji='LEFT_CHEVRON', style='PRIMARY', callback_data='open_shop'),
         ],
     ]
@@ -415,7 +415,7 @@ async def claim_character(client, callback_query):
             ],
         )
         success_keyboard = InlineKeyboardMarkup([[
-            premium_button('Back to shop', emoji='LEFT_CHEVRON', callback_data='open_shop'),
+            premium_button('Back to shop', emoji='LEFT_CHEVRON', style='PRIMARY', callback_data='open_shop'),
         ]])
         await _edit_shop_message_media(
             msg=callback_query.message,

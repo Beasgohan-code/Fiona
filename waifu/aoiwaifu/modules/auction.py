@@ -151,8 +151,8 @@ def _bid_keyboard(auction_id: str):
         [buttons[0], buttons[1]],
         [buttons[2], buttons[3]],
         [
-            premium_button("Custom bid", emoji="EDIT_PENCIL", callback_data=f"auction_custom_{code}"),
-            premium_button("Refresh", emoji="REFRESH", callback_data=f"auction_refresh_{code}"),
+            premium_button("Custom bid", emoji="EDIT_PENCIL", style="PRIMARY", callback_data=f"auction_custom_{code}"),
+            premium_button("Refresh", emoji="REFRESH", style="PRIMARY", callback_data=f"auction_refresh_{code}"),
         ],
     ])
 
@@ -163,7 +163,7 @@ def _list_keyboard(auctions: list):
         code = str(auction.get("auction_id"))[:12]
         label = str((auction.get("character") or {}).get("name") or f"#{code}")[:22]
         rows.append([
-            premium_button(f"View #{code} · {label}", emoji="INFO", callback_data=f"auction_view_{code}"),
+            premium_button(f"View #{code} · {label}", emoji="INFO", style="PRIMARY", callback_data=f"auction_view_{code}"),
         ])
     return InlineKeyboardMarkup(rows) if rows else None
 

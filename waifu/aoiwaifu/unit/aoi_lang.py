@@ -524,7 +524,7 @@ def build_language_keyboard(
             premium_button(
                 clamp_button_text(label, MAX_MULTI_BTN_LEN),
                 emoji="GLOBE_LANG",
-                style="SUCCESS" if cur and code == cur else None,
+                style="SUCCESS" if cur and code == cur else "PRIMARY",
                 callback_data=cb_data,
             )
         )
@@ -532,6 +532,6 @@ def build_language_keyboard(
     rows = [buttons[i : i + 2] for i in range(0, len(buttons), 2)]
     if back_callback:
         rows.append(
-            [premium_button(t("btn_back", cur or DEFAULT_LANG), emoji="BACK_ARROW", callback_data=back_callback)]
+            [premium_button(t("btn_back", cur or DEFAULT_LANG), emoji="BACK_ARROW", style="PRIMARY", callback_data=back_callback)]
         )
     return InlineKeyboardMarkup(rows)

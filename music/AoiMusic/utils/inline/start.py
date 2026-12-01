@@ -48,14 +48,14 @@ def private_panel(_, BOT_USERNAME, OWNER: Union[bool, int] = None):
     rows += _support_rows(_)
     # Row 3: Language
     rows += rich_button_row(
-        rich_button(_["ST_B_6"], callback_data="LG", style="", emoji="GLOBE_LANG"),
+        rich_button(_["ST_B_6"], callback_data="LG", style="PRIMARY", emoji="GLOBE_LANG"),
     )
     # Row 4: Dev & Repo
     dev_repo = []
     if OWNER:
-        dev_repo.append(rich_user_button(_["S_B_7"], int(OWNER), style="", emoji="CROWN_OWNER"))
+        dev_repo.append(rich_user_button(_["S_B_7"], int(OWNER), style="PRIMARY", emoji="CROWN_OWNER"))
     if GITHUB_REPO:
-        dev_repo.append(rich_url_button(_["S_B_6"], f"{GITHUB_REPO}", style="", emoji="LINK"))
+        dev_repo.append(rich_url_button(_["S_B_6"], f"{GITHUB_REPO}", style="PRIMARY", emoji="LINK"))
     if dev_repo:
         rows += rich_button_row(*dev_repo)
     # Row 5: Commands

@@ -94,12 +94,12 @@ async def handle_search(client, message, query=None, page=1, is_callback=False):
 
         nav = []
         if page > 1:
-            nav.append(premium_button("Previous", emoji="LEFT_CHEVRON", callback_data=f"sips:{query}:{page - 1}"))
-        nav.append(premium_button(f"{page}/{pages}", emoji="GRID", callback_data=f"sips:{query}:{page}"))
+            nav.append(premium_button("Previous", emoji="LEFT_CHEVRON", style="PRIMARY", callback_data=f"sips:{query}:{page - 1}"))
+        nav.append(premium_button(f"{page}/{pages}", emoji="GRID", style="PRIMARY", callback_data=f"sips:{query}:{page}"))
         if skip + per_page < total_characters:
-            nav.append(premium_button("Next", emoji="RIGHT_CHEVRON", callback_data=f"sips:{query}:{page + 1}"))
+            nav.append(premium_button("Next", emoji="RIGHT_CHEVRON", style="PRIMARY", callback_data=f"sips:{query}:{page + 1}"))
         rows = [nav]
-        rows.append([premium_button("View inline", emoji="SEARCH", switch_inline_query_current_chat=f"see.{query}.{page}")])
+        rows.append([premium_button("View inline", emoji="SEARCH", style="PRIMARY", switch_inline_query_current_chat=f"see.{query}.{page}")])
         reply_markup = InlineKeyboardMarkup(rows)
 
         if is_callback:

@@ -147,7 +147,7 @@ def _rows(chat_id: int, videoid, elapsed: float, total_sec: float, playing: bool
     # Row 4: Put the player menu first, followed by discovery.
     rows += rich_button_row(
         rich_button("ᴍᴇɴᴜ", callback_data=f"PanelMarkup {videoid}|{chat_id}", style="primary", emoji="SLIDERS_EQ"),
-        rich_button("sᴜɢɢᴇsᴛ", callback_data=f"GetSuggestions|{chat_id}", style="", emoji="SPARKLES_AI"),
+        rich_button("sᴜɢɢᴇsᴛ", callback_data=f"GetSuggestions|{chat_id}", style="PRIMARY", emoji="SPARKLES_AI"),
     )
     # Keep the potentially destructive close action isolated on its own row.
     rows += rich_button_row(

@@ -533,6 +533,7 @@ async def hmode_handler(client: Client, message: Message):
         row.append(premium_button(
             f'{emoji} {label}',
             emoji=emoji,
+            style='PRIMARY',
             callback_data=f'set_rarity:{user_id}:{rarity}',
         ))
         if i % 3 == 0:
@@ -544,6 +545,7 @@ async def hmode_handler(client: Client, message: Message):
         premium_button(
             tr('All rarities', lang),
             emoji='GRID',
+            style='PRIMARY',
             callback_data=f'set_rarity:{user_id}:None',
         )
     ])

@@ -333,8 +333,8 @@ async def weekly_gift(client: Client, message: Message):
 
 def _wallet_keyboard(user_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([[
-        premium_button("Exchange", emoji="COIN", callback_data=f"wallet:exchange:{user_id}"),
-        premium_button("Bio bonus", emoji="STAR", callback_data=f"wallet:bio:{user_id}"),
+        premium_button("Exchange", emoji="COIN", style="SUCCESS", callback_data=f"wallet:exchange:{user_id}"),
+        premium_button("Bio bonus", emoji="STAR", style="SUCCESS", callback_data=f"wallet:bio:{user_id}"),
     ]])
 
 
@@ -380,7 +380,7 @@ async def wallet_panel_callback(client: Client, callback_query):
         await callback_query.answer()
         return
     back = InlineKeyboardMarkup([[
-        premium_button("Back to wallet", emoji="BACK_ARROW", callback_data=f"wallet:back:{target_user_id}"),
+        premium_button("Back to wallet", emoji="BACK_ARROW", style="PRIMARY", callback_data=f"wallet:back:{target_user_id}"),
     ]])
     if action == "exchange":
         card = _exchange_card()

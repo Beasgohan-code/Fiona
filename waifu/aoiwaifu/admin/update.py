@@ -481,7 +481,7 @@ async def rarity_delete_handler(client, message):
     keyboard = InlineKeyboardMarkup([
         [
             premium_button('Confirm Delete', emoji='TRASH_DELETE', style='DANGER', callback_data=f'rdel_yes_{rarity_number}_{message.from_user.id}'),
-            premium_button('Cancel', emoji='CLOSE', callback_data=f'rdel_no_{message.from_user.id}')
+            premium_button('Cancel', emoji='CLOSE', style='PRIMARY', callback_data=f'rdel_no_{message.from_user.id}')
         ]
     ])
     await reply_notice(message,

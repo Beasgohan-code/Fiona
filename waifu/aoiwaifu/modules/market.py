@@ -114,6 +114,7 @@ def _market_keyboard() -> InlineKeyboardMarkup:
         return premium_button(
             f"Buy {item['name']}",
             emoji=_ITEM_EMOJI[item_id],
+            style="SUCCESS",
             callback_data=f"mkt:buy:{item_id}",
         )
 
@@ -122,7 +123,7 @@ def _market_keyboard() -> InlineKeyboardMarkup:
         [buy_button("skip"), buy_button("magnet")],
         [buy_button("sshield"), buy_button("bshield")],
         [buy_button("xp")],
-        [premium_button("🎒 My Inventory", emoji="SHOP_BAG", callback_data="mkt:inv")],
+        [premium_button("🎒 My Inventory", emoji="SHOP_BAG", style="PRIMARY", callback_data="mkt:inv")],
     ])
 
 
@@ -275,7 +276,7 @@ async def _inventory_panel(user_id: int):
     lines.append("\n💡 <i>/bomb · /skipticket 1|2|3 · /steal — replies or @username also work</i>")
     caption = rich_card("YOUR INVENTORY", "\n".join(lines), "🎒")
     keyboard = InlineKeyboardMarkup([[
-        premium_button("🛒 Back to Market", emoji="CART", callback_data="mkt:back"),
+        premium_button("🛒 Back to Market", emoji="CART", style="PRIMARY", callback_data="mkt:back"),
     ]])
     return caption, keyboard
 

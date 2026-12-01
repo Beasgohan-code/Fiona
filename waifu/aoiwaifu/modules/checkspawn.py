@@ -47,6 +47,7 @@ def _refresh_keyboard(chat_id):
         premium_button(
             "Refresh live progress",
             emoji="REFRESH",
+            style="PRIMARY",
             callback_data=f"checkspawn:refresh:{chat_id}",
         )
     ]])

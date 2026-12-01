@@ -422,7 +422,7 @@ async def show_help_menu(client, query: CallbackQuery):
     await asyncio.sleep(0.05)
     lang = await get_effective_lang(query)
     buttons = find_help_modules(lang)
-    buttons.append([premium_button(t("btn_back", lang), emoji="BACK_ARROW", callback_data="back_to_home")])
+    buttons.append([premium_button(t("btn_back", lang), emoji="BACK_ARROW", style="PRIMARY", callback_data="back_to_home")])
     text = premium_text(tr(t("help_menu_caption", lang), lang))
     await edit_panel(query.message, text, reply_markup=InlineKeyboardMarkup(buttons))
     await query.answer()
@@ -442,7 +442,7 @@ async def show_help(client, query: CallbackQuery):
         help_text = html.escape(raw_help) if raw_help else t("help_not_found", lang)
         module_label = html.escape(tr(module_data.get("HELP_NAME", module_name.upper()), lang))
         emoji_key = HELP_MODULE_EMOJIS.get(module_name, "INFO")
-        buttons = [[premium_button(t("btn_back", lang), emoji="BACK_ARROW", callback_data="open_help")]]
+        buttons = [[premium_button(t("btn_back", lang), emoji="BACK_ARROW", style="PRIMARY", callback_data="open_help")]]
         full_text = f"<b>{pe(emoji_key)} {module_label}</b>\n{help_text}"
         await edit_panel(
             query.message,

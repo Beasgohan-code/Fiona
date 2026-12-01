@@ -203,7 +203,7 @@ async def guess(client: Client, message: Message):
         caption = rich_card("INCORRECT GUESS", incorrect_body, "❌")
         if message_id:
             keyboard = InlineKeyboardMarkup([[
-                premium_button(t("btn_view_media_again", lang), emoji='IMAGE_PHOTO', url=f"https://t.me/c/{str(chat_id)[4:]}/{message_id}")
+                premium_button(t("btn_view_media_again", lang), emoji='IMAGE_PHOTO', style='PRIMARY', url=f"https://t.me/c/{str(chat_id)[4:]}/{message_id}")
             ]])
             await reply_panel(message, premium_text(caption), reply_markup=keyboard, parse_mode=enums.ParseMode.HTML)
         else:

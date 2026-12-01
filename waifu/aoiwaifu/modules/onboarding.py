@@ -69,14 +69,14 @@ def _tour_keyboard(step: int) -> InlineKeyboardMarkup:
     index = min(max(int(step), 0), _LAST_STEP)
     nav = []
     if index > 0:
-        nav.append(premium_button("Back", emoji="BACK_ARROW", callback_data=f"tour:step:{index - 1}"))
+        nav.append(premium_button("Back", emoji="BACK_ARROW", style="PRIMARY", callback_data=f"tour:step:{index - 1}"))
     if index < _LAST_STEP:
         nav.append(premium_button("Next", emoji="FORWARD_ARROW", style="PRIMARY", callback_data=f"tour:step:{index + 1}"))
     else:
         nav.append(premium_button("Start collecting", emoji="GAMEPAD", style="SUCCESS", callback_data="tour:close"))
     return InlineKeyboardMarkup([
         nav,
-        [premium_button("Close tour", emoji="CLOSE", callback_data="tour:close")],
+        [premium_button("Close tour", emoji="CLOSE", style="PRIMARY", callback_data="tour:close")],
     ])
 
 
@@ -92,7 +92,7 @@ def _prompt_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
         [
             premium_button("Show me the ropes", emoji="SPARKLES", style="PRIMARY", callback_data="tour:step:0"),
-            premium_button("Skip", emoji="CLOSE", callback_data="tour:close"),
+            premium_button("Skip", emoji="CLOSE", style="PRIMARY", callback_data="tour:close"),
         ]
     ])
 

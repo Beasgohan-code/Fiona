@@ -48,6 +48,7 @@ async def check_character(client, message):
         premium_button(
             'Find collectors',
             emoji='USERS_GROUP',
+            style='PRIMARY',
             callback_data=f'whohaveit_{stored_character_id}',
         )
     ]])
