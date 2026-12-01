@@ -46,6 +46,8 @@ from aoiwaifu.unit.aoi_lang import (
 )
 from aoiwaifu.unit.loading import loading_sequence
 
+logger = logging.getLogger(__name__)
+
 START_TIME = time.time()
 _start_media_cycle: list[str] = []
 
@@ -322,6 +324,12 @@ async def _maybe_send_tour_prompt(message, is_new_start: bool):
 async def start_private_command(client, message):
     await loading_sequence(message)
     user = message.from_user
+    logger.info(
+        "collection /start (/waifu) received: user=%s chat=%s args=%r",
+        getattr(user, "id", None),
+        getattr(getattr(message, "chat", None), "id", None),
+        (message.text or "").split(None, 1)[1] if len((message.text or "").split(None, 1)) > 1 else "",
+    )
     lang_already_set = True
     is_new_start = False
     if user:

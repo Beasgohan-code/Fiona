@@ -166,6 +166,12 @@ def command(
             if (
                 message.from_user and message.from_user.id not in SUDOERS
             ) or not message.from_user:
+                LOGGER.info(
+                    "command(): maintenance mode — dropped %r from user %s in chat %s",
+                    (message.text or "").split(maxsplit=1)[0],
+                    getattr(message.from_user, "id", None),
+                    message.chat.id,
+                )
                 if message.chat.type == ChatType.PRIVATE:
                     await message.reply_text(_["maint_4"])
                     return False
@@ -259,6 +265,12 @@ def command(
                         r'([^\s"\']+)|"([^"]*)"|\'([^\']*)\'', without_command
                     )
                 ]
+                LOGGER.info(
+                    "command(): matched %r from user %s in chat %s",
+                    matched_cmd,
+                    getattr(message.from_user, "id", None),
+                    message.chat.id,
+                )
                 return True
 
         return False

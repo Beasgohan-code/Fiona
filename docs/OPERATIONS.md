@@ -63,6 +63,36 @@ Any handler exception is logged with a full traceback (`Nyxa.ErrorSafety`) and
 the chat receives `⚠️ Something went wrong on my side — please try again in a
 moment.` Silence is never the expected outcome of a command anymore.
 
+## Proof of life: tracing a test /start in the logs
+
+After redeploy, DM the bot `/start` and watch the log stream. A healthy run
+prints, in order:
+
+1. `command(): matched 'start' from user <id> in chat <id>` — the multilingual
+   filter saw and matched the command. (Nothing here? The message never made
+   it into the dispatcher: check the **deploy flipped to Live**, the token,
+   and no `409 Conflict` double instance.)
+2. `/start received: user=<id> username=@<name> chat=<id> type=<type> args=''`
+   — the handler actually entered.
+3. `/start: home panel sent to chat <id>` — the reply path completed.
+
+Variants tell you exactly where it stopped:
+
+- `command(): maintenance mode — dropped '/start' from user …` → maintenance is
+  ON and the user is not sudo (clear the `{"on_off": 1}` doc in `onoffdb`).
+- `dropped sender-less command message in chat …` → the update carried no
+  sender (channel post / anonymous admin); correctly ignored.
+- `/start received` with no `home panel sent` **and** a
+  `Nyxa.ErrorSafety` traceback → the handler threw; the user got the one-line
+  apology. Fix the underlying error in the traceback.
+- `command(): matched` never appears but the home panel does → impossible;
+  if you see odd orderings report them.
+
+The same trace works for group `/start` (`/start received in group: chat=…`)
+and for the collection side (`collection /start (/waifu) received: …`).
+Every other command gets at least step 1 and, on any failure, a
+`Nyxa.ErrorSafety` apology — silence is never the expected end state.
+
 ## Smoke test after any deploy or restart
 
 In the bot's DM:

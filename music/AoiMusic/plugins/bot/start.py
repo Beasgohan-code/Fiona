@@ -90,6 +90,15 @@ def _logger_user(user) -> str:
 @LanguageStart
 async def start_comm(client, message: Message, _):
     chat_id = message.chat.id
+    text = message.text or ""
+    logger.info(
+        "/start received: user=%s username=@%s chat=%s type=%s args=%r",
+        getattr(message.from_user, "id", None),
+        getattr(message.from_user, "username", None),
+        chat_id,
+        getattr(message.chat, "type", None),
+        text.split(None, 1)[1] if len(text.split(None, 1)) > 1 else "",
+    )
     try:
         is_first_start = await add_served_user(message.from_user.id)
     except Exception as exc:
@@ -288,6 +297,7 @@ async def start_comm(client, message: Message, _):
         body += _['start_1'].format(rich_esc(app.name))
         body += out
         await send_rich(chat_id, body)
+        logger.info("/start: home panel sent to chat %s", chat_id)
 
         if await _is_log_on():
             return await send_rich(
@@ -307,6 +317,11 @@ async def testbot(client, message: Message, _):
         pass
     uptime = int(time.time() - _boot_)
     chat_id = message.chat.id
+    logger.info(
+        "/start received in group: chat=%s user=%s",
+        chat_id,
+        getattr(message.from_user, "id", None),
+    )
     await send_note(chat_id, _["start_7"].format(get_readable_time(uptime)))
 
     return await add_served_chat(message.chat.id)
