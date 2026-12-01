@@ -79,7 +79,7 @@ HELP_DATA = {
         "HELP": (
             "Exchange characters with other collectors:\n\n"
             "• `/trade <your_char_id> <their_char_id>` — Reply to a user to propose a trade\n"
-            "• `/gift <char_id>` — Reply to a user to gift a character\n"
+            "• `/gift <char_id>` — Reply to a user to gift a character (announces the gift in chat and DMs the receiver)\n"
             "• `/redeem <code>` — Redeem a character code\n"
             "• `/refer` — Invite friends and earn 25 ⭐ + 1,000 💰 per referral"
         ),
