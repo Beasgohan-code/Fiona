@@ -41,31 +41,69 @@ def _install_waifu_modules(waifu) -> int:
     from aoiwaifu.admin import ALL_ADMIN_MODULES
 
     loaded = 0
+    from AoiMusic import LOGGER
+
+    failed: list[str] = []
     for name in waifu_modules:
         module = f"aoiwaifu.modules.{name}"
         if module in DISABLED_WAIFU_MODULES:
             continue
-        importlib.import_module(module)
+        try:
+            importlib.import_module(module)
+        except Exception as exc:
+            failed.append(module)
+            LOGGER("Nyxa").error("Collection plugin %s FAILED TO LOAD: %s", module, exc)
+            continue
         loaded += 1
 
     for name in ALL_ADMIN_MODULES:
         module = f"aoiwaifu.admin.{name}"
         if module in DISABLED_WAIFU_MODULES:
             continue
-        importlib.import_module(module)
+        try:
+            importlib.import_module(module)
+        except Exception as exc:
+            failed.append(module)
+            LOGGER("Nyxa").error("Collection admin plugin %s FAILED TO LOAD: %s", module, exc)
+            continue
         loaded += 1
+    if failed:
+        LOGGER("Nyxa").critical(
+            "COLLECTION MODULES FAILED TO LOAD (%d/%d): %s — those commands stay down, the rest of the bot stays up.",
+            len(failed), len(waifu_modules) + len(ALL_ADMIN_MODULES), ", ".join(failed),
+        )
     return loaded
 
 
 def _install_music_modules(module_names: list[str], helpable: dict) -> int:
+    """Import music plugins one by one — one bad module must never kill boot.
+
+    A single import-time exception used to unwind the whole startup and the
+    process exited (Render restarted straight into the same failure), leaving
+    every command in DM and groups dead. Failed modules are logged loudly and
+    skipped; everything else still loads and answers.
+    """
+    from AoiMusic import LOGGER
+
     loaded = 0
+    failed: list[str] = []
     for module_name in module_names:
         if module_name in DISABLED_MUSIC_MODULES:
             continue
-        module = importlib.import_module(module_name)
+        try:
+            module = importlib.import_module(module_name)
+        except Exception as exc:
+            failed.append(module_name)
+            LOGGER("Nyxa").error("Music plugin %s FAILED TO LOAD: %s", module_name, exc)
+            continue
         if getattr(module, "__MODULE__", None) and getattr(module, "__HELP__", None):
             helpable[module.__MODULE__.lower()] = module
         loaded += 1
+    if failed:
+        LOGGER("Nyxa").critical(
+            "MUSIC MODULES FAILED TO LOAD (%d/%d): %s — those commands stay down, the rest of the bot stays up.",
+            len(failed), len(module_names), ", ".join(failed),
+        )
     return loaded
 
 
@@ -231,8 +269,11 @@ async def run() -> None:
         )
 
         # Help gets one combined catalogue entry rather than a second /help handler.
-        waifu_help = importlib.import_module("AoiMusic.plugins.waifu_help")
-        AoiMusic.HELPABLE[waifu_help.__MODULE__.lower()] = waifu_help
+        try:
+            waifu_help = importlib.import_module("AoiMusic.plugins.waifu_help")
+            AoiMusic.HELPABLE[waifu_help.__MODULE__.lower()] = waifu_help
+        except Exception as exc:
+            LOGGER("Nyxa").warning("waifu_help failed to import (%s); continuing without it.", type(exc).__name__)
 
         await userbot.start()
         userbot_started = True
