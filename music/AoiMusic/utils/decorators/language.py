@@ -23,8 +23,8 @@ def language(mystic):
         try:
             maintenance = await is_maintenance()
         except Exception as exc:
-            LOGGER.warning("language(): is_maintenance failed (%s); continuing", exc)
-            maintenance = False
+            LOGGER.warning("language(): is_maintenance failed (%s); treating as not under maintenance", exc)
+            maintenance = True
         if not maintenance:
             if not message.from_user or message.from_user.id not in SUDOERS:
                 if message.chat.type == ChatType.PRIVATE:
@@ -64,8 +64,8 @@ def languageCB(mystic):
         try:
             maintenance = await is_maintenance()
         except Exception as exc:
-            LOGGER.warning("languageCB(): is_maintenance failed (%s); continuing", exc)
-            maintenance = False
+            LOGGER.warning("languageCB(): is_maintenance failed (%s); treating as not under maintenance", exc)
+            maintenance = True
         if not maintenance:
             if CallbackQuery.from_user.id not in SUDOERS:
                 if CallbackQuery.message.chat.type == ChatType.PRIVATE:

@@ -1077,8 +1077,23 @@ async def send_rich(
         log.info("send skipped — no write access in %s (%s)", chat_id, type(e).__name__)
         return None
     except Exception:
+        # The formatted payload (or even the plain HTML bubble) was rejected.
+        # A stripped bubble with parsing disabled still reaches the user —
+        # never leave a command silently unsent because an entity/URL/markup
+        # failed validation somewhere down the line.
         log.warning("send_rich (normal message) failed in %s", chat_id, exc_info=True)
-        return None
+        try:
+            stripped = _ANY_TAG_RE.sub("", raw_html or "")
+            stripped = _html_mod.unescape(stripped).strip()[:4096] or "🎵"
+            msg = await c.send_message(
+                chat_id,
+                stripped,
+                disable_web_page_preview=True,
+            )
+            return int(msg.id)
+        except Exception:
+            log.warning("send_rich plain last-resort also failed in %s", chat_id, exc_info=True)
+            return None
 
 
 _LIMIT_TAG_RE = re.compile(r"</?[a-zA-Z][^>]*>|[^<]+")

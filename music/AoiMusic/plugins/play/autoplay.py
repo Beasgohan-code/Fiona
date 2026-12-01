@@ -116,6 +116,17 @@ async def _resolve_track_details(vidid: str) -> dict:
 )
 @language
 async def autoplay_command(client, message: Message, _):
+    try:
+        return await _autoplay_panel(client, message, _)
+    except Exception as exc:
+        LOGGER(__name__).warning("autoplay_command failed: %s", exc)
+        return await send_rich(
+            message.chat.id,
+            f"<p>{rich_esc('⚠️ Autoplay settings are unreachable right now — try again in a moment.')}</p>",
+        )
+
+
+async def _autoplay_panel(client, message: Message, _):
     if message.command[0][0].lower() == "c":
         chat_id = await get_cmode(message.chat.id)
         if chat_id is None:
@@ -143,15 +154,27 @@ async def autoplay_toggle_cb(client, CallbackQuery: CallbackQuery, _):
     except Exception:
         chat_id = CallbackQuery.message.chat.id
 
-    new_state = not await is_autoplay(chat_id)
+    try:
+        new_state = not await is_autoplay(chat_id)
+        if new_state:
+            await autoplay_on(chat_id)
+        else:
+            await autoplay_off(chat_id)
+    except Exception as exc:
+        LOGGER(__name__).warning("autoplay_toggle_cb failed for %s: %s", chat_id, exc)
+        try:
+            return await CallbackQuery.answer(
+                "⚠️ Could not update autoplay right now — try again in a moment.",
+                show_alert=True,
+            )
+        except Exception:
+            return
     if new_state:
-        await autoplay_on(chat_id)
         await CallbackQuery.answer(
             "🔄 Autoplay ON! Next related song will play automatically when the queue ends.",
             show_alert=True,
         )
     else:
-        await autoplay_off(chat_id)
         await CallbackQuery.answer(
             "⏹ Autoplay OFF! Playback will stop when the queue ends.",
             show_alert=True,
@@ -180,9 +203,19 @@ async def get_suggestions_cb(client, CallbackQuery: CallbackQuery, _):
     except Exception:
         chat_id = CallbackQuery.message.chat.id if CallbackQuery.message else 0
 
-    playing = db.get(chat_id)
-    if not playing or not await is_active_chat(chat_id):
-        return await CallbackQuery.answer(_["general_6"], show_alert=True)
+    try:
+        playing = db.get(chat_id)
+        if not playing or not await is_active_chat(chat_id):
+            return await CallbackQuery.answer(_["general_6"], show_alert=True)
+    except Exception as exc:
+        LOGGER(__name__).warning("get_suggestions_cb state check failed: %s", exc)
+        try:
+            return await CallbackQuery.answer(
+                "⚠️ Player state is unreachable — try again in a moment.",
+                show_alert=True,
+            )
+        except Exception:
+            return
 
     try:
         await CallbackQuery.answer("✨ Finding related songs...")
@@ -192,7 +225,17 @@ async def get_suggestions_cb(client, CallbackQuery: CallbackQuery, _):
     current = playing[0]
     vidid = str(current.get("vidid") or "")
     title = str(current.get("title") or "")
-    suggestions = await get_relative_suggestions(chat_id, title, vidid, count=5)
+    try:
+        suggestions = await get_relative_suggestions(chat_id, title, vidid, count=5)
+    except Exception as exc:
+        LOGGER(__name__).warning("get_relative_suggestions failed: %s", exc)
+        try:
+            return await CallbackQuery.answer(
+                "⚠️ Could not fetch suggestions right now — try again in a moment.",
+                show_alert=True,
+            )
+        except Exception:
+            return
     target_chat = CallbackQuery.message.chat.id if CallbackQuery.message else chat_id
 
     if not suggestions:

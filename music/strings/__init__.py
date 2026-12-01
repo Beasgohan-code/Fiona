@@ -155,8 +155,13 @@ def command(
         try:
             maintenance = await is_maintenance()
         except Exception as exc:
-            LOGGER.warning("command(): is_maintenance failed (%s); continuing", exc)
-            maintenance = False
+            # Unknown is NOT maintenance. A dead database previously reported
+            # False here, which locked every non-sudoer (and an empty
+            # SUDOERS set locks the owner too) into silence — the exact
+            # failure mode this guard exists to prevent. Only the on_off=1
+            # doc means the bot really is in maintenance.
+            LOGGER.warning("command(): is_maintenance failed (%s); treating as not under maintenance", exc)
+            maintenance = True
         if not maintenance:
             if (
                 message.from_user and message.from_user.id not in SUDOERS
