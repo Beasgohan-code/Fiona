@@ -281,7 +281,7 @@ def command(
                 )
                 return True
 
-        LOGGER.info(
+        LOGGER.debug(
             "command(): no match for text=%r (lang=%s, chat=%s)",
             text,
             lang_code,

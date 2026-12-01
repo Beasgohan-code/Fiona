@@ -362,6 +362,68 @@ async def run() -> None:
             music_loaded,
             waifu_loaded,
         )
+        # One-shot boot self-test for the music command filter. Production
+        # answered nothing for any command while the identical code passed
+        # offline, so dump the filter's real internal state once per boot.
+        try:
+            import re as _probe_re
+
+            import strings as _strings_mod
+            from pyrogram.enums import ChatType as _ProbeChatType
+            from strings import command as _probe_cmd, get_command as _probe_cmds
+
+            _probe_owner = (getattr(config, "OWNER_ID", None) or [0])[0]
+
+            class _ProbeChat:
+                id = _probe_owner
+                type = _ProbeChatType.PRIVATE
+
+            class _ProbeUser:
+                id = _probe_owner
+
+            class _ProbeMessage:
+                def __init__(self):
+                    self.chat = _ProbeChat()
+                    self.from_user = _ProbeUser()
+                    self.text = "/start"
+                    self.caption = None
+                    self.command = None
+
+            _probe_filter = _probe_cmd("START_COMMAND")
+            _probe_res = await _probe_filter.__call__(app, _ProbeMessage())
+            try:
+                _probe_username = getattr(getattr(app, "me", None), "username", "") or ""
+                _probe_regex = bool(
+                    _probe_re.match(
+                        rf"^(?:start(?:@?{_probe_username})?)(?:\s|$)",
+                        "start",
+                        _probe_re.IGNORECASE,
+                    )
+                )
+            except Exception as _regex_exc:  # noqa: BLE001
+                _probe_regex = f"ERROR {type(_regex_exc).__name__}: {_regex_exc}"
+            try:
+                _probe_cmds_en = _probe_cmds("en")
+                _probe_start = _probe_cmds_en.get("START_COMMAND") if isinstance(_probe_cmds_en, dict) else None
+            except Exception as _cmds_exc:  # noqa: BLE001
+                _probe_start = f"ERROR {type(_cmds_exc).__name__}: {_cmds_exc}"
+            LOGGER("Nyxa").warning(
+                "SELFTEST command-filter: matched=%s prefixes=%s start_cmds=%s "
+                "me_type=%s me_username=%r regex_probe=%s languages=%s",
+                _probe_res,
+                sorted(_probe_filter.prefixes) if getattr(_probe_filter, "prefixes", None) is not None else None,
+                _probe_start,
+                type(getattr(app, "me", None)).__name__,
+                getattr(getattr(app, "me", None), "username", None),
+                _probe_regex,
+                sorted(_strings_mod.commands),
+            )
+        except Exception as _probe_exc:  # noqa: BLE001
+            LOGGER("Nyxa").warning(
+                "SELFTEST command-filter could not run: %s: %s",
+                type(_probe_exc).__name__,
+                _probe_exc,
+            )
 
         # Help gets one combined catalogue entry rather than a second /help handler.
         try:
