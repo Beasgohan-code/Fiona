@@ -280,7 +280,15 @@ async def weekly_gift(client: Client, message: Message):
         return
     lock[user_id] = time.time()
 
-    user_data = await user_collection.find_one({"id": user_id}, {"last_weekly": 1, "balance": 1})
+    try:
+        user_data = await user_collection.find_one({"id": user_id}, {"last_weekly": 1, "balance": 1})
+    except Exception as exc:
+        logger.warning("weekly_gift: wallet read failed (%s); answering with a notice", exc)
+        return await reply_notice(
+            message,
+            tr("⚠️ Nyxa's wallet is unreachable right now — try again in a moment.", lang),
+            parse_mode=enums.ParseMode.HTML,
+        )
     now = datetime.now()
     week_start = (now - timedelta(days=now.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
     if user_data and "last_weekly" in user_data:
@@ -299,7 +307,15 @@ async def weekly_gift(client: Client, message: Message):
             )
             return
 
-    claimed, now = await _claim_gate(user_id, "last_weekly", week_start)
+    try:
+        claimed, now = await _claim_gate(user_id, "last_weekly", week_start)
+    except Exception as exc:
+        logger.warning("weekly_gift: claim gate failed (%s); answering with a notice", exc)
+        return await reply_notice(
+            message,
+            tr("⚠️ Nyxa's wallet is unreachable right now — try again in a moment.", lang),
+            parse_mode=enums.ParseMode.HTML,
+        )
     if not claimed:
         next_week = week_start + timedelta(days=7)
         days_left = max(1, (next_week - datetime.now()).days)
