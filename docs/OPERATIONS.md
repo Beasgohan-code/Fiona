@@ -30,6 +30,7 @@ Search the logs bottom-up after the last restart:
 | `is_maintenance failed (%s); treating as not under maintenance` | Mongo hiccup at filter time (commands still work — fail-open) | Check Atlas latency; usually self-heals. |
 | A DM reply shows a **maintenance notice** | Maintenance mode is ON — only the owner bypasses it | Clear the `{"on_off": 1}` doc in the `onoffdb` collection (or run `/maintenance` as sudo). |
 | `409 Conflict` | Two instances polling the same token | Restart the service; make sure no second deployment of the same repo is running. |
+| User sees **`⚠️ Something went wrong on my side`** | A command handler raised (Mongo hiccup, bug) — Nyxa's catch-all replies with one line instead of silence | Find `Unhandled exception in …` in the logs with a full traceback; fix the underlying handler path. This replaces the old silent dead-end for every music and collection command. |
 | `ChatWriteForbidden` / `ChannelPrivate` | Bot lacks permission in that chat — DM/group reply blocked by Telegram, not by code | Fix permissions; nothing to deploy. |
 
 ## Environment variables that must be right
@@ -55,6 +56,12 @@ Search the logs bottom-up after the last restart:
 - `langdb` / user lang caches — languages fall back to `en` on failure.
 - `users` (user_collection) — balances, streaks, claim gates (`last_weekly`,
   `last_daily`). Wallet commands answer with a notice when Mongo is down.
+
+## Failure semantics in one line
+
+Any handler exception is logged with a full traceback (`Nyxa.ErrorSafety`) and
+the chat receives `⚠️ Something went wrong on my side — please try again in a
+moment.` Silence is never the expected outcome of a command anymore.
 
 ## Smoke test after any deploy or restart
 

@@ -75,7 +75,10 @@ class HealthRowsTests(unittest.TestCase):
         self.assertEqual(values["Threads"], "<code>11</code>")
 
     def test_graceful_degradation_without_psutil(self):
-        sys.modules.pop("psutil", None)
+        # None in sys.modules makes `import psutil` raise ImportError, which
+        # _process_stats treats as "not installed" — deterministic wherever psutil
+        # is or isn't present (the plain pop() only worked on bare machines).
+        sys.modules["psutil"] = None
         ns = _exec_helpers()
         rows = ns["_health_rows"](5.0)
         keys = [k for k, _ in rows]

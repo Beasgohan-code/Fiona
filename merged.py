@@ -6,23 +6,35 @@ from __future__ import annotations
 import asyncio
 import importlib
 import inspect
+import logging
 import os
 import signal
 import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Optional
 
 ROOT = Path(__file__).resolve().parent
-# The merged runtime owns command registration and module loading. Disable the
-# music-only menu and remote plugin auto-install path before importing config.
-os.environ["SET_CMDS"] = "False"
-os.environ["EXTRA_PLUGINS"] = "False"
 MUSIC_ROOT = ROOT / "music"
 WAIFU_ROOT = ROOT / "waifu"
-for package_path in (str(MUSIC_ROOT), str(WAIFU_ROOT)):
-    if package_path not in sys.path:
-        sys.path.insert(0, package_path)
+
+
+def _prepare_runtime_paths() -> None:
+    """Make the music/ and waifu/ packages importable for the merged runtime.
+
+    Kept out of module scope so importing this module (tests, CI rehearsal,
+    tooling) has no import-time side effects on sys.path or os.environ. Must
+    run before anything imports config / AoiMusic / aoiwaifu.
+    """
+    # The merged runtime owns command registration and module loading. Disable
+    # the music-only menu and remote plugin auto-install path before importing
+    # config.
+    os.environ["SET_CMDS"] = "False"
+    os.environ["EXTRA_PLUGINS"] = "False"
+    for package_path in (str(MUSIC_ROOT), str(WAIFU_ROOT)):
+        if package_path not in sys.path:
+            sys.path.insert(0, package_path)
 
 # These upstream admin modules execute arbitrary code. The merged deployment
 # deliberately omits them; owner-only operational controls remain available.
@@ -34,6 +46,87 @@ def _attach_waifu_to_music_client(music_app, waifu) -> None:
     """Point all Waifu decorators/helpers at the single shared bot client."""
     for name in ("AOI", "ZYRO", "app", "bot"):
         setattr(waifu, name, music_app)
+
+
+# One line we can honestly promise after any failure: the user is never left
+# staring at a silent bot. Pyrogram routes every handler exception to its
+# ErrorHandler callbacks; without one it only logs and moves on — which reads
+# to users as "the bot is dead". Registered once on the shared client, so both
+# music and collection handlers are covered.
+_ERROR_SAFETY_REPLY = "⚠️ Something went wrong on my side — please try again in a moment."
+
+
+def _chat_id_from_raw_update(update) -> Optional[int]:
+    """Best-effort raw MTProto update → high-level chat id (None when unknown).
+
+    Defensive by contract: never raises, returns None on anything unexpected.
+    """
+    try:
+        from pyrogram.utils import get_peer_id
+    except Exception:
+        return None
+
+    for attr in (
+        "message",
+        "edited_message",
+        "channel_post",
+        "edited_channel_post",
+        "new_message",
+        "edit_message",
+    ):
+        msg = getattr(update, attr, None)
+        peer = getattr(msg, "peer_id", None) if msg is not None else None
+        if peer is not None:
+            try:
+                return get_peer_id(peer)
+            except Exception:
+                return None
+
+    # Callback-query style updates: answer where the button was pressed.
+    peer = getattr(update, "peer", None)
+    if peer is not None:
+        try:
+            return get_peer_id(peer)
+        except Exception:
+            pass
+
+    # Short-form DM updates carry no peer object; the other party is the chat.
+    for attr in ("user_id", "from_id"):
+        value = getattr(update, attr, None)
+        if isinstance(value, int) and value:
+            return value
+
+    raw_chat_id = getattr(update, "chat_id", None)
+    if isinstance(raw_chat_id, int) and raw_chat_id:
+        return -abs(raw_chat_id)
+    return None
+
+
+def _install_global_error_safety(app) -> None:
+    """Log every handler exception loudly and send one apology instead of silence.
+
+    The apology is best-effort: if delivery itself fails (user blocked the bot,
+    peer unresolvable), the failure is logged and the dispatcher continues.
+    """
+    logger = logging.getLogger("Nyxa.ErrorSafety")
+
+    @app.on_error(group=-999)
+    async def _on_handler_error(client, exc, handler, update, users, chats):
+        logger.error(
+            "Unhandled exception in %s: %s",
+            type(handler).__name__ if handler is not None else "handler",
+            exc,
+            exc_info=(type(exc), exc, exc.__traceback__),
+        )
+        chat_id = _chat_id_from_raw_update(update)
+        if chat_id is None:
+            return
+        try:
+            await client.send_message(chat_id, _ERROR_SAFETY_REPLY)
+        except Exception as apology_exc:
+            logger.warning(
+                "Error-safety apology to chat %s was rejected: %s", chat_id, apology_exc
+            )
 
 
 def _install_waifu_modules(waifu) -> int:
@@ -195,6 +288,7 @@ async def _wait_for_shutdown_signal(logger) -> str:
 
 
 async def run() -> None:
+    _prepare_runtime_paths()
     # Import the music package first: it owns the one Telegram bot client and
     # voice-call stack. The Waifu package is attached to that client before its
     # command modules are imported, so no second bot-token polling client runs.
@@ -215,6 +309,7 @@ async def run() -> None:
         raise RuntimeError("Music voice playback requires at least one STRING_SESSIONS assistant session.")
 
     _attach_waifu_to_music_client(app, aoiwaifu)
+    _install_global_error_safety(app)
     install_text_entities_patch()
     patch_pyrogram_premium_emoji()
 
