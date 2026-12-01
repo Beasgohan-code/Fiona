@@ -25,6 +25,8 @@ from aoiwaifu import STATS_IMG, app, collection, rarity_map, rarity_map2, user_c
 from aoiwaifu.admin.blocklist import get_blocklisted_id_variants, is_user_blocklisted
 from aoiwaifu.unit.aoi_lang import get_effective_lang, tr
 from aoiwaifu.unit.profile_card import build_profile_card
+import logging
+logger = logging.getLogger(__name__)
 
 
 MAX_FEATURED_IMAGE_BYTES = 5 * 1024 * 1024
@@ -338,9 +340,13 @@ async def _resolve_target_user(client: Client, message: Message):
 async def profile_and_stats_handler(client: Client, message: Message):
     lang = await get_effective_lang(message)
     target_user_id, target_username, target_first_name = await _resolve_target_user(client, message)
-    stats, error = await get_user_stats(
-        target_user_id, username=target_username, first_name=target_first_name
-    )
+    try:
+        stats, error = await get_user_stats(
+            target_user_id, username=target_username, first_name=target_first_name
+        )
+    except Exception:
+        logger.warning("get_user_stats failed; answering with a notice", exc_info=True)
+        stats, error = None, "Profile data is unavailable right now — the database could not be reached."
     if error or not stats:
         await reply_panel(message,
             premium_text(tr(error or "Unable to load profile.", lang)),
@@ -405,4 +411,8 @@ async def profile_refresh_callback(client: Client, callback_query: CallbackQuery
         except Exception:
             await edit_panel(callback_query.message, caption, keyboard)
     except Exception:
-        pass
+        logger.warning("profile_refresh callback failed", exc_info=True)
+        try:
+            await callback_query.answer(tr("⚠️ Couldn't refresh the profile right now.", lang))
+        except Exception:
+            pass
