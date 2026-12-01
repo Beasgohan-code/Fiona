@@ -144,3 +144,9 @@ class GuardWiringTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReceiptLogPinTest(unittest.TestCase):
+    def test_private_receipt_log_exists(self):
+        src = open(GUARD_SRC, encoding="utf-8").read()
+        self.assertIn("update: private message from user=", src)

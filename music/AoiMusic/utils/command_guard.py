@@ -45,6 +45,24 @@ def _is_command_text(text: str) -> bool:
 
 
 async def _sender_less_command_guard(client, message):
+    # Receipt proof for DM debugging: ANY update from a private chat logs one
+    # line before any other processing — if the bot is truly not hearing a
+    # DM, this line simply never appears; if it appears but nothing else
+    # follows, the failure is downstream (filters/handlers), not delivery.
+    try:
+        chat = getattr(getattr(message, "chat", None), "id", "?")
+        chat_type = str(getattr(getattr(message, "chat", None), "type", "") or "").lower()
+        if "private" in chat_type:
+            user = getattr(getattr(message, "from_user", None), "id", None)
+            text = getattr(message, "text", None) or getattr(message, "caption", None) or ""
+            LOGGER.info(
+                "update: private message from user=%s in chat=%s: %.60r",
+                user,
+                chat,
+                text if isinstance(text, str) else type(text).__name__,
+            )
+    except Exception:
+        pass
     if getattr(message, "from_user", None) is not None:
         raise ContinuePropagation
     text = getattr(message, "text", None) or getattr(message, "caption", None) or ""
