@@ -366,11 +366,19 @@ async def run() -> None:
         # answered nothing for any command while the identical code passed
         # offline, so dump the filter's real internal state once per boot.
         try:
+            import logging as _probe_logging
             import re as _probe_re
 
             import strings as _strings_mod
             from pyrogram.enums import ChatType as _ProbeChatType
             from strings import command as _probe_cmd, get_command as _probe_cmds
+
+            # The probes exercise the matcher on purpose — silence its
+            # per-call INFO logs so boot logs stay readable.
+            _cmd_logger = getattr(_strings_mod, "LOGGER", None)
+            _saved_cmd_level = _cmd_logger.level if _cmd_logger is not None else None
+            if _cmd_logger is not None:
+                _cmd_logger.setLevel(_probe_logging.CRITICAL)
 
             _probe_owner = (getattr(config, "OWNER_ID", None) or [0])[0]
 
@@ -427,7 +435,75 @@ async def run() -> None:
                 _probe_res2 = await _probe_filter.__call__(app, _probe_msg2)
             except Exception as _str_exc:  # noqa: BLE001
                 _probe_res2 = f"ERROR {type(_str_exc).__name__}: {_str_exc}"
+            # Regression probe for the group-0 catch-all that used to swallow
+            # every private command before the music handlers could run.
+            _dm_catchall = "not-registered"
+            try:
+                from pyrogram import ContinuePropagation as _ProbeContinue
+
+                _flow_handlers = [
+                    _h
+                    for _group_handlers in _groups.values()
+                    for _h in _group_handlers
+                    if getattr(getattr(_h, "callback", None), "__module__", "") == "aoiwaifu.modules.owner"
+                    and getattr(getattr(_h, "callback", None), "__name__", "").startswith("owner_flow")
+                ]
+                if _flow_handlers:
+                    from pyrogram.types import (
+                        Chat as _ProbeChatCls,
+                        Message as _ProbeMessageCls,
+                        User as _ProbeUserCls,
+                    )
+
+                    _dm_chat = _ProbeChatCls(client=app, id=_probe_owner, type=_ProbeChatType.PRIVATE)
+                    _dm_user = _ProbeUserCls(
+                        client=app, id=_probe_owner, is_bot=False,
+                        username="selftest_probe", first_name="selftest",
+                    )
+                    _dm_msg = _ProbeMessageCls(
+                        client=app, id=0, from_user=_dm_user, sender_chat=None,
+                        date=datetime.now(timezone.utc), chat=_dm_chat, text="/start",
+                    )
+                    _dm_catchall = None
+                    for _h in _flow_handlers:
+                        try:
+                            _dm_ok = await asyncio.wait_for(_h.check(app, _dm_msg), timeout=5)
+                        except Exception:
+                            continue
+                        if not _dm_ok:
+                            continue
+                        try:
+                            await asyncio.wait_for(_h.callback(app, _dm_msg), timeout=5)
+                            _dm_catchall = False  # completed normally -> blocks the chain
+                        except _ProbeContinue:
+                            _dm_catchall = True  # yields to later handlers -> healthy
+                        except Exception as _exc:  # noqa: BLE001
+                            _dm_catchall = f"error:{type(_exc).__name__}"
+                        break
+                    if _dm_catchall is None:
+                        _dm_catchall = "filter-rejects-probe"
+            except Exception as _dm_exc:  # noqa: BLE001
+                _dm_catchall = f"error:{type(_dm_exc).__name__}"
+
+            try:
+                _maint_fn = getattr(
+                    __import__("AoiMusic.utils.database", fromlist=["is_maintenance"]),
+                    "is_maintenance",
+                    None,
+                )
+                _maintenance = (
+                    bool(await asyncio.wait_for(_maint_fn(), timeout=10))
+                    if _maint_fn is not None
+                    else "unavailable"
+                )
+            except Exception as _maint_exc:  # noqa: BLE001
+                _maintenance = f"error:{type(_maint_exc).__name__}"
+
             _selftest_payload = {
+                "music_plugins_loaded": music_loaded,
+                "collection_plugins_loaded": waifu_loaded,
+                "maintenance_mode": _maintenance,
+                "dm_catchall_pass_through": _dm_catchall,
                 "matched": bool(_probe_res) if isinstance(_probe_res, bool) else _probe_res,
                 "matched_str": _probe_res2,
                 "prefixes": sorted(_probe_filter.prefixes) if getattr(_probe_filter, "prefixes", None) is not None else None,
@@ -447,8 +523,17 @@ async def run() -> None:
                 set_selftest(_selftest_payload)
             except Exception as _selftest_exc:  # noqa: BLE001
                 LOGGER("Nyxa").debug("self-test endpoint unavailable: %s", _selftest_exc)
+            if _cmd_logger is not None and _saved_cmd_level is not None:
+                _cmd_logger.setLevel(_saved_cmd_level)
             LOGGER("Nyxa").warning("SELFTEST command-filter: %s", _selftest_payload)
         except Exception as _probe_exc:  # noqa: BLE001
+            try:
+                _cmd_logger_any = locals().get("_cmd_logger")
+                _saved_cmd_level_any = locals().get("_saved_cmd_level")
+                if _cmd_logger_any is not None and _saved_cmd_level_any is not None:
+                    _cmd_logger_any.setLevel(_saved_cmd_level_any)
+            except Exception:  # noqa: BLE001
+                pass
             LOGGER("Nyxa").warning(
                 "SELFTEST command-filter could not run: %s: %s",
                 type(_probe_exc).__name__,

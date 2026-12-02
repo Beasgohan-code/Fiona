@@ -4,9 +4,16 @@ The health server runs alongside the Telegram clients in the same process.
 It exposes separate liveness/readiness checks and can optionally self-ping its
 public liveness URL when the deployment provides one. Self-pinging is best-effort
 and never substitutes for an always-on hosting plan.
+
+/selftest renders the boot-time command-filter self-test recorded by merged.py
+as a small dark HTML status page (an overall HEALTHY/DEGRADED badge plus every
+recorded field). Add ``?format=json`` to get the raw snapshot instead — useful
+for scripts and uptime probes. The page only ever contains public, non-secret
+values; it is safe to open without authenticating.
 """
 from __future__ import annotations
 
+import html
 import json
 import logging
 import os
@@ -15,7 +22,7 @@ import time
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import parse_qs, urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 
 log = logging.getLogger("nyxa.keepalive")
@@ -169,7 +176,125 @@ def _selftest_snapshot() -> dict[str, Any]:
         payload = _selftest_payload
     if not payload:
         return {"ok": False, "status": "selftest not recorded yet"}
-    return {"ok": True, **payload}
+    return {
+        "ok": True,
+        "uptime_seconds": round(time.monotonic() - _started_at, 1),
+        **payload,
+    }
+
+
+_SELFTEST_MUST_PASS = (
+    "matched",
+    "matched_str",
+    "start_plugin_handlers",
+    "dm_catchall_pass_through",
+)
+
+
+def _selftest_verdict(snapshot: dict[str, Any]) -> tuple[str, str]:
+    """Overall (level, label) for the /selftest page."""
+    if not snapshot.get("ok"):
+        return ("warning", "AWAITING BOOT SELF-TEST")
+    failing = [key for key in _SELFTEST_MUST_PASS if snapshot.get(key) is not True]
+    if failing:
+        return ("warning", "DEGRADED — " + ", ".join(failing))
+    return ("ok", "HEALTHY")
+
+
+_SELFTEST_KEY_ROWS = (
+    ("matched", "Matcher — plain /start probe"),
+    ("matched_str", "Matcher — Str-typed probe"),
+    ("start_plugin_handlers", "/start plugin registered"),
+    ("dm_catchall_pass_through", "DM quick-action catch-all yields to commands"),
+    ("handlers", "Handlers registered (total)"),
+    ("languages", "Language tables loaded"),
+    ("prefixes", "Command prefixes"),
+    ("start_cmds", "START_COMMAND (en)"),
+    ("me_username", "Bot username"),
+    ("lang_of_owner", "Owner chat language"),
+    ("maintenance_mode", "Maintenance mode"),
+    ("music_plugins_loaded", "Music plugins loaded"),
+    ("collection_plugins_loaded", "Collection plugins loaded"),
+    ("uptime_seconds", "Uptime (seconds)"),
+    ("recorded_at", "Recorded at"),
+)
+
+def _selftest_cell(key: str, value: Any) -> str:
+    if value is True:
+        return '<span class="pill ok">pass</span>'
+    if value is False:
+        return '<span class="pill bad">fail</span>'
+    if isinstance(value, list):
+        rendered = ", ".join(html.escape(str(item)) for item in value)
+    else:
+        rendered = html.escape(str(value))
+    return f"<code>{rendered}</code>"
+
+
+def _selftest_html(snapshot: dict[str, Any]) -> str:
+    level, label = _selftest_verdict(snapshot)
+    rows = "\n".join(
+        f"<tr><th scope='row'>{html.escape(title)}</th><td>{_selftest_cell(key, snapshot.get(key, '—'))}</td></tr>"
+        for key, title in _SELFTEST_KEY_ROWS
+    )
+    raw_json = html.escape(json.dumps(snapshot, indent=2, sort_keys=True, default=str))
+    recorded = html.escape(str(snapshot.get("recorded_at") or "not recorded yet"))
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-store">
+<title>Nyxa · Boot self-test</title>
+<style>
+  :root {{ color-scheme: dark; }}
+  * {{ box-sizing: border-box; }}
+  body {{ margin: 0; padding: 32px 16px 48px; background: #0d1017; color: #e6e9ef;
+         font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }}
+  main {{ max-width: 860px; margin: 0 auto; }}
+  header {{ display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 8px; }}
+  h1 {{ font-size: 20px; margin: 0; letter-spacing: .02em; }}
+  .sub {{ color: #8b93a7; font-size: 13px; margin: 4px 0 20px; }}
+  .badge {{ font-weight: 700; letter-spacing: .08em; border-radius: 999px; padding: 6px 16px;
+           font-size: 12px; border: 1px solid; }}
+  .badge.ok {{ color: #34d399; border-color: #14532d; background: #052e1a; }}
+  .badge.warning {{ color: #fbbf24; border-color: #78350f; background: #2a1a05; }}
+  table {{ width: 100%; border-collapse: collapse; background: #131826; border: 1px solid #232a3d;
+          border-radius: 12px; overflow: hidden; }}
+  th, td {{ padding: 10px 14px; text-align: left; border-bottom: 1px solid #1e2536; font-size: 13.5px; }}
+  tr:last-child th, tr:last-child td {{ border-bottom: none; }}
+  th {{ color: #9aa4bf; font-weight: 600; width: 58%; }}
+  code {{ color: #c9d4ff; background: #0d1017; border: 1px solid #232a3d; border-radius: 6px;
+         padding: 2px 6px; word-break: break-word; }}
+  .pill {{ border-radius: 6px; padding: 2px 10px; font-size: 12px; font-weight: 700; }}
+  .pill.ok {{ color: #34d399; background: #052e1a; }}
+  .pill.bad {{ color: #f87171; background: #2d0a0a; }}
+  details {{ margin-top: 18px; background: #131826; border: 1px solid #232a3d; border-radius: 12px; }}
+  summary {{ cursor: pointer; padding: 12px 14px; color: #9aa4bf; font-size: 13px; }}
+  pre {{ margin: 0; padding: 14px; overflow: auto; font-size: 12px; color: #c9d4ff; }}
+  footer {{ margin-top: 18px; color: #5b6478; font-size: 12px; }}
+  a {{ color: #8ab4ff; }}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>⚙️ Nyxa · Boot self-test</h1>
+    <span class="badge {level}">{html.escape(label)}</span>
+  </header>
+  <p class="sub">Recorded at process boot · read-only · no secrets · add <code>?format=json</code> for raw JSON.</p>
+  <table>
+{rows}
+  </table>
+  <details>
+    <summary>Full JSON payload</summary>
+    <pre>{raw_json}</pre>
+  </details>
+  <footer>Recorded at {recorded}. A healthy boot shows HEALTHY with all green pills; anything else means the deployed process cannot serve DM commands — check the <code>COLLECTION/MUSIC MODULES FAILED TO LOAD</code> lines first.</footer>
+</main>
+</body>
+</html>
+"""
 
 
 def set_ready(ready: bool = True) -> None:
@@ -279,6 +404,14 @@ class _Handler(BaseHTTPRequestHandler):
         if path == "/":
             body = b"Nyxa is running\n"
             content_type = "text/plain; charset=utf-8"
+        elif path == "/selftest":
+            query = parse_qs(urlsplit(self.path).query)
+            if (query.get("format") or [""])[0].lower() == "json":
+                body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+                content_type = "application/json; charset=utf-8"
+            else:
+                body = _selftest_html(payload).encode("utf-8")
+                content_type = "text/html; charset=utf-8"
         else:
             body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
             content_type = "application/json; charset=utf-8"

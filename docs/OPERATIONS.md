@@ -15,12 +15,17 @@ line to search for. The bot is deployed from the `arena/080bb1b2-fiona` branch.
 3. `/health` on the service URL returns 200 only when the bot client **and**
    the assistant session are connected and startup completed; otherwise it
    returns 503 with the reason in JSON. `/live` only says the process is up.
-4. `/selftest` returns the boot-time command-filter self-test as JSON (what
-   the deployed process loaded: languages, `START_COMMAND` list, prefixes,
-   registered handler count, whether the /start plugin registered, the
-   language stored for the owner's chat, regex probe). When DM commands are
-   silent for no visible reason, this endpoint is the single decisive thing
-   to paste into a debug report.
+4. `/selftest` renders the boot-time self-test as a small dark status page
+   (overall HEALTHY/DEGRADED badge, every recorded field, collapsible raw
+   JSON). Add `?format=json` for the machine-readable snapshot: languages,
+   `START_COMMAND` list, prefixes, handler count, /start plugin registration,
+   owner-chat language, regex probe, plugin counts (`music_plugins_loaded`,
+   `collection_plugins_loaded`), `maintenance_mode`, `uptime_seconds`, and
+   `dm_catchall_pass_through` — the live regression probe for the group-0
+   catch-all bug (must be `true`; anything else means DMs are being swallowed
+   before the music command handlers run). Content is public and non-secret;
+   when DM commands are silent for no visible reason this is the single
+   decisive thing to look at.
 
 ## "Commands are dead in DM" — triage by log line
 
@@ -36,7 +41,7 @@ Search the logs bottom-up after the last restart:
 | `is_maintenance failed (%s); treating as not under maintenance` | Mongo hiccup at filter time (commands still work — fail-open) | Check Atlas latency; usually self-heals. |
 | A DM reply shows a **maintenance notice** | Maintenance mode is ON — only the owner bypasses it | Clear the `{"on_off": 1}` doc in the `onoffdb` collection (or run `/maintenance` as sudo). |
 | `409 Conflict` | Two instances polling the same token | Restart the service; make sure no second deployment of the same repo is running. |
-| Group commands answer, **DM commands are dead** (guard logs the DM, matcher never fires) | A group-0 handler registered before the music plugins is consuming every private text message. The collection-side `owner_flow_message` quick-action flow used to do exactly that (pyrogram runs the first matching group-0 handler, then stops the group-0 chain) | Fixed: the quick-action flow now raises `ContinuePropagation` for anything it does not own (non-owner sender, no pending state, command-looking text). If this symptom ever returns, grep `aoiwaifu/modules/owner.py` for handlers matching `filters.private & filters.text` and apply the same rule. |
+| Group commands answer, **DM commands are dead** (matcher never fires for DMs) | A group-0 handler registered before the music plugins is consuming every private text message. The collection-side `owner_flow_message` quick-action flow used to do exactly that (pyrogram runs the first matching group-0 handler, then stops the group-0 chain) | Check `/selftest` first: `dm_catchall_pass_through: false` (or an error string) means it regressed. The fix raises `ContinuePropagation` for anything the flow does not own (non-owner sender, no pending state, command-looking text). If the symptom ever returns, grep `aoiwaifu/modules/owner.py` for handlers matching `filters.private & filters.text` and apply the same rule. |
 | User sees **`⚠️ Something went wrong on my side`** | A command handler raised (Mongo hiccup, bug) — Nyxa's catch-all replies with one line instead of silence | Find `Unhandled exception in …` in the logs with a full traceback; fix the underlying handler path. This replaces the old silent dead-end for every music and collection command. |
 | `ChatWriteForbidden` / `ChannelPrivate` | Bot lacks permission in that chat — DM/group reply blocked by Telegram, not by code | Fix permissions; nothing to deploy. |
 

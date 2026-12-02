@@ -108,6 +108,67 @@ class KeepAliveTests(unittest.TestCase):
                 ("https://nyxa.example.test/live", "public"),
             )
 
+    def test_selftest_renders_html_page_by_default(self):
+        implementation = keep_alive._IMPLEMENTATION
+        with implementation._state_lock:
+            previous = implementation._selftest_payload
+            implementation._selftest_payload = {
+                "matched": True,
+                "matched_str": True,
+                "start_plugin_handlers": True,
+                "dm_catchall_pass_through": True,
+                "handlers": 451,
+                "recorded_at": "2026-12-02T00:00:00+00:00",
+            }
+        server = keep_alive.start_server(host="127.0.0.1", port=0)
+        base_url = f"http://127.0.0.1:{server.server_address[1]}"
+        try:
+            with urlopen(f"{base_url}/selftest", timeout=2) as response:
+                self.assertEqual(response.status, 200)
+                self.assertIn("text/html", response.headers["Content-Type"])
+                body = response.read().decode("utf-8")
+            self.assertIn("Boot self-test", body)
+            self.assertIn("HEALTHY", body)
+            self.assertIn("dm_catchall_pass_through", body)
+
+            with urlopen(f"{base_url}/selftest?format=json", timeout=2) as response:
+                self.assertEqual(response.status, 200)
+                self.assertIn("application/json", response.headers["Content-Type"])
+                payload = json.load(response)
+            self.assertTrue(payload["ok"])
+            self.assertTrue(payload["dm_catchall_pass_through"])
+            self.assertEqual(payload["handlers"], 451)
+            self.assertIn("uptime_seconds", payload)
+        finally:
+            keep_alive.stop_server(server)
+            with implementation._state_lock:
+                implementation._selftest_payload = previous
+
+    def test_selftest_html_escapes_payload_and_flags_degraded(self):
+        implementation = keep_alive._IMPLEMENTATION
+        with implementation._state_lock:
+            previous = implementation._selftest_payload
+            implementation._selftest_payload = {
+                "matched": False,
+                "matched_str": False,
+                "start_plugin_handlers": False,
+                "dm_catchall_pass_through": "<script>alert(1)</script>",
+                "me_username": "<img onerror=x>",
+                "recorded_at": "2026-12-02T00:00:00+00:00",
+            }
+        server = keep_alive.start_server(host="127.0.0.1", port=0)
+        base_url = f"http://127.0.0.1:{server.server_address[1]}"
+        try:
+            with urlopen(f"{base_url}/selftest", timeout=2) as response:
+                body = response.read().decode("utf-8")
+            self.assertIn("DEGRADED", body)
+            self.assertNotIn("<script>alert(1)</script>", body)
+            self.assertNotIn("<img onerror=x>", body)
+        finally:
+            keep_alive.stop_server(server)
+            with implementation._state_lock:
+                implementation._selftest_payload = previous
+
     def test_self_ping_start_delay_defaults_and_parsing(self):
         implementation = keep_alive._IMPLEMENTATION
         with patch.dict(os.environ):
