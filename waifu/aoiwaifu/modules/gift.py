@@ -18,8 +18,9 @@ from aoiwaifu.unit.rich_ui import (
 #   - Purpose: Manages character gifting (/gift) between users and records
 #     temporary in-memory gift logs (non-Mongo) for the VIP Admin Panel.
 #   - Components: gift command handler, confirm/cancel callback, auto_cancel_gift,
-#     _announce_gift (public gift card + receiver DM with a 'Say thanks' button,
-#     delivered by on_gift_thanks; nothing persisted).
+#     _announce_gift (private receiver DM with a 'Say thanks' button, delivered by
+#     on_gift_thanks; nothing persisted). The public 'Gift delivered!' card is the
+#     confirmation message edited in place — no separate card is posted to the chat.
 #   - Roots / Routes:
 #       * Command: /gift <character_id> (reply to recipient)
 #       * Callbacks: confirm_gift, cancel_gift
@@ -205,25 +206,24 @@ async def on_callback_query(client, callback_query):
         # Gift history is intentionally not persisted; this preserves the existing privacy policy.
         pending_gifts.pop((sender_id, receiver_id), None)
         await callback_query.answer(tr('Gift sent successfully!', lang))
-        confirmation = rich_card(
-            'Gift sent',
-            f"<b>{html.escape(str(gift_character.get('name', 'Unknown')))}</b> was added to "
-            f"<b>{html.escape(str(gift_item.get('receiver_first_name') or 'your friend'))}</b>'s collection.",
-            '🎁',
+        # Celebrate by EDITING the confirmation into the public 'Gift
+        # delivered!' card — no separate card is posted to the chat.
+        msg = getattr(callback_query, 'message', None)
+        group_caption, _dm_caption, group_keyboard, _dm_keyboard = _gift_delivery_cards(
+            gift_item, gift_character, sender_id, receiver_id
         )
         # Media card: only the caption can be edited — the rich/text lane
         # blanks the caption on media messages.
-        msg = getattr(callback_query, 'message', None)
         if msg is not None and (getattr(msg, 'video', None) is not None or getattr(msg, 'photo', None) is not None):
-            if not await edit_media_caption(msg, tr(confirmation, lang), reply_markup=None):
-                await edit_panel(callback_query.message, tr(confirmation, lang), reply_markup=None)
+            if not await edit_media_caption(msg, tr(group_caption, lang), reply_markup=group_keyboard):
+                await edit_panel(callback_query.message, tr(group_caption, lang), reply_markup=group_keyboard)
         else:
-            await edit_panel(callback_query.message, tr(confirmation, lang), reply_markup=None)
-        # Celebrate the delivery — group card + receiver DM. Never persisted.
+            await edit_panel(callback_query.message, tr(group_caption, lang), reply_markup=group_keyboard)
+        # ...and the receiver still gets their private delivery card.
         try:
             await _announce_gift(client, callback_query, gift_item, gift_character, receiver_id)
         except Exception:
-            logger.warning('Gift announcement failed (gift was already transferred).', exc_info=True)
+            logger.warning('Gift receiver DM failed (gift was already transferred).', exc_info=True)
     else:
         pending_gifts.pop((sender_id, receiver_id), None)
         await callback_query.answer(tr('Gift cancelled.', lang))
@@ -246,51 +246,30 @@ _GIFT_FLAVOR_LINES = (
 )
 
 
-async def _announce_gift(client, callback_query, gift_item, gift_character, receiver_id):
-    """Celebrate a completed transfer.
-
-    Posts a rich gift card in the chat where the gift was confirmed and DMs
-    the receiver a private 'you've been gifted' card with the same media.
-    Both sends are best effort — a failed announcement never fails (or
-    rolls back) the transfer. Nothing is persisted (gift-history privacy
-    policy unchanged). The flavor line is picked deterministically from the
-    character id so the same card always renders the same footer.
-    """
-    lang = await get_effective_lang(callback_query)
-    sender = getattr(callback_query, 'from_user', None)
-    sender_id = getattr(sender, 'id', None)
-    sender_name = html.escape(str(gift_item.get('sender_first_name') or 'A collector'))
-    receiver_name = html.escape(str(gift_item.get('receiver_first_name') or 'friend'))
-    receiver_id = int(receiver_id)
-
+def _gift_delivery_parts(gift_item, gift_character, sender_id, receiver_id):
+    """Shared fragments for the public and private delivery cards."""
     name = str(gift_character.get('name') or 'Unknown')
     anime = str(gift_character.get('anime') or 'Unknown')
     rarity = str(gift_character.get('rarity') or '?')
     cid = str(gift_character.get('id') or '?')
-    vid_url = gift_character.get('vid_url')
-    img_url = gift_character.get('img_url')
     flavor = _GIFT_FLAVOR_LINES[sum(bytearray(cid.encode('utf-8'))) % len(_GIFT_FLAVOR_LINES)]
+    sender_name = html.escape(str(gift_item.get('sender_first_name') or 'A collector'))
+    receiver_name = html.escape(str(gift_item.get('receiver_first_name') or 'friend'))
 
     if sender_id is not None:
         from_line = f"🎁 <b>From</b> · <a href='tg://user?id={int(sender_id)}'>{sender_name}</a>"
     else:
         from_line = f"🎁 <b>From</b> · {sender_name}"
-    to_line = f"💌 <b>To</b> · <a href='tg://user?id={receiver_id}'>{receiver_name}</a>"
+    to_line = f"💌 <b>To</b> · <a href='tg://user?id={int(receiver_id)}'>{receiver_name}</a>"
+    return name, anime, rarity, cid, flavor, from_line, to_line
 
-    keyboard = InlineKeyboardMarkup([[
-        premium_button('See collection', emoji='USERS_GROUP', style='PRIMARY',
-                       switch_inline_query_current_chat=f'collection.{receiver_id}'),
-    ]])
-    dm_buttons = [premium_button('My collection', emoji='USERS_GROUP', style='PRIMARY',
-                                 switch_inline_query_current_chat=f'collection.{receiver_id}')]
-    if sender_id is not None:
-        dm_buttons.append(
-            premium_button('Say thanks', emoji='GIFT', style='SUCCESS',
-                           callback_data=f'giftthanks:{int(sender_id)}:{cid}')
-        )
-    dm_keyboard = InlineKeyboardMarkup([dm_buttons])
 
-    group_caption = character_info_card(
+def _gift_delivery_cards(gift_item, gift_character, sender_id, receiver_id):
+    """Build (public_caption, dm_caption, public_keyboard, dm_keyboard)."""
+    name, anime, rarity, cid, flavor, from_line, to_line = _gift_delivery_parts(
+        gift_item, gift_character, sender_id, receiver_id
+    )
+    public_caption = character_info_card(
         name, anime, rarity, cid,
         heading='Gift delivered!',
         heading_icon='🎁',
@@ -304,24 +283,49 @@ async def _announce_gift(client, callback_query, gift_item, gift_character, rece
         extra_lines=[from_line],
         footer=f"<i>Open /waifu — <b>{html.escape(name)}</b> is yours now 💝</i>",
     )
+    public_keyboard = InlineKeyboardMarkup([[
+        premium_button('See collection', emoji='USERS_GROUP', style='PRIMARY',
+                       switch_inline_query_current_chat=f'collection.{int(receiver_id)}'),
+    ]])
+    dm_buttons = [premium_button('My collection', emoji='USERS_GROUP', style='PRIMARY',
+                                 switch_inline_query_current_chat=f'collection.{int(receiver_id)}')]
+    if sender_id is not None:
+        dm_buttons.append(
+            premium_button('Say thanks', emoji='GIFT', style='SUCCESS',
+                           callback_data=f'giftthanks:{int(sender_id)}:{cid}')
+        )
+    dm_keyboard = InlineKeyboardMarkup([dm_buttons])
+    return public_caption, dm_caption, public_keyboard, dm_keyboard
 
-    async def _send(chat_id, caption, markup):
-        if vid_url:
-            await send_media_panel(client, chat_id=chat_id, video=vid_url, caption=caption, reply_markup=markup)
-        elif img_url:
-            await send_media_panel(client, chat_id=chat_id, photo=img_url, caption=caption, reply_markup=markup)
-        else:
-            await send_panel(client, chat_id, caption, reply_markup=markup)
 
-    msg = getattr(callback_query, 'message', None)
-    chat_id = getattr(getattr(msg, 'chat', None), 'id', None)
-    if chat_id:
-        try:
-            await _send(chat_id, tr(group_caption, lang), keyboard)
-        except Exception:
-            logger.warning('Gift group announcement failed for chat %s', chat_id, exc_info=True)
+async def _announce_gift(client, callback_query, gift_item, gift_character, receiver_id):
+    """DM the receiver their private 'a gift arrived' card (best effort).
+
+    The public card is no longer posted as a new message — the confirm edit
+    turns the confirmation message into it. The receiver keeps a private copy
+    so they learn about the gift without watching the group. A failed DM
+    never fails (or rolls back) the transfer. Nothing is persisted
+    (gift-history privacy policy unchanged). The flavor line is picked
+    deterministically from the character id so the card always renders the
+    same footer.
+    """
+    lang = await get_effective_lang(callback_query)
+    sender = getattr(callback_query, 'from_user', None)
+    sender_id = getattr(sender, 'id', None)
+    receiver_id = int(receiver_id)
+
+    _, dm_caption, _, dm_keyboard = _gift_delivery_cards(
+        gift_item, gift_character, sender_id, receiver_id
+    )
+    vid_url = gift_character.get('vid_url')
+    img_url = gift_character.get('img_url')
     try:
-        await _send(receiver_id, tr(dm_caption, lang), dm_keyboard)
+        if vid_url:
+            await send_media_panel(client, chat_id=receiver_id, video=vid_url, caption=tr(dm_caption, lang), reply_markup=dm_keyboard)
+        elif img_url:
+            await send_media_panel(client, chat_id=receiver_id, photo=img_url, caption=tr(dm_caption, lang), reply_markup=dm_keyboard)
+        else:
+            await send_panel(client, receiver_id, tr(dm_caption, lang), reply_markup=dm_keyboard)
     except Exception:
         logger.info('Gift DM to %s failed (user may have DMs closed)', receiver_id)
 
