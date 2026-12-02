@@ -2,9 +2,12 @@
 
 from aoiwaifu.unit.rich_ui import (
     send_media_panel,
-    edit_notice,
+    edit_panel,
+    edit_media_caption,
     premium_text,
     reply_notice,
+    reply_panel,
+    rich_card,
     rich_showcase_panel,
     premium_button,
 )
@@ -125,12 +128,94 @@ def _uploaded_character_panel(
     return premium_text(rich_showcase_panel("NEW CHARACTER UPLOADED", body, pe("NEW_BADGE")))
 
 
-WRONG_FORMAT_TEXT = (
-    "Wrong ❌ format... eg. /gupload reply to photo muzan-kibutsuji Demon-slayer 3\n\n"
-    "Format: /gupload <character-name> <anime-name> <rarity-number>\n\n"
-    "Rarity numbers:\n"
-    + "\n".join(f"{number}. {name}" for number, name in rarity_map.items())
-)
+def _rarity_index_text() -> str:
+    return "\n".join(f"<code>{number:>2}</code> · {html.escape(name)}" for number, name in rarity_map.items())
+
+
+def gupload_format_card() -> str:
+    """Usage card for /gupload — shows syntax, an example, and the rarity index."""
+    return rich_card(
+        "Character upload",
+        "Reply to the character media with:\n"
+        "<code>/gupload &lt;name&gt; &lt;anime&gt; &lt;rarity&gt;</code>\n\n"
+        "<b>Example</b>\n"
+        "<code>/gupload muzan-kibutsuji demon-slayer 14</code>\n\n"
+        "<b>Rarity numbers</b>\n"
+        + _rarity_index_text(),
+        "🎴",
+    )
+
+
+def host_prompt_card(name, anime, user_id, user_name, *, footer: str) -> str:
+    """Shared 'choose an upload host' prompt for /gupload and /addchar."""
+    return rich_card(
+        "Choose an upload host",
+        f"<b>{html.escape(str(name))}</b> · {html.escape(str(anime))}\n"
+        f"From: <a href='tg://user?id={int(user_id)}'>{html.escape(str(user_name or 'Admin'))}</a>\n\n"
+        f"{footer}",
+        "📤",
+    )
+
+
+def upload_progress_card(name, anime, provider_name, media_type) -> str:
+    return rich_card(
+        "Uploading character",
+        f"<b>{html.escape(str(name))}</b> · {html.escape(str(anime))}\n"
+        f"Host: <b>{html.escape(str(provider_name))}</b> · Type: <b>{html.escape(str(media_type))}</b>\n"
+        "<i>Downloading media and posting to the character channel…</i>",
+        "⏳",
+    )
+
+
+def character_added_card(character_id, name, anime, rarity, host_label=None, *, channel=None) -> str:
+    """Success card shared by /add, /gupload, and the review workflow."""
+    lines = [
+        f"<b>ID</b> · <code>#{html.escape(str(character_id))}</code>",
+        f"<b>Name</b> · <b>{html.escape(str(name))}</b>",
+        f"<b>Anime</b> · {html.escape(str(anime))}",
+        f"<b>Rarity</b> · {html.escape(str(rarity))}",
+    ]
+    if host_label:
+        lines.append(f"<b>Host</b> · {html.escape(str(host_label))}")
+    if channel is not None:
+        lines.append(f"<b>Posted in</b> · <code>{html.escape(str(channel))}</code>")
+    return rich_card("Character added", "\n".join(lines), "✅")
+
+
+def upload_failed_card(detail) -> str:
+    return rich_card("Upload failed", html.escape(str(detail or "Unknown error.")), "❌")
+
+
+async def edit_channel_card(message, caption, reply_markup=None, *, media_url=None) -> bool:
+    """Edit a channel submission card in place.
+
+    Media messages blank their caption through the rich/text lane, so native
+    media always starts with the caption edit (same contract as gift
+    deliveries). Posts made through the rich lane (``<img>`` embeds) are not
+    native media, so those rebuild the rich content with the same image
+    re-attached; the plain panel edit is the last resort.
+    """
+    is_media = any(
+        getattr(message, attr, None) is not None
+        for attr in ("video", "photo", "animation", "document")
+    )
+    if is_media:
+        if await edit_media_caption(message, caption, reply_markup=reply_markup):
+            return True
+        return await edit_panel(message, caption, reply_markup=reply_markup)
+    if media_url:
+        try:
+            from AoiMusic.utils.rich_msg import edit_rich
+
+            chat = getattr(message, "chat", None)
+            chat_id = getattr(chat, "id", None)
+            if chat_id is not None:
+                body = f'<img src="{html.escape(str(media_url), quote=True)}"/>' + premium_text(caption)
+                if await edit_rich(chat_id, message.id, body, reply_markup=reply_markup):
+                    return True
+        except Exception:
+            pass
+    return await edit_panel(message, caption, reply_markup=reply_markup)
 
 
 async def find():
@@ -379,7 +464,10 @@ async def add_character_command(client, message):
                 parse_mode="html",
             )
             await collection.insert_one(character)
-            await reply_notice(message, tr(f"Character {name} added as ID {available_id}.", lang))
+            await reply_panel(
+                message,
+                character_added_card(available_id, name, anime, rarity, channel=CHARA_CHANNEL_ID),
+            )
         except Exception as exc:
             await reply_notice(message, f"Character add failed: {html.escape(format_character_upload_error(exc))}")
 
@@ -389,7 +477,10 @@ async def add_character_command(client, message):
 async def find_next_id_cmd(client, message):
     lang = await get_effective_lang(message)
     available_id = await find()
-    await reply_notice(message, tr(f"Next available character ID: <code>{available_id}</code>", lang))
+    await reply_panel(
+        message,
+        rich_card("Next character ID", f"<code>#{html.escape(str(available_id))}</code>", "🔎"),
+    )
 
 
 def _prune_pending_uploads() -> None:
@@ -414,11 +505,14 @@ async def _finish_upload(client, status_message, pending, provider: str, lang: s
     path = None
     provider_name = {"imgbb": "ImgBB", "catbox": "Catbox", "endtrz": "Endtrz"}.get(provider, "Catbox")
     try:
-        await edit_notice(
+        await edit_panel(
             status_message,
-            f"Downloading media, then uploading to {provider_name}…",
-            emoji="⏳",
-            title="Character upload",
+            upload_progress_card(
+                pending["name"],
+                pending["anime"],
+                provider_name,
+                _media_type_label(pending.get("source_message")),
+            ),
             reply_markup=None,
         )
         path = await pending["source_message"].download()
@@ -454,24 +548,24 @@ async def _finish_upload(client, status_message, pending, provider: str, lang: s
             parse_mode="html",
         )
         await collection.insert_one(character)
-        await edit_notice(
+        await edit_panel(
             status_message,
-            f"<b>Name:</b> {html.escape(pending['name'])}\n"
-            f"<b>Anime:</b> {html.escape(pending['anime'])}\n"
-            f"<b>Character ID:</b> <code>{available_id}</code>\n"
-            f"<b>Rarity:</b> {html.escape(str(pending['rarity']))}\n"
-            f"<b>Image host:</b> {provider_name}\n"
-            f"<b>Sent to:</b> <code>{html.escape(str(CHARA_CHANNEL_ID))}</code>",
-            emoji="✅",
-            title="Character added",
+            character_added_card(
+                available_id,
+                pending["name"],
+                pending["anime"],
+                pending["rarity"],
+                provider_name,
+                channel=CHARA_CHANNEL_ID,
+            ),
+            reply_markup=None,
         )
     except Exception as exc:
         try:
-            await edit_notice(
+            await edit_panel(
                 status_message,
-                f"Upload failed.\n{html.escape(format_character_upload_error(exc))}",
-                emoji="❌",
-                title="Character upload",
+                upload_failed_card(format_character_upload_error(exc)),
+                reply_markup=None,
             )
         except Exception:
             pass
@@ -500,7 +594,7 @@ async def ul_main(client, message):
 
     args = (message.text or "").split()
     if len(args) != 4:
-        await reply_notice(message, tr(WRONG_FORMAT_TEXT, lang))
+        await reply_panel(message, gupload_format_card())
         return
 
     character_name = args[1].replace("-", " ").title()
@@ -508,7 +602,7 @@ async def ul_main(client, message):
     try:
         rarity_number = int(args[3])
     except ValueError:
-        await reply_notice(message, tr(WRONG_FORMAT_TEXT, lang))
+        await reply_panel(message, gupload_format_card())
         return
 
     if rarity_number not in rarity_map:
@@ -541,10 +635,15 @@ async def ul_main(client, message):
         "anime": anime,
         "rarity": rarity_map[rarity_number],
     }
-    prompt = await reply_notice(
+    prompt = await reply_panel(
         message,
-        tr("Select upload server:", lang),
-        title="Character image host",
+        host_prompt_card(
+            character_name,
+            anime,
+            message.from_user.id,
+            message.from_user.first_name,
+            footer="ImgBB is images-only — videos and GIFs go to Catbox or Endtrz.",
+        ),
         reply_markup=_provider_keyboard(token),
     )
     if not prompt:
@@ -572,7 +671,11 @@ async def choose_upload_provider(client, callback_query):
     if provider == "cancel":
         _pending_uploads.pop(token, None)
         await callback_query.answer("Upload cancelled.")
-        await edit_notice(callback_query.message, "The character upload was cancelled.", emoji="ℹ️")
+        await edit_panel(
+            callback_query.message,
+            rich_card("Upload cancelled", "No media was downloaded or published.", "ℹ️"),
+            reply_markup=None,
+        )
         return
 
     lock = _get_upload_lock()

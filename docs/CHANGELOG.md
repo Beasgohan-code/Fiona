@@ -5,6 +5,16 @@ was unified and released in late November – early December 2026.
 
 ## Unreleased — diagnostics & reliability hardening (2026-12-02)
 
+- **Character upload UI** — /gupload, /addchar and /add now render consistent
+  rich cards: usage cards with syntax/example/rarity index, a shared upload-host
+  picker with the pending character preview, upload-progress card, "Character
+  added" success card (ID, rarity, host, channel) and actionable failure cards.
+- **fix(uploads): channel captions no longer blanked** — the rarity-approve and
+  cancel edits on the CHARA channel post now edit the caption lane first
+  (`edit_channel_card`), so the character image stays and the caption is replaced
+  with the "NEW CHARACTER UPLOADED" panel (now including Approved By) instead of
+  degrading to a bare image. Rich-embedded (<img>) posts re-attach the image in
+  the rich lane before falling back to a text-only edit.
 - **fix(dm): group-0 catch-all swallowed every private command** — the collection
   quick-action DM handler (`owner_flow_message`) returned silently for any DM,
   ending the group-0 chain before music handlers ran. It now raises

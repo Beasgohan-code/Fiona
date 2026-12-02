@@ -3,10 +3,10 @@
 from aoiwaifu.unit.rich_ui import (
     send_media_panel,
     edit_panel,
-    notice_card,
     premium_button,
     premium_text,
     reply_notice,
+    reply_panel,
     rich_card,
 )
 import asyncio
@@ -22,19 +22,31 @@ from aoiwaifu import CHARA_CHANNEL_ID, app as ZYRO, collection, db, rarity_map, 
 from aoiwaifu.admin.upload import (
     _uploaded_character_panel,
     character_channel_target_error,
+    edit_channel_card,
     find_available_id,
     format_character_upload_error,
+    host_prompt_card,
+    upload_failed_card,
+    upload_progress_card,
     upload_to_catbox,
     upload_to_endtrz,
     upload_to_imgbb,
 )
 from aoiwaifu.unit.aoi_lang import get_effective_lang, tr, tr_panel
 from aoiwaifu.unit.media_kind import media_kind
-WRONG_FORMAT_TEXT = (
-    "Wrong ❌ format...\n"
-    "eg. /addchar muzan-kibutsuji Demon-slayer\n\n"
-    "Format: /addchar <character-name> <anime-name>"
-)
+
+
+def addchar_format_card() -> str:
+    """Usage card for /addchar — syntax, example, and what happens next."""
+    return rich_card(
+        "Character submission",
+        "Reply to the character media with:\n"
+        "<code>/addchar &lt;name&gt; &lt;anime&gt;</code>\n\n"
+        "<b>Example</b>\n"
+        "<code>/addchar muzan-kibutsuji demon-slayer</code>\n\n"
+        "A moderator picks the rarity when the upload is approved — nothing is added yet.",
+        "📥",
+    )
 upload_collection = db.uploads
 _pending_addchar_uploads = {}
 _addchar_upload_lock = None
@@ -56,6 +68,23 @@ def _prune_addchar_uploads():
 
 
 HOST_LABELS = {"imgbb": "ImgBB", "catbox": "Catbox", "endtrz": "Endtrz"}
+
+
+def _media_type_label_from(source_message) -> str:
+    """PHOTO/VIDEO/GIF for the replied media, detected from message attributes."""
+    if source_message is None:
+        return "PHOTO"
+    if getattr(source_message, "animation", None):
+        return "GIF"
+    if getattr(source_message, "video", None):
+        return "VIDEO"
+    document = getattr(source_message, "document", None)
+    mime = (getattr(document, "mime_type", "") or "").lower() if document else ""
+    if mime == "image/gif":
+        return "GIF"
+    if mime.startswith("video/"):
+        return "VIDEO"
+    return "PHOTO"
 
 
 def _addchar_host_keyboard(token):
@@ -83,7 +112,7 @@ async def request_upload(client, message):
 
     args = (message.text or "").split()
     if len(args) != 3:
-        return await reply_notice(message, tr(WRONG_FORMAT_TEXT, lang))
+        return await reply_panel(message, addchar_format_card())
     if not CHARA_CHANNEL_ID:
         return await reply_notice(
             message,
@@ -103,10 +132,15 @@ async def request_upload(client, message):
         "name": args[1].replace("-", " ").title(),
         "anime": args[2].replace("-", " ").title(),
     }
-    prompt = await reply_notice(
+    prompt = await reply_panel(
         message,
-        tr("Select upload server:", lang),
-        title="Choose an image host",
+        host_prompt_card(
+            args[1].replace("-", " ").title(),
+            args[2].replace("-", " ").title(),
+            message.from_user.id,
+            message.from_user.first_name,
+            footer="ImgBB is images-only — videos and GIFs go to Catbox or Endtrz.",
+        ),
         reply_markup=_addchar_host_keyboard(token),
     )
     if not prompt:
@@ -144,7 +178,7 @@ async def choose_addchar_host(client, callback_query):
         await callback_query.answer("Submission cancelled.")
         await edit_panel(
             callback_query.message,
-            notice_card(tr("The character submission was cancelled.", lang)),
+            rich_card("Submission cancelled", "No media was downloaded or published.", "ℹ️"),
             reply_markup=None,
         )
         return
@@ -168,7 +202,12 @@ async def choose_addchar_host(client, callback_query):
         try:
             await edit_panel(
                 callback_query.message,
-                notice_card(tr("Downloading media and submitting for review…", lang)),
+                upload_progress_card(
+                    pending["name"],
+                    pending["anime"],
+                    HOST_LABELS.get(provider, "Catbox"),
+                    _media_type_label_from(pending.get("source_message")),
+                ),
                 reply_markup=None,
             )
             path = await pending["source_message"].download()
@@ -237,13 +276,19 @@ async def choose_addchar_host(client, callback_query):
 
             await edit_panel(
                 callback_query.message,
-                notice_card(tr("✅ Your request has been submitted successfully!", lang)),
+                rich_card(
+                    "Submitted for review",
+                    f"<b>Name</b> · {html.escape(pending['name'])}\n"
+                    f"<b>Anime</b> · {html.escape(pending['anime'])}\n"
+                    "A moderator picks the rarity — the character goes live once approved.",
+                    "✅",
+                ),
                 reply_markup=None,
             )
         except Exception as exc:
             await edit_panel(
                 callback_query.message,
-                notice_card(tr(f"❌ Request upload failed.\nError: {format_character_upload_error(exc)}", lang)),
+                upload_failed_card(f"Request upload failed.\n{format_character_upload_error(exc)}"),
                 reply_markup=None,
             )
         finally:
@@ -285,7 +330,7 @@ async def approve_upload(client, callback_query):
     await upload_collection.delete_one({"_id": ObjectId(upload_id)})
     requested = upload_data.get("requested_by") or {}
     approver = callback_query.from_user
-    await edit_panel(
+    await edit_channel_card(
         callback_query.message,
         _uploaded_character_panel(
             available_id,
@@ -299,6 +344,7 @@ async def approve_upload(client, callback_query):
             media_type=media_type,
         ),
         reply_markup=None,
+        media_url=str(upload_data.get("img_url") or ""),
     )
     await callback_query.answer(tr("✅ Character approved and added!", lang))
 
@@ -308,17 +354,16 @@ async def approve_upload(client, callback_query):
 async def cancel_upload(client, callback_query):
     lang = await get_effective_lang(callback_query)
     upload_id = callback_query.matches[0].group(1)
+    pending_doc = await upload_collection.find_one({"_id": ObjectId(upload_id)}, {"img_url": 1})
     await upload_collection.delete_one({"_id": ObjectId(upload_id)})
-    await edit_panel(
+    await edit_channel_card(
         callback_query.message,
-        tr_panel(
-            rich_card(
-                "Submission cancelled",
-                f"No character was added. Cancelled by {html.escape(callback_query.from_user.first_name or 'Admin')}.",
-                "❌",
-            ),
-            lang,
+        rich_card(
+            "Submission cancelled",
+            f"No character was added. Cancelled by {html.escape(callback_query.from_user.first_name or 'Admin')}.",
+            "❌",
         ),
         reply_markup=None,
+        media_url=str((pending_doc or {}).get("img_url") or ""),
     )
     await callback_query.answer(tr("❌ Request cancelled.", lang))
