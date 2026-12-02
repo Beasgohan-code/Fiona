@@ -22,6 +22,14 @@ import time
 from datetime import datetime, timedelta
 
 from pyrogram import Client, enums, filters
+try:
+    from pyrogram import ContinuePropagation
+except ImportError:  # pragma: no cover - older pyrogram layouts
+    try:
+        from pyrogram.dispatcher import ContinuePropagation
+    except ImportError:
+        class ContinuePropagation(Exception):
+            pass
 from pyrogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 
 from aoiwaifu import (
@@ -1034,21 +1042,48 @@ async def _resolve_target(raw: str):
     return int(doc["id"]), doc.get("first_name") or f"@{uname}"
 
 
+# Prefixes that mark text as a command rather than owner-flow input.
+_COMMAND_LIKE = ("/", ".", "!", "?", ",", ";", "-", "+", "*")
+
+
+def _looks_like_command(raw: str) -> bool:
+    lowered = (raw or "").lstrip().lower()
+    if not lowered:
+        return False
+    if lowered.startswith(_COMMAND_LIKE):
+        return True
+    first = lowered.split(maxsplit=1)[0]
+    return first == "nyxa"
+
+
 @app.on_message(filters.private & filters.text & ~filters.command(["owner", "panel", "buypremium", "pinfo"]))
 async def owner_flow_message(client: Client, message: Message):
-    """Resolve the pending quick-action target/amount from the owner's next DM."""
+    """Resolve the pending quick-action target/amount from the owner's next DM.
+
+    This handler sits in group 0 and pyrogram breaks out of the group 0
+    handler chain as soon as one handler returns. Returning early for every
+    ordinary DM therefore swallowed the message before any later music
+    command handler could see it — the exact reason DM commands were silent
+    while the same commands worked in groups. Anything this flow cannot act
+    on must raise ContinuePropagation so dispatch keeps looking; only genuine
+    flow input (or its explicit cancel) is consumed."""
     if not message.from_user or not OWNER_ID or int(message.from_user.id) != int(OWNER_ID):
-        return
+        raise ContinuePropagation
     owner_id = int(OWNER_ID)
     state = _QUICK_STATE.get(owner_id)
-    if not state:
-        return
-
     raw = (message.text or "").strip()
+    if not state:
+        raise ContinuePropagation
+
     if raw.lower() in {"cancel", "/cancel"}:
         _QUICK_STATE.pop(owner_id, None)
         await reply_panel(message, rich_card("Cancelled", "Quick action aborted.", "✖️"), parse_mode=enums.ParseMode.HTML)
         return
+
+    if _looks_like_command(raw):
+        # A command typed mid-flow is for the command handlers, not for the
+        # quick-action parser; leave the pending state untouched.
+        raise ContinuePropagation
 
     stage = state.get("stage")
     action = state.get("action")
