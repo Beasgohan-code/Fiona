@@ -13,16 +13,45 @@ users can see before they ever type one. This suite pins three promises:
    (<=100 entries, no duplicates, name/description validity).
 """
 import ast
+import re
 import sys
 import unittest
 from pathlib import Path
-
-import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 import unified_commands as uc  # noqa: E402
+
+
+def _load_en_cmds():
+    """Parse strings/cmds/en.yml without requiring PyYAML.
+
+    The CI unit-test job runs with zero third-party packages, so this test
+    cannot import yaml. The file uses a simple ``KEY : ["a", "b"]`` /
+    ``KEY : value`` shape, which the fallback below parses exactly; where
+    PyYAML is available (local, import-rehearsal) the real parser wins."""
+    path = ROOT / "music" / "strings" / "cmds" / "en.yml"
+    try:
+        import yaml  # type: ignore
+
+        return yaml.safe_load(path.read_text(encoding="utf-8"))
+    except ImportError:
+        commands = {}
+        for raw in path.read_text(encoding="utf-8").splitlines():
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            match = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(.*)$", line)
+            if not match:
+                continue
+            key, value = match.group(1), match.group(2).strip()
+            if value.startswith("["):
+                items = re.findall(r'"([^"]*)"|\'([^\']*)\'', value)
+                commands[key] = [double or single for double, single in items]
+            elif value:
+                commands[key] = value.strip().strip('"').strip("'")
+        return commands
 
 SCAN_ROOTS = ("music", "waifu")
 
@@ -65,7 +94,7 @@ def _menu_names():
 
 def _registered_tokens():
     tokens = set()
-    cmds = yaml.safe_load((ROOT / "music" / "strings" / "cmds" / "en.yml").read_text(encoding="utf-8"))
+    cmds = _load_en_cmds()
 
     def flatten(value):
         if isinstance(value, str):
@@ -94,7 +123,7 @@ class MenuCoverageTests(unittest.TestCase):
         )
 
     def test_every_command_key_reference_exists_in_en_yml(self):
-        cmds = yaml.safe_load((ROOT / "music" / "strings" / "cmds" / "en.yml").read_text(encoding="utf-8"))
+        cmds = _load_en_cmds()
         missing = []
         for file, arg in _iter_command_calls():
             for value in _literal_values(arg):
