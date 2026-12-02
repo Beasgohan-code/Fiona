@@ -45,6 +45,23 @@ Search the logs bottom-up after the last restart:
 | User sees **`⚠️ Something went wrong on my side`** | A command handler raised (Mongo hiccup, bug) — Nyxa's catch-all replies with one line instead of silence | Find `Unhandled exception in …` in the logs with a full traceback; fix the underlying handler path. This replaces the old silent dead-end for every music and collection command. |
 | `ChatWriteForbidden` / `ChannelPrivate` | Bot lacks permission in that chat — DM/group reply blocked by Telegram, not by code | Fix permissions; nothing to deploy. |
 
+## Autoplay keeps not playing the next song
+
+Autoplay discovery runs through the same media API as `/play` (since the
+scraper-based discovery broke from datacenter IPs). Playback itself is unchanged.
+Triage by log line:
+
+| Log line | Meaning | Fix |
+|---|---|---|
+| `[autoplay] chat=… \| discovery pool after mix: 0 candidates` then `after smart search: 0` | No candidates from API or fallback search — media API down/misconfigured | Check `MEDIA_API_URL`/`MEDIA_API_KEY`; `/selftest` shows nothing about this — watch `track() OK via media API` lines for whether /play itself still resolves |
+| `media API /v1/search answered 404; discovery falls back to py_yt` | API has no `/v1/search` route on this deployment | Search falls back to py_yt for the rest of the process; if that also fails autoplay yields nothing (see warning below) |
+| `[autoplay] … NOTHING suitable was found …` | End-to-end discovery failure | Autoplay is on but produced no candidate — check media API + outbound network for Render |
+| `Autoplay failed for chat …` | Exception in the enqueue path | Read the traceback on this line |
+| `autoplay: could not enqueue a suggested track` | DB write failed after a suggestion was picked | Mongo hiccup; check Atlas |
+
+If autoplay is enabled and everything above is green, the next stream_end
+event should enqueue and play the suggested track automatically.
+
 ## Environment variables that must be right
 
 - `OWNER_ID` — numeric Telegram ID of the owner (e.g. `6265999542`). If empty,

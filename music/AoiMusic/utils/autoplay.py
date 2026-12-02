@@ -24,6 +24,7 @@ from py_yt import VideosSearch
 import config
 from AoiMusic.misc import db
 from AoiMusic.utils.database import is_autoplay
+from AoiMusic.utils.formatters import seconds_to_min
 from AoiMusic.utils.stream.queue import put_queue
 
 try:  # py_yt already depends on httpx
@@ -53,6 +54,143 @@ _YT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 # --------------------------------------------------------------------------- #
 def _cfg(name: str, default):
     return getattr(config, name, default)
+
+
+_API_SEARCH_DISABLED = False  # module-level: flipped when /v1/search answers 404
+
+
+def _api_cfg() -> tuple[str, str]:
+    url = (getattr(config, "MEDIA_API_URL", "") or "").strip()
+    key = (getattr(config, "MEDIA_API_KEY", "") or "").strip()
+    return url, key
+
+
+def _api_headers(key: str) -> dict:
+    headers = {"accept": "application/json"}
+    if key:
+        headers["x-api-key"] = key
+    return headers
+
+
+async def _api_search_candidates(query: str, source: str = "search", qbonus: float = 0.0, limit: int = 12) -> List[dict]:
+    """Search candidates through the same media API that powers /play.
+
+    py_yt and raw YouTube scraping are unreliable from datacenter IPs — the
+    bot already resolves /play through the media API, so autoplay discovery
+    goes through it too. Falls back to py_yt in _search when this yields
+    nothing."""
+    global _API_SEARCH_DISABLED
+    url, key = _api_cfg()
+    if _API_SEARCH_DISABLED or not (url and aiohttp is not None):
+        return []
+    try:
+        async with aiohttp.ClientSession(
+            timeout=aiohttp.ClientTimeout(total=8)
+        ) as session:
+            async with session.post(
+                f"{url.rstrip('/')}/v1/search",
+                json={"q": query, "limit": limit},
+                headers=_api_headers(key),
+            ) as resp:
+                if resp.status == 404:
+                    _API_SEARCH_DISABLED = True
+                    LOGGER.warning("autoplay: media API /v1/search answered 404; discovery falls back to py_yt for the rest of this process")
+                    return []
+                if resp.status != 200:
+                    LOGGER.warning("autoplay: media API /v1/search HTTP %s for %r", resp.status, query[:60])
+                    return []
+                payload = await resp.json(content_type=None)
+    except Exception as exc:
+        LOGGER.warning("autoplay: media API search failed for %r (%s: %s)", query[:60], type(exc).__name__, exc)
+        return []
+    out: List[dict] = []
+    for rank, item in enumerate((payload or {}).get("results") or []):
+        if not isinstance(item, dict):
+            continue
+        vidid = item.get("id")
+        try:
+            dur_min = seconds_to_min(int(item.get("duration") or 0))
+        except Exception:
+            dur_min = None
+        cand = _make_candidate(
+            vidid,
+            item.get("title"),
+            dur_min,
+            source,
+            rank,
+            thumb=item.get("thumbnail") or (f"https://i.ytimg.com/vi/{vidid}/hqdefault.jpg" if vidid else None),
+            channel=item.get("channel") or item.get("uploader") or "",
+            qbonus=qbonus,
+        )
+        if cand:
+            out.append(cand)
+    return out
+
+
+async def _fetch_mix_via_api(vidid: str, limit: int = 20) -> List[dict]:
+    """Enumerate the radio/mix for a video through the media API.
+
+    /v1/playlist/info (and /v1/playlist/items for pagination) already holds a
+    signed-in session server-side and walks mixes (RD…) too. Items missing
+    title or duration cannot be scored and are dropped — the smart-search
+    path still fills the pool with fully-formed candidates."""
+    url, key = _api_cfg()
+    if not (url and aiohttp is not None):
+        return []
+    ids: List[dict] = []
+    cursor = None
+    try:
+        async with aiohttp.ClientSession(
+            timeout=aiohttp.ClientTimeout(total=20)
+        ) as session:
+            while len(ids) < limit:
+                if cursor:
+                    payload = {"cursor": cursor, "limit": min(50, limit - len(ids))}
+                    path = "/v1/playlist/items"
+                else:
+                    payload = {"id": f"RD{vidid}", "limit": min(50, limit)}
+                    path = "/v1/playlist/info"
+                async with session.post(
+                    url.rstrip("/") + path,
+                    json=payload,
+                    headers=_api_headers(key),
+                ) as resp:
+                    if resp.status != 200:
+                        LOGGER.debug("autoplay: mix API %s answered %s", path, resp.status)
+                        break
+                    data = await resp.json(content_type=None)
+                if not isinstance(data, dict):
+                    break
+                for item in data.get("videos") or data.get("items") or []:
+                    if isinstance(item, dict) and item.get("available", True):
+                        ids.append(item)
+                pg = data.get("pagination") or {}
+                cursor = pg.get("next_cursor")
+                if not (cursor and pg.get("has_more")):
+                    break
+    except Exception as exc:
+        LOGGER.warning("autoplay: mix API failed for RD%s (%s: %s)", vidid, type(exc).__name__, exc)
+        return []
+    out: List[dict] = []
+    for rank, item in enumerate(ids[:limit]):
+        vid = item.get("id")
+        title = item.get("title")
+        try:
+            dur_min = seconds_to_min(int(item.get("duration") or 0))
+        except Exception:
+            dur_min = None
+        cand = _make_candidate(
+            vid,
+            title,
+            dur_min,
+            "mix",
+            rank,
+            thumb=item.get("thumbnail") or (f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg" if vid else None),
+            channel=item.get("channel") or item.get("uploader") or "",
+        )
+        if cand:
+            out.append(cand)
+    return out
 
 
 def _limits() -> Tuple[int, int]:
@@ -416,6 +554,10 @@ def _yt_text(node) -> str:
 
 
 async def _fetch_mix(vidid: str) -> List[dict]:
+    api_items = await _fetch_mix_via_api(vidid)
+    if api_items:
+        LOGGER.info("[autoplay] mix via media API: %d candidates for RD%s", len(api_items), vidid)
+        return api_items
     payload = {
         "context": {
             "client": {
@@ -461,6 +603,9 @@ async def _fetch_mix(vidid: str) -> List[dict]:
 # Source 2 / 3: YouTube search
 # --------------------------------------------------------------------------- #
 async def _search(query: str, source: str = "search", qbonus: float = 0.0) -> List[dict]:
+    api_hits = await _api_search_candidates(query, source=source, qbonus=qbonus)
+    if api_hits:
+        return api_hits
     try:
         res = await asyncio.wait_for(VideosSearch(query, limit=15).next(), timeout=15)
     except Exception as exc:
@@ -598,6 +743,7 @@ async def get_relative_suggestions(
         except Exception as exc:
             LOGGER.warning("relative_suggestions: YouTube Mix failed (%s: %s)", type(exc).__name__, exc)
 
+    LOGGER.info("[autoplay] chat=%s | discovery pool after mix: %d candidates", chat_id, len(pool))
     picks = _pick_top_k(pool, ctx, k=count)
     if len(picks) >= count:
         return [_format_candidate_dict(c) for c in picks[:count]]
@@ -609,6 +755,7 @@ async def get_relative_suggestions(
             *[_search(q, qbonus=max(0.0, 1.5 - 0.5 * i)) for i, q in enumerate(queries)]
         )
         pool = _merge([pool] + list(batches))
+        LOGGER.info("[autoplay] chat=%s | discovery pool after smart search: %d candidates", chat_id, len(pool))
         picks = _pick_top_k(pool, ctx, k=count)
         if len(picks) >= count:
             return [_format_candidate_dict(c) for c in picks[:count]]
@@ -662,6 +809,7 @@ async def get_next_suggested_track(
             pick = None
         if pick:
             return _finalize(chat_id, last_title, pick)
+        LOGGER.info("[autoplay] chat=%s | mix yielded no usable candidate; trying smart search", chat_id)
 
     # 2) artist / movie based searches
     queries = _build_queries(last_title)
@@ -684,7 +832,13 @@ async def get_next_suggested_track(
         if pick:
             return _finalize(chat_id, last_title, pick)
 
-    LOGGER.info("[autoplay] chat=%s | nothing suitable found after %r", chat_id, last_title)
+    LOGGER.warning(
+        "[autoplay] chat=%s | autoplay is ON but NOTHING suitable was found after %r — "
+        "checked YT mix + smart search + trending fallback (media API %s)",
+        chat_id,
+        last_title,
+        "configured" if _api_cfg()[0] else "NOT configured",
+    )
     return None
 
 
@@ -701,6 +855,10 @@ async def enqueue_autoplay_if_enabled(chat_id: int, popped: Optional[dict]) -> b
             popped.get("vidid", ""),
         )
         if not suggested:
+            LOGGER.warning(
+                "[autoplay] chat=%s | enabled but no suggestion could be queued for %r",
+                chat_id, popped.get("title", ""),
+            )
             return False
         if chat_id not in db or db[chat_id] is None:
             db[chat_id] = []
