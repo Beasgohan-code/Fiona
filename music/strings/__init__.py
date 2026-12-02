@@ -251,15 +251,20 @@ def command(
                 (cmd, False) for cmd in localized_commands
             )  # Non-English commands without prefix
 
-        for cmd, with_prefix in all_commands:
-            matched_cmd = match_command(cmd, text, with_prefix)
-            if matched_cmd:
-                without_command = text
-                if with_prefix and flt.prefixes:
-                    for prefix in flt.prefixes:
-                        if without_command.startswith(prefix):
-                            without_command = without_command[len(prefix) :]
-                            break
+        def finish(matched_cmd, with_prefix, via_fallback=False):
+            without_command = text
+            stripped_by_prefix = False
+            if with_prefix and flt.prefixes:
+                for prefix in flt.prefixes:
+                    if without_command.startswith(prefix):
+                        without_command = without_command[len(prefix) :]
+                        stripped_by_prefix = True
+                        break
+            if via_fallback and not stripped_by_prefix:
+                # Token-fallback matches must still shed leading punctuation
+                # so the args parse sees only the words after the command.
+                without_command = without_command.lstrip("/.!?,;-+*")
+            try:
                 without_command = re.sub(
                     rf"^{re.escape(matched_cmd)}(?:@?{re.escape(username)})?\s?",
                     "",
@@ -267,19 +272,53 @@ def command(
                     count=1,
                     flags=re.IGNORECASE if not flt.case_sensitive else 0,
                 )
+            except Exception:  # noqa: BLE001 - never let arg-stripping kill a match
+                pass
+            try:
                 message.command = [matched_cmd] + [
                     re.sub(r"\\([\"'])", r"\1", m.group(1) or m.group(2) or m.group(3) or "")
                     for m in re.finditer(
                         r'([^\s"\']+)|"([^"]*)"|\'([^\']*)\'', without_command
                     )
                 ]
-                LOGGER.info(
-                    "command(): matched %r from user %s in chat %s",
-                    matched_cmd,
-                    getattr(message.from_user, "id", None),
-                    message.chat.id,
-                )
-                return True
+            except Exception:  # noqa: BLE001 - fall back to plain whitespace split
+                message.command = [matched_cmd] + without_command.split()
+            LOGGER.info(
+                "command(): matched %r from user %s in chat %s",
+                matched_cmd,
+                getattr(message.from_user, "id", None),
+                message.chat.id,
+            )
+            return True
+
+        for cmd, with_prefix in all_commands:
+            matched_cmd = match_command(cmd, text, with_prefix)
+            if matched_cmd:
+                return finish(matched_cmd, with_prefix)
+
+        # Last resort: raw token comparison, no regex anywhere. A deployed
+        # build once answered nothing to any command while the identical code
+        # passed everywhere offline; this path deliberately avoids every
+        # mechanism that could misbehave there (prefix sets, regex flags).
+        parts = (text or "").split()
+        if parts:
+            head = parts[0]
+            if head.lower() == "nyxa" and len(parts) > 1:
+                head = parts[1]
+            token = head.lstrip("/.!?,;-+*").split("@", 1)[0].strip().lower()
+        else:
+            token = ""
+
+        if token:
+            for cmd, with_prefix in all_commands:
+                if cmd and str(cmd).lower() == token:
+                    LOGGER.warning(
+                        "command(): matched %r via token fallback (text=%r, chat=%s)",
+                        cmd,
+                        text[:80],
+                        message.chat.id,
+                    )
+                    return finish(cmd, with_prefix, via_fallback=True)
 
         LOGGER.debug(
             "command(): no match for text=%r (lang=%s, chat=%s)",

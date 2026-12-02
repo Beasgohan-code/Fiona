@@ -427,22 +427,27 @@ async def run() -> None:
                 _probe_res2 = await _probe_filter.__call__(app, _probe_msg2)
             except Exception as _str_exc:  # noqa: BLE001
                 _probe_res2 = f"ERROR {type(_str_exc).__name__}: {_str_exc}"
-            LOGGER("Nyxa").warning(
-                "SELFTEST command-filter: matched=%s matched_str=%s prefixes=%s start_cmds=%s "
-                "me_type=%s me_username=%r regex_probe=%s languages=%s "
-                "handlers=%d start_plugin_handlers=%s lang_of_owner=%r",
-                _probe_res,
-                _probe_res2,
-                sorted(_probe_filter.prefixes) if getattr(_probe_filter, "prefixes", None) is not None else None,
-                _probe_start,
-                type(getattr(app, "me", None)).__name__,
-                getattr(getattr(app, "me", None), "username", None),
-                _probe_regex,
-                sorted(_strings_mod.commands),
-                _total_handlers,
-                _start_loaded,
-                _lang_probe,
-            )
+            _selftest_payload = {
+                "matched": bool(_probe_res) if isinstance(_probe_res, bool) else _probe_res,
+                "matched_str": _probe_res2,
+                "prefixes": sorted(_probe_filter.prefixes) if getattr(_probe_filter, "prefixes", None) is not None else None,
+                "start_cmds": _probe_start,
+                "me_type": type(getattr(app, "me", None)).__name__,
+                "me_username": getattr(getattr(app, "me", None), "username", None),
+                "regex_probe": _probe_regex,
+                "languages": sorted(_strings_mod.commands),
+                "handlers": _total_handlers,
+                "start_plugin_handlers": _start_loaded,
+                "lang_of_owner": _lang_probe,
+                "recorded_at": datetime.now(timezone.utc).isoformat(),
+            }
+            try:
+                from AoiMusic.core.keep_alive import set_selftest
+
+                set_selftest(_selftest_payload)
+            except Exception as _selftest_exc:  # noqa: BLE001
+                LOGGER("Nyxa").debug("self-test endpoint unavailable: %s", _selftest_exc)
+            LOGGER("Nyxa").warning("SELFTEST command-filter: %s", _selftest_payload)
         except Exception as _probe_exc:  # noqa: BLE001
             LOGGER("Nyxa").warning(
                 "SELFTEST command-filter could not run: %s: %s",

@@ -15,6 +15,12 @@ line to search for. The bot is deployed from the `arena/080bb1b2-fiona` branch.
 3. `/health` on the service URL returns 200 only when the bot client **and**
    the assistant session are connected and startup completed; otherwise it
    returns 503 with the reason in JSON. `/live` only says the process is up.
+4. `/selftest` returns the boot-time command-filter self-test as JSON (what
+   the deployed process loaded: languages, `START_COMMAND` list, prefixes,
+   registered handler count, whether the /start plugin registered, the
+   language stored for the owner's chat, regex probe). When DM commands are
+   silent for no visible reason, this endpoint is the single decisive thing
+   to paste into a debug report.
 
 ## "Commands are dead in DM" — triage by log line
 

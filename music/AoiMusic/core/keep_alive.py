@@ -23,6 +23,7 @@ _started_at = time.monotonic()
 _last_heartbeat = _started_at
 _ready = False
 _components: dict[str, bool] = {}
+_selftest_payload: dict[str, Any] | None = None
 _state_lock = threading.Lock()
 _self_ping_thread: threading.Thread | None = None
 _self_ping_stop: threading.Event | None = None
@@ -156,6 +157,21 @@ def beat(components: dict[str, bool] | None = None) -> None:
             _components = {str(name): bool(healthy) for name, healthy in components.items()}
 
 
+def set_selftest(payload: dict[str, Any]) -> None:
+    """Record the boot-time command-filter self-test for the /selftest endpoint."""
+    global _selftest_payload
+    with _state_lock:
+        _selftest_payload = dict(payload)
+
+
+def _selftest_snapshot() -> dict[str, Any]:
+    with _state_lock:
+        payload = _selftest_payload
+    if not payload:
+        return {"ok": False, "status": "selftest not recorded yet"}
+    return {"ok": True, **payload}
+
+
 def set_ready(ready: bool = True) -> None:
     """Mark the bot ready after startup, or not-ready during shutdown."""
     global _ready, _last_heartbeat
@@ -244,7 +260,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _respond(self, include_body: bool = True) -> None:
         path = self.path.split("?", 1)[0]
-        if path not in ("/", "/health", "/ready", "/live", "/ping"):
+        if path not in ("/", "/health", "/ready", "/live", "/ping", "/selftest"):
             self.send_error(404)
             return
 
@@ -254,6 +270,9 @@ class _Handler(BaseHTTPRequestHandler):
         elif path == "/":
             status = 200
             payload = None
+        elif path == "/selftest":
+            status = 200
+            payload = _selftest_snapshot()
         else:
             status, payload = _health_snapshot()
 
@@ -387,4 +406,4 @@ def stop_server(server: _HealthServer | None) -> None:
     server.server_close()
 
 
-__all__ = ["beat", "set_ready", "start_server", "stop_server"]
+__all__ = ["beat", "set_ready", "start_server", "stop_server", "set_selftest"]
