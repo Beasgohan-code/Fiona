@@ -15,6 +15,7 @@ from aoiwaifu.unit.rich_ui import (
 from aoiwaifu.unit.aoi_lang import get_user_lang, get_chat_lang, get_effective_lang, set_user_lang, set_chat_lang, has_user_set_lang, t
 from aoiwaifu import *
 import asyncio
+import logging
 from telegram import Update
 from telegram.ext import CallbackContext, MessageHandler, filters
 from pyrogram import filters as pyro_filters
@@ -27,6 +28,16 @@ try:
     AgnosticClient.get_io_loop = lambda self: asyncio.get_running_loop()
 except Exception:
     pass
+
+logger = logging.getLogger(__name__)
+
+# How long to wait before retrying the per-group ctime lookup after a Mongo
+# failure. Counting continues against the default threshold in the meantime,
+# so a database outage can never stop drops — and the dead database is not
+# hammered with a 10s timeout on every single message.
+_CTIME_RETRY_SECONDS = 60
+_ctime_retry_after: dict[str, float] = {}
+
 
 for _mc in (globals().get("ddw"), globals().get("backup_ddw")):
     if _mc is not None:
@@ -72,20 +83,39 @@ async def message_counter(update: Update, context: CallbackContext) -> None:
         else:
             ctime = group_ctimes.get(chat_id)
             if ctime is None:
-                document = await group_user_totals_collection.find_one(
-                    {"group_id": chat_id},
-                    {"_id": 0, "ctime": 1},
-                )
-                ctime = int(document.get("ctime", default_ctime)) if document else default_ctime
+                if now < _ctime_retry_after.get(chat_id, 0):
+                    # Recently failed — count against the default without
+                    # blocking the chat on another 10s database timeout.
+                    ctime = default_ctime
+                else:
+                    try:
+                        document = await group_user_totals_collection.find_one(
+                            {"group_id": chat_id},
+                            {"_id": 0, "ctime": 1},
+                        )
+                        ctime = int(document.get("ctime", default_ctime)) if document else default_ctime
 
-                if not document:
-                    await group_user_totals_collection.update_one(
-                        {"group_id": chat_id},
-                        {"$setOnInsert": {"group_id": chat_id, "ctime": ctime}},
-                        upsert=True,
-                    )
-
-                group_ctimes[chat_id] = ctime
+                        if not document:
+                            try:
+                                await group_user_totals_collection.update_one(
+                                    {"group_id": chat_id},
+                                    {"$setOnInsert": {"group_id": chat_id, "ctime": ctime}},
+                                    upsert=True,
+                                )
+                            except Exception as exc:
+                                logger.warning(
+                                    "ctime persist failed for %s (%s); continuing with default %d",
+                                    chat_id, exc, default_ctime,
+                                )
+                    except Exception as exc:
+                        logger.warning(
+                            "ctime lookup failed for %s (%s); counting against default %d",
+                            chat_id, exc, default_ctime,
+                        )
+                        ctime = default_ctime
+                        _ctime_retry_after[chat_id] = now + _CTIME_RETRY_SECONDS
+                    else:
+                        group_ctimes[chat_id] = ctime
 
         cooldown_end = user_cooldowns.get(user_id, 0)
         if now < cooldown_end:

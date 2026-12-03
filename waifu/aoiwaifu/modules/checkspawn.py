@@ -58,16 +58,24 @@ async def _build_spawn_status(chat_id, chat_title, lang):
     chat_key = str(chat_id)
     spawn_limit = group_ctimes.get(chat_key)
     if spawn_limit is None:
-        settings = await group_user_totals_collection.find_one(
-            {"group_id": chat_key},
-            {"_id": 0, "ctime": 1},
-        )
-        spawn_limit = (settings or {}).get("ctime", _DEFAULT_SPAWN_LIMIT)
+        try:
+            settings = await group_user_totals_collection.find_one(
+                {"group_id": chat_key},
+                {"_id": 0, "ctime": 1},
+            )
+            spawn_limit = (settings or {}).get("ctime", _DEFAULT_SPAWN_LIMIT)
+        except Exception:
+            spawn_limit = _DEFAULT_SPAWN_LIMIT
     current_count, spawn_limit, remaining, percent = _spawn_progress(
         normal_message_counts.get(chat_key, 0), spawn_limit
     )
 
-    blocked = await db["blocked_character_drop_groups"].find_one({"_id": chat_id})
+    try:
+        blocked = await db["blocked_character_drop_groups"].find_one({"_id": chat_id})
+        drops_note = None
+    except Exception:
+        blocked = None
+        drops_note = "unknown — database unreachable"
     current_character = last_characters.get(chat_id)
     if not current_character:
         round_state = "No active character round"
@@ -78,7 +86,7 @@ async def _build_spawn_status(chat_id, chat_title, lang):
     else:
         round_state = "A character round is active"
 
-    availability = "Catching is disabled for this group" if blocked else "Catching is enabled"
+    availability = drops_note or ("Catching is disabled for this group" if blocked else "Catching is enabled")
     filled = min(10, percent // 10)
     progress = "▰" * filled + "▱" * (10 - filled)
     body = (
