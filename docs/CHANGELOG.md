@@ -5,24 +5,6 @@ was unified and released in late November – early December 2026.
 
 ## Unreleased — diagnostics & reliability hardening (2026-12-02)
 
-- **Character update → another level** — `/gupdate <id>` now opens an
-  interactive button wizard (no more memorizing syntax): pick Name/Anime/Image/
-  Video, or Rarity straight from a rarity grid; send the value; get the usual
-  preview card with Confirm/Cancel. One active wizard per admin per chat,
-  10-minute TTL, same Confirm pipeline as before (`_pending_updates` →
-  `_apply_character_update`). One-shot `/gupdate <id> <field> <value>` is
-  unchanged, and `/gupdate <id> <field>` jumps straight to a field prompt (or
-  the rarity grid). The wizard card shows the current image/video URLs, and a
-  catalog hiccup mid-preview keeps the wizard armed instead of stranding it.
-  The update flow also edits the preview message via the caption
-  lane first (`edit_channel_card`), so confirming an update on a photo preview
-  no longer blanks the card.
-- **fix(spawn): auto-spawn survives a Mongo outage** — the per-group message
-  counter no longer dies on the first `ctime` lookup failure (the lookup and
-  its insert are individually guarded; the counter falls back to the default
-  80 and counts anyway, with a 60s backoff so a dead DB isn't hit per message),
-  and `/checkspawn` renders with "unknown — database unreachable" instead of
-  crashing, so drop state stays diagnosable during an outage.
 - **Character upload UI** — /gupload, /addchar and /add now render consistent
   rich cards: usage cards with syntax/example/rarity index, a shared upload-host
   picker with the pending character preview, upload-progress card, "Character

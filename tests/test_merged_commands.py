@@ -351,7 +351,7 @@ class MergedCommandTests(unittest.TestCase):
                         continue
                     if isinstance(node.func, ast.Name) and node.func.id == "reply_notice":
                         wrapped += 1
-                    if isinstance(node.func, ast.Name) and node.func.id in {"edit_notice", "edit_channel_card"}:
+                    if isinstance(node.func, ast.Name) and node.func.id == "edit_notice":
                         edited += 1
                     if isinstance(node.func, ast.Attribute) and node.func.attr in {"reply_text", "edit_text", "reply"}:
                         payload = node.args[0] if node.args else None
@@ -363,7 +363,6 @@ class MergedCommandTests(unittest.TestCase):
                         ):
                             self.fail(f"Unstyled {node.func.attr} in {path.name}:{node.lineno}")
         self.assertGreaterEqual(wrapped, 150)
-        # edit_channel_card is the shared richgram editor for media-backed cards
         self.assertGreaterEqual(edited, 10)
         ui = (WAIFU / "unit/rich_ui.py").read_text(encoding="utf-8")
         self.assertIn("def notice_card(", ui)
