@@ -19,6 +19,7 @@ from pymongo import ReturnDocument
 
 from aoiwaifu import app, user_collection
 from aoiwaifu.admin.blocklist import is_user_blocklisted
+from aoiwaifu.config import WAIFU_JACKPOT_IMAGE
 from aoiwaifu.unit.aoi_lang import get_effective_lang, tr, tr_panel
 from aoiwaifu.unit.rich_ui import (
     edit_panel,
@@ -26,6 +27,7 @@ from aoiwaifu.unit.rich_ui import (
     premium_text,
     reply_notice,
     reply_panel,
+    reply_photo_panel,
     rich_card,
     sans_bold,
     rich_quote,
@@ -35,6 +37,8 @@ JACKPOT_DAILY_LIMIT = 2
 JACKPOT_REWARD = 2_000
 JACKPOT_MIN_SCORE = 16
 JACKPOT_MULTIPLIER = 5
+
+JACKPOT_IMAGE_URL = WAIFU_JACKPOT_IMAGE
 
 _rng = random.SystemRandom()
 
@@ -57,20 +61,41 @@ def _rules_line() -> str:
     )
 
 
+def _score_meter(score: int) -> tuple[str, int]:
+    """10-block visual for how close the roll is to the jackpot threshold."""
+    frac = max(0.0, min(1.0, score / JACKPOT_MIN_SCORE))
+    filled = round(frac * 10)
+    return "🟩" * filled + "⬛" * (10 - filled), int(round(frac * 100))
+
+
+def _plays_dots(plays_left: int) -> str:
+    """● for each play used today, ○ for each one still left."""
+    used = max(0, min(JACKPOT_DAILY_LIMIT, JACKPOT_DAILY_LIMIT - plays_left))
+    return "●" * used + "○" * max(0, plays_left)
+
+
 def _result_card(first_name: str, dice: list[int], payout: int, jackpot: bool, balance: int, plays_left: int):
     score = sum(dice)
     first = html.escape(first_name or "Collector")
     dice_row = "    ".join(f"🎲 <b>{face}</b>" for face in dice)
+    bar, pct = _score_meter(score)
     if jackpot:
-        outcome = f"🎉 <b>{first}, JACKPOT!</b>\n🏆 Payout: <code>+{payout:,} coins</code>"
+        outcome = (
+            f"🎉 <b>{first}, JACKPOT!</b>\n"
+            f"🏆 <b>Payout:</b> <code>+{payout:,} coins</code>"
+        )
     else:
-        outcome = f"💫 <b>Nice roll, {first}!</b>\n💸 Payout: {JACKPOT_MULTIPLIER} × <code>{score}</code> = <code>+{payout:,} coins</code>"
+        away = JACKPOT_MIN_SCORE - score
+        outcome = (
+            f"💫 <b>Nice roll, {first}!</b>\n"
+            f"💸 <b>Payout:</b> {JACKPOT_MULTIPLIER} × <code>{score}</code> = <code>+{payout:,} coins</code>\n"
+            f"🔥 <b>{away} away</b> from the {JACKPOT_REWARD:,}-coin jackpot!"
+        )
     body = "\n\n".join((
-        f"<i>Roll 3 jackpot dice — {JACKPOT_MIN_SCORE}+ (6-6-4) wins the {JACKPOT_REWARD:,}-coin jackpot.</i>",
         dice_row,
-        f"<b>{sans_bold('SCORE')}</b>  <code>{score}</code>",
+        f"<b>{sans_bold('SCORE')}</b>  <code>{score}</code>\n{bar} <code>{pct}%</code>",
         outcome,
-        f"💰 Wallet: <code>{balance:,}</code>\n🎯 Plays left today: <code>{plays_left} / {JACKPOT_DAILY_LIMIT}</code>",
+        f"💰 Wallet: <code>{balance:,}</code>\n🎯 Plays: {_plays_dots(plays_left)} <code>{plays_left} left</code>",
         _rules_line(),
     ))
     return rich_card(sans_bold("JACKPOT"), body, "🎰")
@@ -79,11 +104,33 @@ def _result_card(first_name: str, dice: list[int], payout: int, jackpot: bool, b
 def _limit_card(now: datetime):
     hours, minutes = _until_midnight_utc(now)
     body = "\n\n".join((
-        f"<i>Roll 3 jackpot dice — {JACKPOT_MIN_SCORE}+ (6-6-4) wins the {JACKPOT_REWARD:,}-coin jackpot.</i>",
         rich_quote(f"🕓 Daily limit reached: <code>{JACKPOT_DAILY_LIMIT} / {JACKPOT_DAILY_LIMIT}</code> plays used.\nNext jackpot unlocks in <b>{hours}h {minutes}m</b> (00:00 UTC)."),
         _rules_line(),
     ))
     return rich_card(sans_bold("JACKPOT"), body, "⏳")
+
+
+async def _send_card(message, card: str, lang: str, keyboard) -> None:
+    """Photo-banner card with a text-panel fallback — bad art never costs the roll."""
+    text = premium_text(tr_panel(card, lang))
+    if JACKPOT_IMAGE_URL:
+        try:
+            await reply_photo_panel(
+                message,
+                photo=JACKPOT_IMAGE_URL,
+                caption=text,
+                reply_markup=keyboard,
+                parse_mode=enums.ParseMode.HTML,
+            )
+            return
+        except Exception:
+            pass
+    await reply_panel(
+        message,
+        text,
+        reply_markup=keyboard,
+        parse_mode=enums.ParseMode.HTML,
+    )
 
 
 def _roll_keyboard(user_id: int, plays_left: int):
@@ -164,12 +211,7 @@ async def jackpot_command(client: Client, message: Message):
 
     first_name = message.from_user.first_name or "Collector"
     card, plays_left, _payout = await _attempt_roll(uid, first_name)
-    await reply_panel(
-        message,
-        premium_text(tr_panel(card, lang)),
-        parse_mode=enums.ParseMode.HTML,
-        reply_markup=_roll_keyboard(uid, plays_left),
-    )
+    await _send_card(message, card, lang, _roll_keyboard(uid, plays_left))
 
 
 @app.on_callback_query(filters.regex(r"^jackpot_roll:(\d+)$"))

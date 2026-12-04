@@ -5,6 +5,11 @@ was unified and released in late November – early December 2026.
 
 ## Unreleased — diagnostics & reliability hardening (2026-12-02)
 
+- **/jackpot redesign** — the dice card now ships with a generated casino
+  banner (`waifu/assets/nyxa_jackpot.jpg`, `WAIFU_JACKPOT_IMAGE` override),
+  a 10-block score meter toward the 16+ jackpot threshold, an "N away from
+  the jackpot" nudge on near misses, and plays-left dots (●○). Photo lane
+  falls back to the text panel; Roll-again edits the caption in place.
 - **/pinfo redesign** — the premium card is now a photo banner (shop art) with
   a text-panel fallback, a 10-block progress bar for the remaining term, an
   all-tiers comparison table (your tier marked 👉), a distinct "Expired"

@@ -72,6 +72,7 @@ WAIFU_START_IMAGE = os.getenv("WAIFU_START_IMAGE", "").strip() or str(_REPO_ROOT
 WAIFU_COLLECTION_IMAGE = os.getenv("WAIFU_COLLECTION_IMAGE", "").strip() or str(_ASSET_ROOT / "nyxa_collection.jpg")
 WAIFU_LEADERBOARD_IMAGE = os.getenv("WAIFU_LEADERBOARD_IMAGE", "").strip() or str(_ASSET_ROOT / "nyxa_leaderboard.jpg")
 WAIFU_SHOP_IMAGE = os.getenv("WAIFU_SHOP_IMAGE", "").strip() or str(_ASSET_ROOT / "nyxa_shop.jpg")
+WAIFU_JACKPOT_IMAGE = os.getenv("WAIFU_JACKPOT_IMAGE", "").strip() or str(_ASSET_ROOT / "nyxa_jackpot.jpg")
 
 # START_MEDIA accepts a comma-separated rotation; default start screens alternate
 # between the welcome art and the collection artwork. PHOTO_URL_1 remains a
