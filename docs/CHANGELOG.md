@@ -5,6 +5,11 @@ was unified and released in late November – early December 2026.
 
 ## Unreleased — diagnostics & reliability hardening (2026-12-02)
 
+- **/pinfo redesign** — the premium card is now a photo banner (shop art) with
+  a text-panel fallback, a 10-block progress bar for the remaining term, an
+  all-tiers comparison table (your tier marked 👉), a distinct "Expired"
+  state for lapsed members, and a Buy/Extend button that opens the real tier
+  picker in place. The button only appears on your own card.
 - **Character update → button wizard (again, safely)** — `/gupdate <id>` opens
   a button-driven flow: pick Name/Anime/Image/Video, or Rarity straight from a
   rarity grid. The bot asks for the value with a native ForceReply prompt and

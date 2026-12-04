@@ -14,7 +14,7 @@ Mongo-native twin of Summon-bot's SQL item store:
 
 from pyrogram import filters, enums
 from pyrogram.types import InlineKeyboardMarkup
-from datetime import datetime
+from datetime import datetime, timedelta
 import html
 import random
 
@@ -33,8 +33,10 @@ from aoiwaifu.unit.rich_ui import (
     reply_photo_panel,
     rich_card,
     rich_section,
+    rich_table,
     user_mention,
 )
+from aoiwaifu.modules.buypremium import _picker_card, _picker_keyboard
 from aoiwaifu.unit.aoi_lang import get_effective_lang, get_user_lang, tr_panel
 from aoiwaifu.admin.blocklist import is_user_blocklisted
 from aoiwaifu.unit import store_logic, store_db
@@ -739,10 +741,46 @@ async def unpremium_command(client, message):
     )
 
 
+def _progress_bar(remaining: timedelta, total_days: int = premium_tiers.PURCHASE_DAYS) -> tuple[str, int]:
+    """10-block visual for how much of a 30-day term is left (capped at 100%)."""
+    total = timedelta(days=total_days)
+    frac = remaining / total if total else 0.0
+    frac = max(0.0, min(1.0, frac))
+    filled = round(frac * 10)
+    return "🟩" * filled + "⬛" * (10 - filled), int(round(frac * 100))
+
+
+def _tier_table(current_tier=None) -> str:
+    """All three tiers side by side; the member's own tier is marked 👉."""
+    rows = []
+    for key in premium_tiers.TIER_ORDER:
+        spec = premium_tiers.TIERS[key]
+        mark = "👉 " if key == current_tier else ""
+        rows.append([
+            f"{mark}{spec['glyph']} {spec['label']}",
+            f"{spec['claims']}×",
+            f"{spec['odds']:g}×",
+            f"+{int(spec['coin_boost'] * 100)}%",
+            f"{spec['stars']} ⭐",
+        ])
+    return rich_table(["Tier", "Claims", "Odds", "Coins", "30d"], rows)
+
+
+def _pinfo_keyboard(active: bool, self_view: bool):
+    """Buy/extend shortcut — only on your own card, never on someone else's."""
+    if not self_view:
+        return None
+    label = "➕ Extend Premium" if active else "⭐ Buy Premium"
+    return InlineKeyboardMarkup([[
+        premium_button(label, emoji="STAR", style="SUCCESS", callback_data="pinfo:buy"),
+    ]])
+
+
 @Client.on_message(filters.command("pinfo"))
 async def pinfo_command(client, message):
     lang = await get_effective_lang(message)
     args = list((message.command or [])[1:])
+    self_view = True
     if args and message.from_user and int(message.from_user.id) == int(OWNER_ID):
         target = await _target_or_self(message)
         if target[0] == "error":
@@ -750,6 +788,7 @@ async def pinfo_command(client, message):
             return
         user_id, display = target
         mention = _target_mention(user_id, display)
+        self_view = int(user_id) == int(message.from_user.id)
     else:
         user_id = int(message.from_user.id)
         mention = user_mention(message.from_user)
@@ -757,27 +796,68 @@ async def pinfo_command(client, message):
     until = await store_db.get_premium_until(user_id)
     tier = await store_db.get_premium_tier(user_id)
     now = datetime.utcnow()
-    if until and until > now:
-        left = store_logic.format_duration(until - now)
+    active = bool(until and until > now)
+    if active:
+        remaining = until - now
+        left = store_logic.format_duration(remaining)
+        bar, pct = _progress_bar(remaining)
         tier_txt = f"{premium_tiers.tier_glyph(tier)} {premium_tiers.tier_label(tier)}"
         body = (
-            f"👤 <b>User</b> · {mention}\n"
-            f"👑 <b>Status</b> · 🟢 <code>{_esc(tier_txt)}</code>\n"
-            f"⏳ <b>Remaining</b> · <code>{_esc(left)}</code>\n"
-            f"📅 <b>Expires</b> · <code>{until:%Y-%m-%d %H:%M} UTC</code>\n\n"
-            f"💎 <b>Your perks</b>\n{_perks_html(tier)}"
+            f"👤 {mention} · <code>{int(user_id)}</code>\n\n"
+            f"🟢 <b>{_esc(tier_txt)} Nyxa Premium</b> — active\n"
+            f"⏳ <b>{_esc(left)}</b> left · expires <code>{until:%Y-%m-%d %H:%M} UTC</code>\n"
+            f"{bar} <code>{pct}%</code>\n\n"
+            f"{rich_section('Your perks', '💎')}\n{_perks_html(tier)}\n\n"
+            f"{rich_section('All tiers', '🌸')}\n{_tier_table(premium_tiers.normalize_tier(tier))}"
+        )
+    elif until:
+        body = (
+            f"👤 {mention} · <code>{int(user_id)}</code>\n\n"
+            f"⏳ <b>Expired</b> · <code>{until:%Y-%m-%d %H:%M} UTC</code>\n\n"
+            f"{rich_section('What premium unlocks', '⭐')}\n{_perks_html(premium_tiers.DEFAULT_TIER)}\n\n"
+            f"{rich_section('All tiers', '🌸')}\n{_tier_table()}\n\n"
+            "⭐ Buy with Telegram Stars using <code>/buypremium</code>, or ask the bot owner for <code>/premium</code>."
         )
     else:
         body = (
-            f"👤 <b>User</b> · {mention}\n"
-            f"👑 <b>Status</b> · 🔴 <code>Not active</code>\n\n"
-            "⭐ <b>What premium unlocks</b>\n"
-            f"{_perks_html(premium_tiers.DEFAULT_TIER)}\n\n"
-            f"💎 <b>Tiers & pricing</b> (30 days)\n{premium_tiers.price_lines()}\n\n"
-            "Buy with Telegram ⭐ using <code>/buypremium</code>, or ask the bot owner for <code>/premium</code>."
+            f"👤 {mention} · <code>{int(user_id)}</code>\n\n"
+            f"🔴 <b>Not active</b>\n\n"
+            f"{rich_section('What premium unlocks', '⭐')}\n{_perks_html(premium_tiers.DEFAULT_TIER)}\n\n"
+            f"{rich_section('All tiers', '🌸')}\n{_tier_table()}\n\n"
+            "⭐ Buy with Telegram Stars using <code>/buypremium</code>, or ask the bot owner for <code>/premium</code>."
         )
+    card = tr_panel(rich_card("PREMIUM MEMBERSHIP", body, "👑"), lang)
+    keyboard = _pinfo_keyboard(active, self_view)
+    if MARKET_IMAGE_URL:
+        try:
+            await reply_photo_panel(
+                message,
+                photo=MARKET_IMAGE_URL,
+                caption=card,
+                reply_markup=keyboard,
+                parse_mode=enums.ParseMode.HTML,
+            )
+            return
+        except Exception:
+            pass  # bad/missing art must never cost the member their card
     await reply_panel(
         message,
-        tr_panel(rich_card("PREMIUM MEMBERSHIP", body, "👑"), lang),
+        card,
+        reply_markup=keyboard,
+        parse_mode=enums.ParseMode.HTML,
+    )
+
+
+@Client.on_callback_query(filters.regex(r"^pinfo:buy$"))
+async def pinfo_buy_callback(client, callback_query):
+    """Open the tier picker from the /pinfo card (terms stack, higher tier kept)."""
+    if not callback_query.message:
+        return
+    lang = await get_effective_lang(callback_query)
+    await callback_query.answer("Opening the premium picker…")
+    await reply_panel(
+        callback_query.message,
+        tr_panel(_picker_card(), lang),
+        reply_markup=_picker_keyboard(),
         parse_mode=enums.ParseMode.HTML,
     )
