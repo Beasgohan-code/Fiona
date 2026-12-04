@@ -5,6 +5,16 @@ was unified and released in late November – early December 2026.
 
 ## Unreleased — diagnostics & reliability hardening (2026-12-02)
 
+- **Character update → button wizard (again, safely)** — `/gupdate <id>` opens
+  a button-driven flow: pick Name/Anime/Image/Video, or Rarity straight from a
+  rarity grid. The bot asks for the value with a native ForceReply prompt and
+  only accepts replies to that prompt, so random chatter is never swallowed as
+  a "value"; invalid input gets a bounded, non-throwing hint; a catalog
+  hiccup re-arms the wizard instead of stranding it; preview delivery has a
+  photo → rich → plain-text fallback chain and never leaves a dangling
+  Confirm button; nothing is persisted until Confirm. One wizard per admin
+  per chat, 10-minute TTL, Cancel always available on the card. The one-shot
+  `/gupdate <id> <field> <value>` is unchanged.
 - **Character upload UI** — /gupload, /addchar and /add now render consistent
   rich cards: usage cards with syntax/example/rarity index, a shared upload-host
   picker with the pending character preview, upload-progress card, "Character

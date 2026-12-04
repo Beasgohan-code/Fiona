@@ -7,18 +7,22 @@ from aoiwaifu.unit.rich_ui import (
     premium_button,
     rich_card,
 )
-from aoiwaifu.unit.aoi_lang import get_effective_lang, tr
+from aoiwaifu.unit.aoi_lang import get_effective_lang, tr, DEFAULT_LANG
 import asyncio
+import logging
 import re
 import time
 import uuid
 from pyrogram import Client, filters
-from pyrogram.types import Message, InlineKeyboardMarkup, CallbackQuery
+from pyrogram.types import Message, InlineKeyboardMarkup, CallbackQuery, ForceReply
 from aoiwaifu import collection, SUDO, app, user_collection, require_power
 from aoiwaifu.admin.upload import require_character_image_url
 from aoiwaifu.unit.aoi_rarity import rarity_map
 from aoiwaifu.unit.media_kind import media_kind
+from aoiwaifu.unit.aoi_parse_fix import EXTRA_COMMAND_PREFIXES
 SUDO_USERS = SUDO
+
+logger = logging.getLogger(__name__)
 
 def _id_candidates(stored_id):
     """All storable forms of a character id (str/zero-padded/int), deduplicated."""
@@ -230,13 +234,29 @@ async def _build_update_preview(character, field_to_update, new_value, lang: str
 @app.on_message(filters.command(["gupdate", "update"]) & filters.create(_is_character_update_request))
 @require_power("update_character")
 async def update(client: Client, message: Message):
-    """Summon-style /update <id> <field> <value> with a rich preview confirmation."""
-    lang = await get_effective_lang(message)
+    """/gupdate <id>: button wizard. /gupdate <id> <field>: wizard pre-focused. /gupdate <id> <field> <value>: one-shot with preview confirmation."""
+    lang = await _safe_lang(message)
+    parts = (message.text or "").split()
+    if len(parts) == 2:
+        await _start_field_wizard(client, message, parts[1], lang)
+        return
+    if len(parts) == 3:
+        # /gupdate <id> <field> — open the wizard pre-focused on that field.
+        alias = _FIELD_ALIASES.get(parts[2].strip().lower(), parts[2].strip().lower())
+        preselect = {"img_url": "image", "vid_url": "video"}.get(alias, alias)
+        if preselect not in _WIZARD_FIELDS:
+            await reply_notice(
+                message,
+                tr("Invalid field. Use name, anime, rarity, image, or video — or send /gupdate <id> for the button wizard.", lang),
+            )
+            return
+        await _start_field_wizard(client, message, parts[1], lang, preselect=preselect)
+        return
     parts = (message.text or "").split(maxsplit=3)
     if len(parts) != 4:
         await reply_notice(
             message,
-            tr("Usage: /update <id> <name|anime|rarity|image|video> <new-value>", lang),
+            tr("Usage: /gupdate <id> (button wizard) · /gupdate <id> <field> · /gupdate <id> <field> <value>", lang),
         )
         return
     character_id = parts[1]
@@ -285,6 +305,421 @@ async def update(client: Client, message: Message):
         await reply_panel(message, caption, reply_markup=keyboard)
     except Exception as exc:
         await reply_notice(message, tr(f"Error: {str(exc)}", lang))
+
+
+# --- Interactive /gupdate wizard ---------------------------------------------
+# /gupdate <id> opens a button-driven flow: pick a field (Rarity gets a built-in
+# rarity grid), reply to the prompt with the new value, then get the usual
+# preview card with Confirm/Cancel. The value prompt is a native ForceReply
+# message and the capture handler only accepts replies to it, so arbitrary
+# chatter from the admin is never mistaken for a value. Nothing is persisted
+# until the familiar Confirm tap. One wizard per admin per chat, 10-minute TTL.
+
+_update_wizards: dict = {}
+_WIZARD_TTL = 10 * 60
+
+_WIZARD_FIELDS = {
+    "name": ("Name", "name"),
+    "anime": ("Anime", "anime"),
+    "rarity": ("Rarity", "rarity"),
+    "image": ("Image", "img_url"),
+    "video": ("Video", "vid_url"),
+}
+
+_WIZARD_HINTS = {
+    "name": "Send the new name — e.g. <code>beast-gohan</code> (dashes become spaces).",
+    "anime": "Send the new anime title — e.g. <code>demon-slayer</code>.",
+    "image": "Send the new image URL — direct HTTPS from files.catbox.moe, i.ibb.co or endtrz.vercel.app.",
+    "video": "Send the new video URL — direct HTTPS from files.catbox.moe, i.ibb.co or endtrz.vercel.app.",
+}
+_WIZARD_EXAMPLES = {
+    "name": "e.g. beast-gohan",
+    "anime": "e.g. demon-slayer",
+    "image": "e.g. https://files.catbox.moe/abc123.jpg",
+    "video": "e.g. https://files.catbox.moe/abc123.mp4",
+}
+
+
+def _prune_update_wizards() -> None:
+    now = time.monotonic()
+    for token, wiz in list(_update_wizards.items()):
+        if now - wiz["created"] > _WIZARD_TTL:
+            _update_wizards.pop(token, None)
+    if len(_update_wizards) > 4096:
+        oldest = sorted(_update_wizards, key=lambda t: _update_wizards[t]["created"])
+        for token in oldest[: len(_update_wizards) - 4096]:
+            _update_wizards.pop(token, None)
+
+
+def _confirm_keyboard(token: str):
+    return InlineKeyboardMarkup([[
+        premium_button("Confirm update", emoji="CHECK_CIRCLE", style="SUCCESS", callback_data=f"gupd_yes_{token}"),
+        premium_button("Cancel", emoji="CLOSE", style="DANGER", callback_data=f"gupd_no_{token}"),
+    ]])
+
+
+def _field_keyboard(token: str):
+    return InlineKeyboardMarkup([
+        [
+            premium_button("Name", emoji="USER", style="PRIMARY", callback_data=f"gunp:field:{token}:name"),
+            premium_button("Anime", emoji="ANIME", style="PRIMARY", callback_data=f"gunp:field:{token}:anime"),
+            premium_button("Rarity", emoji="STAR", style="SUCCESS", callback_data=f"gunp:field:{token}:rarity"),
+        ],
+        [
+            premium_button("Image", emoji="IMAGE_PHOTO", style="PRIMARY", callback_data=f"gunp:field:{token}:image"),
+            premium_button("Video", emoji="VIDEO_ON", style="PRIMARY", callback_data=f"gunp:field:{token}:video"),
+        ],
+        [premium_button("Cancel", emoji="CLOSE", style="DANGER", callback_data=f"gunp:cancel:{token}")],
+    ])
+
+
+def _rarity_keyboard(token: str):
+    rows = []
+    items = list(rarity_map.items())
+    for index in range(0, len(items), 3):
+        rows.append([
+            premium_button(str(value), emoji=None, style="PRIMARY", callback_data=f"gunp:rarity:{token}:{key}")
+            for key, value in items[index : index + 3]
+        ])
+    rows.append([premium_button("Cancel", emoji="CLOSE", style="DANGER", callback_data=f"gunp:cancel:{token}")])
+    return InlineKeyboardMarkup(rows)
+
+
+def _cancel_keyboard(token: str):
+    return InlineKeyboardMarkup([[
+        premium_button("Cancel", emoji="CLOSE", style="DANGER", callback_data=f"gunp:cancel:{token}"),
+    ]])
+
+
+def _truncate_url(url: str, limit: int = 64) -> str:
+    url = str(url or "").strip()
+    if len(url) > limit:
+        return url[: limit - 1] + "…"
+    return url
+
+
+def _wizard_card_lines(character: dict) -> str:
+    card = _character_card_lines(character, "✏️")
+    image = html_escape(_truncate_url(character.get("img_url"))) or "—"
+    video = html_escape(_truncate_url(character.get("vid_url"))) or "—"
+    return "\n".join((
+        card,
+        f"🖼 <code>{image}</code>",
+        f"🎬 <code>{video}</code>",
+    ))
+
+
+def _plain_preview_text(caption: str) -> str:
+    text = re.sub(r"<[^>]+>", "", str(caption or ""))
+    for entity, plain in (("&amp;", "&"), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", '"'), ("&#x27;", "'"), ("&#39;", "'")):
+        text = text.replace(entity, plain)
+    return text.strip()
+
+
+async def _safe_lang(value) -> str:
+    try:
+        return await get_effective_lang(value)
+    except Exception:
+        return DEFAULT_LANG
+
+
+async def _reply_safe(message, text: str) -> None:
+    """Reply through the shared notice lane (which itself falls back to a
+    native text message when Richgram is down). Never raises into the dispatcher."""
+    try:
+        await reply_notice(message, tr(html_escape(str(text)), DEFAULT_LANG))
+    except Exception:
+        pass
+
+
+async def _send_value_prompt(hint_message, wiz: dict, field_key: str) -> None:
+    """Send the native ForceReply prompt the admin must reply to."""
+    example = _WIZARD_EXAMPLES.get(field_key, "")
+    try:
+        sent = await hint_message.reply_text(
+            f"✏️ Reply to THIS message with the new {field_key} "
+            f"({example}) — or tap Cancel on the card above.",
+            reply_markup=ForceReply(selective=True, placeholder="New value…"),
+            disable_web_page_preview=True,
+        )
+        wiz["prompt_id"] = getattr(sent, "id", None) or getattr(sent, "message_id", None)
+        wiz["prompt_message"] = sent
+    except Exception as exc:
+        logger.warning("gupdate wizard: could not send ForceReply prompt: %s", exc)
+        wiz["prompt_id"] = None
+        wiz["prompt_message"] = None
+
+
+async def _start_field_wizard(client, message, character_id, lang: str, *, preselect: str | None = None) -> None:
+    try:
+        character = await _find_character_by_id(character_id)
+    except Exception as exc:
+        await _reply_safe(message, f"Could not read the catalog ({exc}). Nothing was changed.")
+        return
+    if not character:
+        await reply_notice(message, tr(f"Character with ID {character_id} was not found.", lang))
+        return
+    _prune_update_wizards()
+    # One active wizard per admin per chat.
+    for token, wiz in list(_update_wizards.items()):
+        if wiz.get("user_id") == message.from_user.id and wiz.get("chat_id") == message.chat.id:
+            _update_wizards.pop(token, None)
+    token = uuid.uuid4().hex[:10]
+    wiz = {
+        "created": time.monotonic(),
+        "user_id": message.from_user.id,
+        "user_name": message.from_user.first_name or "Admin",
+        "chat_id": message.chat.id,
+        "character_pk": character["_id"],
+        "stored_id": character.get("id"),
+        "field": None,
+        "step": "field",
+        "prompt_id": None,
+        "prompt_message": None,
+        "hint_message": None,
+        "card": _wizard_card_lines(character),
+    }
+    _update_wizards[token] = wiz
+    if preselect in _WIZARD_FIELDS:
+        await _enter_wizard_step(client, message, wiz, preselect, lang)
+        return
+    panel = rich_card("Update character", wiz["card"] + "\n\nPick a field to edit:", "✏️")
+    hint = None
+    try:
+        hint = await reply_panel(message, panel, reply_markup=_field_keyboard(token))
+    except Exception as exc:
+        logger.warning("gupdate wizard: could not send the picker: %s", exc)
+    wiz["hint_message"] = hint
+    if hint is None:
+        _update_wizards.pop(token, None)
+        await _reply_safe(message, "Could not open the update wizard — please try again.")
+
+
+async def _enter_wizard_step(client, message, wiz, key: str, lang: str):
+    token = _wizard_token(wiz)
+    label, field_name = _WIZARD_FIELDS[key]
+    wiz["field"] = field_name
+    stored_id = html_escape(str(wiz.get("stored_id")))
+    if key == "rarity":
+        wiz["step"] = "rarity"
+        panel = rich_card(
+            "Pick the new rarity",
+            wiz["card"] + f"\n\nRarity for <b>#{stored_id}</b>:",
+            "⭐",
+        )
+        keyboard = _rarity_keyboard(token)
+        await _edit_hint(wiz, panel, keyboard)
+        return
+    wiz["step"] = "await_value"
+    panel = rich_card(
+        f"Update {label.lower()} for #{stored_id}",
+        wiz["card"] + "\n\n" + _WIZARD_HINTS[key],
+        "✏️",
+    )
+    await _edit_hint(wiz, panel, _cancel_keyboard(token))
+    await _send_value_prompt(message, wiz, key)
+
+
+def _wizard_token(wiz) -> str:
+    for token, candidate in _update_wizards.items():
+        if candidate is wiz:
+            return token
+    return ""
+
+
+async def _edit_hint(wiz, panel, keyboard) -> None:
+    hint = wiz.get("hint_message")
+    if hint is None:
+        return
+    try:
+        await edit_panel(hint, panel, reply_markup=keyboard)
+    except Exception as exc:
+        logger.warning("gupdate wizard: could not edit the hint card: %s", exc)
+
+
+_COMMAND_PREFIXES = ("/",) + tuple(EXTRA_COMMAND_PREFIXES)
+
+
+def _looks_like_command(text: str) -> bool:
+    text = (text or "").lstrip()
+    if not text:
+        return True
+    return any(text.startswith(prefix) for prefix in _COMMAND_PREFIXES)
+
+
+@app.on_callback_query(filters.regex(r"^gunp:(field|rarity|cancel):([a-f0-9]{10})(?::([A-Za-z0-9]+))?$"))
+@require_power("update_character")
+async def update_wizard_button(client: Client, callback_query: CallbackQuery):
+    try:
+        lang = await _safe_lang(callback_query)
+        action, token, arg = callback_query.matches[0].group(1, 2, 3)
+        wiz = _update_wizards.get(token)
+        if not wiz or time.monotonic() - wiz["created"] > _WIZARD_TTL:
+            _update_wizards.pop(token, None)
+            await callback_query.answer("This update session expired. Run /gupdate <id> again.", show_alert=True)
+            return
+        if callback_query.from_user.id != wiz["user_id"]:
+            await callback_query.answer("Only the admin who started this update can use its buttons.", show_alert=True)
+            return
+        message = callback_query.message
+        stored_id = wiz.get("stored_id")
+        wiz["hint_message"] = message or wiz.get("hint_message")
+        if action == "cancel":
+            _update_wizards.pop(token, None)
+            await callback_query.answer("Update cancelled.")
+            await _edit_hint(
+                wiz,
+                rich_card("Update cancelled", f"No changes were made to <b>#{html_escape(str(stored_id))}</b>.", "ℹ️"),
+                InlineKeyboardMarkup([]),
+            )
+            return
+        if action == "field":
+            key = (arg or "").lower()
+            if key not in _WIZARD_FIELDS:
+                await callback_query.answer("Unknown field.", show_alert=True)
+                return
+            await _enter_wizard_step(client, message, wiz, key, lang)
+            await callback_query.answer()
+            return
+        # action == "rarity": jump straight from the picker to the preview.
+        try:
+            rarity_key = int(arg or "")
+            new_value = rarity_map[rarity_key]
+        except (TypeError, ValueError, KeyError):
+            await callback_query.answer("Unknown rarity.", show_alert=True)
+            return
+        wiz["step"] = "preview"
+        await callback_query.answer()
+        await _wizard_preview(client, message, wiz, token, new_value, lang, from_callback=True)
+    except Exception as exc:
+        logger.exception("gupdate wizard: button handler failed: %s", exc)
+        try:
+            await callback_query.answer("Something went wrong — nothing was saved.", show_alert=True)
+        except Exception:
+            pass
+
+
+@app.on_message(filters.reply & (filters.text | filters.caption) & ~filters.service)
+async def _capture_wizard_value(client, message):
+    try:
+        user = getattr(message, "from_user", None)
+        reply = getattr(message, "reply_to_message", None)
+        if user is None or reply is None:
+            return
+        reply_id = getattr(reply, "id", None)
+        chat = getattr(message, "chat", None)
+        if reply_id is None or chat is None:
+            return
+        token, wiz = None, None
+        for candidate_token, candidate in list(_update_wizards.items()):
+            if candidate.get("step") == "await_value" and candidate.get("prompt_id") == reply_id:
+                token, wiz = candidate_token, candidate
+                break
+        if wiz is None:
+            return
+        if wiz.get("user_id") != user.id or wiz.get("chat_id") != getattr(chat, "id", None):
+            return
+        text = (message.text or message.caption or "").strip()
+        if not text:
+            await _reply_safe(message, "That message has no text — reply to the prompt with the new value.")
+            return
+        if _looks_like_command(text):
+            await _reply_safe(message, "That looks like a command, so it was not used as the value. Reply to the prompt with the new value or tap Cancel on the card.")
+            return
+        lang = await _safe_lang(message)
+        try:
+            new_value = _coerce_field_value(wiz["field"], text, lang)
+        except ValueError as exc:
+            await _reply_safe(message, f"⚠️ {exc} Reply to the prompt with a valid value — nothing was saved.")
+            return
+        wiz["step"] = "preview"
+        await _wizard_preview(client, message, wiz, token, new_value, lang)
+    except Exception as exc:
+        logger.exception("gupdate wizard: capture failed: %s", exc)
+        try:
+            await _reply_safe(message, "⚠️ Something went wrong — nothing was changed. Run /gupdate <id> again.")
+        except Exception:
+            pass
+
+
+async def _wizard_preview(client, message, wiz, token, new_value, lang, *, from_callback: bool = False):
+    stored_id = wiz.get("stored_id")
+    field_to_update = wiz.get("field") or "name"
+    try:
+        character = await _find_character_by_id(stored_id)
+        if character:
+            caption, total_users, sync_vid = await _build_update_preview(character, field_to_update, new_value, lang)
+        else:
+            caption, total_users, sync_vid = None, None, False
+    except Exception as exc:
+        # Re-arm the wizard instead of stranding it; nothing was saved.
+        wiz["step"] = "rarity" if field_to_update == "rarity" else "await_value"
+        await _reply_safe(message, f"⚠️ Could not build the preview ({exc}). Reply to the prompt with the value again — nothing was saved.")
+        return
+    if not character:
+        _update_wizards.pop(token, None)
+        await _edit_hint(
+            wiz,
+            rich_card("Not found", f"Character <b>#{html_escape(str(stored_id))}</b> disappeared from the catalog.", "⚠️"),
+            InlineKeyboardMarkup([]),
+        )
+        return
+    _prune_pending_updates()
+    new_token = uuid.uuid4().hex[:10]
+    _pending_updates[new_token] = {
+        "created": time.monotonic(),
+        "user_id": wiz["user_id"],
+        "user_name": wiz.get("user_name") or "Admin",
+        "character_pk": character["_id"],
+        "stored_id": stored_id,
+        "field_to_update": field_to_update,
+        "new_value": new_value,
+        "old_value": character.get(field_to_update),
+        "sync_vid_url": sync_vid,
+        "total_users": total_users,
+    }
+    _update_wizards.pop(token, None)
+    # The hint card's job is done — edit it into a done-line. Never delete anything.
+    await _edit_hint(
+        wiz,
+        rich_card("Got it", "Confirm or cancel the update below.", "✅"),
+        InlineKeyboardMarkup([]),
+    )
+    keyboard = _confirm_keyboard(new_token)
+    image_url = character.get("img_url")
+    sent = None
+    if image_url and media_kind(str(image_url)) != "video":
+        try:
+            sent = await reply_photo_panel(message, photo=image_url, caption=caption, reply_markup=keyboard)
+        except Exception as exc:
+            logger.warning("gupdate wizard: photo preview failed, falling back to panel: %s", exc)
+            sent = None
+    if sent is None:
+        try:
+            sent = await reply_panel(message, caption, reply_markup=keyboard)
+        except Exception as exc:
+            logger.warning("gupdate wizard: rich preview failed, falling back to plain reply: %s", exc)
+            sent = None
+    if sent is None:
+        # Last resort: the shared notice lane with the confirm keyboard attached
+        # (it falls back to a native text message when Richgram is down).
+        try:
+            sent = await reply_notice(
+                message,
+                tr(html_escape(_plain_preview_text(caption)), lang),
+                reply_markup=keyboard,
+                title="CHARACTER PREVIEW",
+            )
+        except Exception as exc:
+            logger.warning("gupdate wizard: plain preview also failed: %s", exc)
+            sent = None
+    if sent is None:
+        # Nothing could be shown — drop the dangling confirm and re-arm.
+        _pending_updates.pop(new_token, None)
+        wiz["step"] = "await_value" if field_to_update != "rarity" else "rarity"
+        _update_wizards[token] = wiz
+        await _reply_safe(message, "⚠️ Could not post the preview (nothing was saved). Check the bot's logs / database and try again.")
+
 
 
 async def _apply_character_update(client, status_message, pending, lang: str) -> None:
