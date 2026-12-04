@@ -5,6 +5,10 @@ was unified and released in late November – early December 2026.
 
 ## Unreleased — diagnostics & reliability hardening (2026-12-02)
 
+- **/spin redesign** — the daily spin card now ships with a generated prize
+  wheel banner (`waifu/assets/nyxa_spin.jpg`, `WAIFU_SPIN_IMAGE` override)
+  and a reward-wheel row showing every segment with the one that hit marked
+  👉. Cooldown and race cards ride the same photo → panel fallback lane.
 - **/jackpot redesign** — the dice card now ships with a generated casino
   banner (`waifu/assets/nyxa_jackpot.jpg`, `WAIFU_JACKPOT_IMAGE` override),
   a 10-block score meter toward the 16+ jackpot threshold, an "N away from
