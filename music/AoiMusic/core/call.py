@@ -979,8 +979,12 @@ class Call:
                 return await self._join_call_locked(
                     chat_id, original_chat_id, link, video, image
                 )
-            except (Exception, asyncio.CancelledError):
+            except (Exception, asyncio.CancelledError) as exc:
                 await _rollback_join(chat_id)
+                if isinstance(exc, AssistantErr):
+                    raise AssistantErr(
+                        f"{exc}\n\nVoice-chat checklist: start a Telegram voice chat, keep Nyxa in the group with permission to manage the call, and make sure an assistant account can join."
+                    ) from exc
                 raise
 
     async def _join_call_locked(

@@ -1,5 +1,5 @@
-"""Pin the /trade and /fav hardening: claim-before-await trade processing,
-owner-gated cancellation, and underscore-safe fav callback parsing."""
+"""Regression contracts for durable trade settlement and fav callbacks."""
+import ast
 import unittest
 from pathlib import Path
 
@@ -9,56 +9,68 @@ FAV_SRC = ROOT / "waifu" / "aoiwaifu" / "modules" / "fav.py"
 
 
 def _fn(src: str, name: str) -> str:
-    start = src.index(f"async def {name}(")
-    ends = [p for p in (src.find("\n@", start),) if p != -1]
-    end = min(ends) if ends else len(src)
-    return src[start:end]
+    tree = ast.parse(src)
+    node = next(
+        item for item in ast.walk(tree)
+        if isinstance(item, (ast.AsyncFunctionDef, ast.FunctionDef)) and item.name == name
+    )
+    return "\n".join(src.splitlines()[node.lineno - 1:node.end_lineno])
 
 
 class TradeClaimTests(unittest.TestCase):
     def setUp(self):
         self.src = TRADE_SRC.read_text(encoding="utf-8")
 
-    def _on_trade_callback(self):
-        return _fn(self.src, "on_trade_callback")
+    def test_only_recipient_can_accept_before_settlement_starts(self):
+        body = _fn(self.src, "on_trade_callback")
+        recipient_check = body.index('user_id != int(operation["receiver_id"])')
+        settle = body.index("outcome = await _settle_trade(trade_id)")
+        self.assertLess(recipient_check, settle)
+        self.assertIn('data.startswith("confirm_trade_")', body)
 
-    def test_confirm_claims_before_any_await(self):
-        body = self._on_trade_callback()
-        recipient_check = body.index("user_id != trade['receiver_id']")
-        claim = body.index("trade['processed'] = True", recipient_check)
-        # The non-recipient path returns before reaching the claim,
-        release_return = body.index("return", recipient_check)
-        self.assertLess(release_return, claim)
-        # ...and once authorized, the claim is synchronous (no awaits between
-        # the rejection branch's return and the claim).
-        self.assertNotIn("await ", body[release_return:claim])
+    def test_only_participants_can_decline_a_pending_trade(self):
+        body = _fn(self.src, "on_trade_callback")
+        participant_check = body.index('user_id not in {int(operation["sender_id"]), int(operation["receiver_id"])}')
+        pending_check = body.index('if status != "pending":', participant_check)
+        conditional_update = body.index('{"_id": trade_id, "status": "pending"}', pending_check)
+        self.assertLess(participant_check, pending_check)
+        self.assertLess(pending_check, conditional_update)
 
-    def test_confirm_rejects_non_recipient_before_claiming(self):
-        body = self._on_trade_callback()
-        recipient_check = body.index("user_id != trade['receiver_id']")
-        claim = body.index("trade['processed'] = True", recipient_check)
-        self.assertLess(recipient_check, claim)
+    def test_trade_offer_is_reloaded_from_durable_storage_after_restart(self):
+        body = _fn(self.src, "on_trade_callback")
+        cache_lookup = body.index("pending_trades.get(trade_id)")
+        durable_lookup = body.index('trade_operations.find_one({"_id": trade_id})', cache_lookup)
+        self.assertLess(cache_lookup, durable_lookup)
+        self.assertIn("pending_trades.setdefault(trade_id, operation)", body)
 
-    def test_cancel_rejects_non_participants_before_claiming(self):
-        body = self._on_trade_callback()
-        cancel = body.index("data.startswith('cancel_trade_')")
-        participant_check = body.index("user_id not in [trade['sender_id'], trade['receiver_id']]", cancel)
-        claim = body.index("trade['processed'] = True", participant_check)
-        self.assertLess(participant_check, claim)
-        release_return = body.index("return", participant_check)
-        self.assertLess(release_return, claim)
-        self.assertNotIn("await ", body[release_return:claim])
-
-    def test_no_bare_del_of_pending_trades(self):
+    def test_local_trade_cleanup_uses_pop_and_releases_processing_claim(self):
         self.assertNotIn("del pending_trades[trade_id]", self.src)
-        self.assertIn("pending_trades.pop(trade_id, None)", self.src)
+        release = _fn(self.src, "_release_local_trade")
+        self.assertIn("pending_trades.pop(str(trade_id), None)", release)
+        self.assertIn("_processing_trades.discard(str(trade_id))", release)
 
-    def test_blocklist_cancel_releases_locks(self):
-        body = self._on_trade_callback()
-        blocklist = body.index("blocklisted.', lang), show_alert=True)")
-        section = body[blocklist:blocklist + 400]
-        self.assertIn("lock", section)
-        self.assertIn("pop(trade_id", section)
+    def test_blocklist_is_checked_when_offering_and_accepting(self):
+        offer = _fn(self.src, "trade")
+        settle = _fn(self.src, "_settle_trade")
+        self.assertIn("is_user_blocklisted(sender_id)", offer)
+        self.assertIn("is_user_blocklisted(receiver_id)", offer)
+        self.assertIn('is_user_blocklisted(int(operation["sender_id"]))', settle)
+        self.assertIn('is_user_blocklisted(int(operation["receiver_id"]))', settle)
+
+    def test_active_participants_are_unique_and_offer_fails_closed_without_index(self):
+        ensure = _fn(self.src, "_ensure_indexes")
+        offer = _fn(self.src, "trade")
+        self.assertIn('"participants"', ensure)
+        self.assertIn("unique=True", ensure)
+        self.assertIn('partialFilterExpression={"status": {"$in": ["pending", "settling"]}}', ensure)
+        self.assertIn("if not await _ensure_indexes():", offer)
+        self.assertIn("new offers are disabled until it succeeds", ensure)
+
+    def test_expiry_normalizes_legacy_naive_mongodb_datetimes(self):
+        helper = self.src[self.src.index("def _as_utc("):self.src.index("def _take_copy(")]
+        settle = _fn(self.src, "_settle_trade")
+        self.assertIn("value.replace(tzinfo=timezone.utc)", helper)
+        self.assertIn('_as_utc(operation.get("expires_at"))', settle)
 
 
 class FavCallbackTests(unittest.TestCase):

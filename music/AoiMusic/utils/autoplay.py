@@ -44,6 +44,7 @@ Sig = Tuple[frozenset, frozenset]
 autoplay_history: Dict[int, List[str]] = {}  # video ids played / suggested, per chat
 autoplay_titles: Dict[int, List[Sig]] = {}   # title signatures, catches re-uploads of a song
 relative_suggestions_cache: Dict[str, dict] = {}  # vidid -> track details dict
+_autoplay_prefetch_tasks: Dict[int, asyncio.Task] = {}
 
 _NON_YT_IDS = ("telegram", "soundcloud", "index_")
 _YT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
@@ -842,8 +843,93 @@ async def get_next_suggested_track(
     return None
 
 
+async def _queue_autoplay_suggestion(chat_id: int, source_track: dict, suggested: dict) -> bool:
+    if not suggested or not suggested.get("vidid") or not suggested.get("duration_min"):
+        return False
+    if chat_id not in db or db[chat_id] is None:
+        db[chat_id] = []
+    await put_queue(
+        chat_id,
+        source_track.get("chat_id") or chat_id,
+        f"vid_{suggested['vidid']}",
+        suggested["title"],
+        suggested["duration_min"],
+        "🔄 ᴀᴜᴛᴏᴘʟᴀʏ (sᴜɢɢᴇsᴛᴇᴅ)",
+        suggested["vidid"],
+        source_track.get("user_id", 0),
+        source_track.get("streamtype", "audio"),
+    )
+    return bool(db.get(chat_id))
+
+
+async def _prefetch_autoplay_for_current(chat_id: int) -> None:
+    """Find the next related song while the sole queued track is still playing."""
+    task = asyncio.current_task()
+    try:
+        queue = db.get(chat_id)
+        if not queue or len(queue) != 1:
+            return
+        current = queue[0]
+        if not await is_autoplay(chat_id):
+            return
+        suggested = await get_next_suggested_track(
+            chat_id,
+            current.get("title", ""),
+            current.get("vidid", ""),
+        )
+        # A manual queue edit, skip, stop, or autoplay-off while discovery was
+        # running invalidates this result. Never append a stale recommendation.
+        latest = db.get(chat_id)
+        if latest is not queue or len(latest) != 1 or latest[0] is not current:
+            return
+        if not await is_autoplay(chat_id):
+            return
+        if not suggested:
+            LOGGER.info("[autoplay] chat=%s | prefetch found no candidate for %r", chat_id, current.get("title", ""))
+            return
+        if await _queue_autoplay_suggestion(chat_id, current, suggested):
+            LOGGER.info("[autoplay] chat=%s | prefetched next track %r", chat_id, suggested.get("title", ""))
+    except Exception:
+        LOGGER.warning("autoplay: background prefetch failed for chat %s", chat_id, exc_info=True)
+    finally:
+        if _autoplay_prefetch_tasks.get(chat_id) is task:
+            _autoplay_prefetch_tasks.pop(chat_id, None)
+
+
+def schedule_autoplay_prefetch(chat_id: int) -> None:
+    """Start one non-blocking recommendation lookup for a single-track queue."""
+    try:
+        uid = int(chat_id)
+        loop = asyncio.get_running_loop()
+        queue = db.get(uid)
+        if not queue or len(queue) != 1:
+            return
+        task = _autoplay_prefetch_tasks.get(uid)
+        if task is not None and not task.done():
+            return
+        _autoplay_prefetch_tasks[uid] = loop.create_task(
+            _prefetch_autoplay_for_current(uid),
+            name=f"nyxa-autoplay-prefetch-{uid}",
+        )
+    except (TypeError, ValueError, RuntimeError):
+        return
+    except Exception:
+        LOGGER.warning("autoplay: could not schedule prefetch for chat %s", chat_id, exc_info=True)
+
+
+def cancel_autoplay_prefetch(chat_id: int) -> None:
+    """Cancel an in-flight search when a group turns autoplay off."""
+    try:
+        uid = int(chat_id)
+    except (TypeError, ValueError):
+        return
+    task = _autoplay_prefetch_tasks.pop(uid, None)
+    if task is not None and not task.done():
+        task.cancel()
+
+
 async def enqueue_autoplay_if_enabled(chat_id: int, popped: Optional[dict]) -> bool:
-    """If queue is empty and autoplay is enabled for chat_id, fetch a suggested song and put it in db[chat_id]."""
+    """Queue a related song when autoplay is on and the current queue runs out."""
     if not popped:
         return False
     try:
@@ -860,20 +946,7 @@ async def enqueue_autoplay_if_enabled(chat_id: int, popped: Optional[dict]) -> b
                 chat_id, popped.get("title", ""),
             )
             return False
-        if chat_id not in db or db[chat_id] is None:
-            db[chat_id] = []
-        await put_queue(
-            chat_id,
-            popped.get("chat_id", chat_id),
-            f"vid_{suggested['vidid']}",
-            suggested["title"],
-            suggested["duration_min"],
-            "🔄 ᴀᴜᴛᴏᴘʟᴀʏ (sᴜɢɢᴇsᴛᴇᴅ)",
-            suggested["vidid"],
-            popped.get("user_id", 0),
-            popped.get("streamtype", "audio"),
-        )
-        return bool(db.get(chat_id))
+        return await _queue_autoplay_suggestion(chat_id, popped, suggested)
     except Exception:
         LOGGER.warning("autoplay: could not enqueue a suggested track", exc_info=True)
         return False

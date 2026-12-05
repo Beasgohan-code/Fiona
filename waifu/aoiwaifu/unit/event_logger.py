@@ -44,6 +44,27 @@ def _normalized_target(destination: int | str | None) -> int | str | None:
     return target
 
 
+def configured_owner_ids(*sources) -> list[int]:
+    """Normalize one or more owner settings into unique positive Telegram IDs."""
+    owners: list[int] = []
+    for source in sources:
+        if isinstance(source, (int, str)):
+            values = (source,)
+        else:
+            try:
+                values = tuple(source or ())
+            except TypeError:
+                values = ()
+        for value in values:
+            try:
+                owner_id = int(value)
+            except (TypeError, ValueError):
+                continue
+            if owner_id > 0 and owner_id not in owners:
+                owners.append(owner_id)
+    return owners
+
+
 async def send_event_log(
     client: Any,
     destination: int | str | None,
@@ -60,6 +81,7 @@ async def send_event_log(
         await client.send_message(
             chat_id=target,
             text=text,
+            parse_mode="html",
             disable_web_page_preview=True,
         )
         return True
@@ -94,4 +116,4 @@ async def send_event_logs(
     return sum(results)
 
 
-__all__ = ["actor_details", "send_event_log", "send_event_logs"]
+__all__ = ["actor_details", "configured_owner_ids", "send_event_log", "send_event_logs"]

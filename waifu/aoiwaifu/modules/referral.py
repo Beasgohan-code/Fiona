@@ -18,6 +18,7 @@ from pyrogram.types import InlineKeyboardMarkup, CallbackQuery
 from pyrogram.errors import MessageNotModified
 import logging
 from aoiwaifu import app, user_collection, db, GLOG
+from aoiwaifu.unit.economy import apply_wallet_delta
 logger = logging.getLogger(__name__)
 referrals_collection = db['referrals']
 REFERRAL_DOLLARS = 25
@@ -42,6 +43,55 @@ async def _ensure_referral_indexes() -> None:
         _referral_index_ready = True
     except Exception as exc:
         logger.warning('Referral index setup skipped: %s', exc)
+
+
+async def _settle_referral_reward(referral: dict) -> bool:
+    """Idempotently apply the durable reward linked to a referral claim."""
+    referred_id = int(referral.get("referred_id") or 0)
+    referrer_id = int(referral.get("referrer_id") or 0)
+    if referred_id <= 0 or referrer_id <= 0 or referred_id == referrer_id:
+        return False
+    history = {
+        "user_id": referred_id,
+        "name": str(referral.get("referred_name") or f"User {referred_id}"),
+        "username": str(referral.get("referred_username") or ""),
+        "date": str(referral.get("date_str") or ""),
+    }
+    result = await apply_wallet_delta(
+        referrer_id,
+        operation_id=f"referral:{referred_id}",
+        coins=int(referral.get("coins") or REFERRAL_COINS),
+        tokens=int(referral.get("dollars") or REFERRAL_DOLLARS),
+        extra_inc={"referrals_count": 1},
+        extra_add_to_set={"referral_history": history},
+    )
+    if not result.get("ok"):
+        return False
+    await referrals_collection.update_one(
+        {"_id": referral["_id"], "reward_status": "pending"},
+        {"$set": {"reward_status": "complete", "rewarded_at": datetime.utcnow()}},
+    )
+    return True
+
+
+async def recover_pending_referral_rewards(limit: int = 500) -> dict[str, int]:
+    """Finish reward claims interrupted before or during their durable wallet write."""
+    limit = max(1, int(limit))
+    cursor = referrals_collection.find({"reward_status": "pending"}).sort("created_at", 1).limit(limit)
+    pending = await cursor.to_list(length=limit)
+    completed = 0
+    remaining = 0
+    for referral in pending:
+        try:
+            if await _settle_referral_reward(referral):
+                completed += 1
+            else:
+                remaining += 1
+        except Exception as exc:
+            remaining += 1
+            logger.warning("Referral reward recovery remains pending (%s).", type(exc).__name__)
+    return {"completed": completed, "pending": remaining}
+
 
 async def _get_bot_username(client: Client) -> str:
     if getattr(client, 'me', None) and getattr(client.me, 'username', None):
@@ -200,15 +250,48 @@ async def process_referral(client: Client, new_user, ref_arg: str, is_new_start:
     new_user_name = str(new_user.first_name or 'User')
     new_user_uname = str(new_user.username or '')
     claim = await referrals_collection.update_one(
-        {'referred_id': new_user_id},
-        {'$setOnInsert': {'referrer_id': referrer_id, 'referrer_name': referrer_name, 'referred_id': new_user_id, 'referred_name': new_user_name, 'referred_username': new_user_uname, 'dollars': REFERRAL_DOLLARS, 'coins': REFERRAL_COINS, 'created_at': now, 'date_str': date_str}},
+        {"referred_id": new_user_id},
+        {
+            "$setOnInsert": {
+                "referrer_id": referrer_id,
+                "referrer_name": referrer_name,
+                "referred_id": new_user_id,
+                "referred_name": new_user_name,
+                "referred_username": new_user_uname,
+                "dollars": REFERRAL_DOLLARS,
+                "coins": REFERRAL_COINS,
+                "created_at": now,
+                "date_str": date_str,
+                "reward_status": "pending",
+            }
+        },
         upsert=True,
     )
-    if getattr(claim, 'upserted_id', None) is None:
-        # Already referred (possibly a concurrent /start) — never double-pay.
+    referral = await referrals_collection.find_one({"referred_id": new_user_id})
+    if not referral:
+        logger.warning("Referral %s was claimed but could not be read back.", new_user_id)
         return
-    await user_collection.update_one({'id': new_user_id}, {'$set': {'referred_by': referrer_id, 'referred_by_name': referrer_name, 'referred_at': date_str}}, upsert=True)
-    await user_collection.update_one({'id': referrer_id}, {'$inc': {'tokens': REFERRAL_DOLLARS, 'balance': REFERRAL_COINS, 'referrals_count': 1}, '$push': {'referral_history': {'user_id': new_user_id, 'name': new_user_name, 'username': new_user_uname, 'date': date_str}}}, upsert=True)
+    if getattr(claim, "upserted_id", None) is None and referral.get("reward_status") != "pending":
+        # Existing completed/legacy claim: never pay it again.
+        return
+
+    referrer_id = int(referral["referrer_id"])
+    referrer_name = str(referral.get("referrer_name") or referrer_name)
+    date_str = str(referral.get("date_str") or date_str)
+    new_user_name = str(referral.get("referred_name") or new_user_name)
+    new_user_uname = str(referral.get("referred_username") or new_user_uname)
+    await user_collection.update_one(
+        {"id": new_user_id},
+        {"$set": {"referred_by": referrer_id, "referred_by_name": referrer_name, "referred_at": date_str}},
+        upsert=True,
+    )
+    try:
+        if not await _settle_referral_reward(referral):
+            logger.warning("Referral %s reward remains pending recovery.", new_user_id)
+            return
+    except Exception:
+        logger.exception("Referral %s recorded but its reward is still pending recovery", new_user_id)
+        return
     updated_ref_doc = await user_collection.find_one({'id': referrer_id})
     new_count = int(updated_ref_doc.get('referrals_count', 1)) if updated_ref_doc else 1
     safe_new_name = html.escape(new_user_name)

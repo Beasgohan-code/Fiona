@@ -3,7 +3,29 @@
 All notable changes on this branch, newest first. Dates are UTC; this project
 was unified and released in late November – early December 2026.
 
-## Unreleased — diagnostics & reliability hardening (2026-12-02)
+## Unreleased
+
+### Collection economy and progression
+
+- **Coin flip and Lucky Hour** — `/flip <amount>` bets wallet coins on heads
+  (minimum 10, win returns 1.8× rounded down). `/spin` and `/jackpot` display
+  today's Lucky Hour in UTC, when their payouts double.
+- **Bank and quests** — `/bank` pays 5% simple daily interest on coins held at
+  UTC midnight; collect it once per UTC day. `/quests` pays 500 coins after a
+  spin, a character claim, and a duplicate sale on the same UTC day.
+- **Progression** — `/milestones` pays one-time rewards at 10, 50, 100 and 500
+  unique characters. After 25 consecutive claims without a high rarity,
+  `/hclaim` draws from the enabled high-rarity pool when available. `/fuse <id>`
+  previews an exchange of three copies for a catalog character one rarity
+  higher; `/fuse <id> confirm` completes the exchange.
+- **Social** — `/reftop` shows the top 10 referrers. `/history` shows your
+  last 10 recorded trades in private chat, starting with trades completed
+  after this update; gift history is not stored.
+- **Premium** — First-time collectors get a non-renewing, 24-hour Silver
+  trial on their first private `/waifu` welcome. Active premium memberships
+  are left alone. Premium tiers now also boost `/daily` coin payouts.
+
+### UI, diagnostics and reliability
 
 - **/spin redesign** — the daily spin card now ships with a generated prize
   wheel banner (`waifu/assets/nyxa_spin.jpg`, `WAIFU_SPIN_IMAGE` override)
@@ -53,7 +75,10 @@ was unified and released in late November – early December 2026.
   /start plugin registration, owner language and regex probes.
 - **fix(autoplay): discovery via the media API** — YT Mix/search candidates come
   from `/v1/search` + `/v1/playlist/*` (the same API that powers `/play`), with
-  py_yt/InnerTube kept as fallbacks and loud logging at each stage.
+  py_yt/InnerTube kept as fallbacks and loud logging at each stage. The next
+  related track is now prefetched while a single song is playing, so playback
+  can hand off immediately; stale results are discarded if the queue or toggle
+  changes, and queue-end discovery remains as a fallback.
 - Boot no longer dies on one bad plugin import; DM-command silence demoted to
   `DEBUG`; maintenance gate fails open; import-time event-loop guards.
 

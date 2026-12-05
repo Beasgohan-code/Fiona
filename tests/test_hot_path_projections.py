@@ -11,12 +11,12 @@ STATS_SRC = (ROOT / "waifu" / "aoiwaifu" / "modules" / "stats.py").read_text(enc
 
 class StartProjectionTests(unittest.TestCase):
     def test_start_private_projects_only_needed_fields(self):
-        marker = "existing_user = await user_collection.find_one("
-        self.assertIn(marker, START_SRC)
-        call = START_SRC[START_SRC.index(marker):START_SRC.index(marker) + 220]
-        self.assertIn('"has_started_bot": 1', call)
-        self.assertIn('"lang": 1', call)
-        self.assertIn('"lang_set": 1', call)
+        marker = "existing_user = await user_collection.find_one_and_update("
+        _, found, rest = START_SRC.partition(marker)
+        self.assertTrue(found)
+        call = rest.split("upsert=True", 1)[0]
+        self.assertIn('projection={"has_started_bot": 1, "lang": 1, "lang_set": 1}', call)
+        self.assertIn("return_document=ReturnDocument.BEFORE", call)
 
     def test_get_me_is_cached_per_process(self):
         self.assertIn("_BOT_ME_CACHE", START_SRC)

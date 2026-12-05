@@ -1,53 +1,55 @@
-"""Pin the atomic /dailygift and /weekly claim gate: payouts only after the
-window is claimed, magnet consumed after the claim, and the gate itself is
-insert/match-safe."""
+"""Pin durable daily/weekly reward claims and magnet serialization."""
+import ast
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / "waifu" / "aoiwaifu" / "modules" / "balance.py"
+BALANCE_SRC = (ROOT / "waifu/aoiwaifu/modules/balance.py").read_text(encoding="utf-8")
+ECONOMY_SRC = (ROOT / "waifu/aoiwaifu/unit/economy.py").read_text(encoding="utf-8")
 
 
 def _fn(src: str, name: str) -> str:
-    start = src.index(f"async def {name}(")
-    ends = [p for p in (src.find("\n@", start), src.find("\nasync def ", start)) if p != -1]
-    end = min(ends) if ends else len(src)
-    return src[start:end]
+    tree = ast.parse(src)
+    node = next(
+        item for item in ast.walk(tree)
+        if isinstance(item, (ast.AsyncFunctionDef, ast.FunctionDef)) and item.name == name
+    )
+    return "\n".join(src.splitlines()[node.lineno - 1:node.end_lineno])
 
 
 class DailyGiftTests(unittest.TestCase):
-    def setUp(self):
-        self.src = SRC.read_text(encoding="utf-8")
+    def test_daily_reward_is_an_idempotent_durable_claim(self):
+        body = _fn(BALANCE_SRC, "daily_gift")
+        self.assertIn('f"daily:{user_id}:{today.isoformat()}"', body)
+        self.assertIn('claim_field="last_daily"', body)
+        self.assertIn("coins=daily_amount", body)
+        self.assertIn("claim.get(\"claimed\")", body)
+        self.assertNotIn("_claim_gate(", body)
 
-    def test_gate_claims_before_payout(self):
-        body = _fn(self.src, "daily_gift")
-        gate = body.index("_claim_gate(user_id, \"last_daily\"")
-        inc = body.index("\"$inc\": {\"balance\": daily_amount}")
-        self.assertLess(gate, inc)
+    def test_magnet_consumption_is_inside_the_per_user_critical_section(self):
+        body = _fn(BALANCE_SRC, "daily_gift")
+        lock = body.index("async with _store_db.user_lock(user_id):")
+        consume = body.index('consume_item_unlocked(user_id, "magnet", 1)')
+        claim = body.index("await claim_wallet_reward(")
+        self.assertLess(lock, consume)
+        self.assertLess(consume, claim)
+        self.assertIn("ensure_migrated(user_id)", body)
 
-    def test_magnet_consumed_only_after_claim(self):
-        body = _fn(self.src, "daily_gift")
-        gate = body.index("_claim_gate(user_id, \"last_daily\"")
-        magnet = body.index("consume_item(user_id, \"magnet\"")
-        self.assertLess(gate, magnet)
+    def test_wallet_claim_writes_marker_and_claim_date_atomically(self):
+        body = _fn(ECONOMY_SRC, "claim_wallet_reward")
+        self.assertIn('"status": "pending"', body)
+        self.assertIn("claim_filter", body)
+        self.assertIn('"$addToSet": {_MARKER_FIELD: operation_id}', body)
+        self.assertIn('"$set": {claim_field: operation.get("claim_at")', body)
+        self.assertIn('update["$inc"] = inc', body)
+        self.assertIn("await _finish_wallet_operation(operation_id, uid)", body)
 
-    def test_gate_uses_atomic_conditional_update(self):
-        body = _fn(self.src, "_claim_gate")
-        self.assertIn("update_one", body)
-        self.assertIn("$lt", body)
-        self.assertIn("upsert=True", body)
-        # Losing the insert race must not pay.
-        self.assertIn("upserted_id is not None", body)
-
-    def test_final_update_pins_the_gate_write(self):
-        body = _fn(self.src, "daily_gift")
-        self.assertIn('{"id": user_id, "last_daily": now}', body)
-
-    def test_weekly_uses_the_same_gate(self):
-        body = _fn(self.src, "weekly_gift")
-        gate = body.index("_claim_gate(user_id, \"last_weekly\"")
-        inc = body.index("\"$inc\": {\"balance\": weekly_amount}")
-        self.assertLess(gate, inc)
+    def test_weekly_reward_uses_a_stable_window_key(self):
+        body = _fn(BALANCE_SRC, "weekly_gift")
+        self.assertIn('f"weekly:{user_id}:{week_start.date().isoformat()}"', body)
+        self.assertIn('claim_field="last_weekly"', body)
+        self.assertIn("await claim_wallet_reward(", body)
+        self.assertIn("coins=weekly_amount", body)
 
 
 if __name__ == "__main__":

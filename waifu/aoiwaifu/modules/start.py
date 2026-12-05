@@ -17,12 +17,14 @@ import os
 import random
 import tempfile
 import time
+from datetime import timedelta
 from pathlib import Path
 from urllib.parse import urlparse
 
 import aiohttp
 from pyrogram import enums, filters
 from pyrogram.types import CallbackQuery, InlineKeyboardMarkup
+from pymongo import ReturnDocument
 
 from aoiwaifu import (
     OWNER_USERNAME,
@@ -32,6 +34,8 @@ from aoiwaifu import (
     app,
     user_collection,
 )
+from aoiwaifu.admin.blocklist import is_user_blocklisted
+from aoiwaifu.unit import store_db
 from aoiwaifu.unit.aoi_help import HELP_DATA
 from aoiwaifu.unit.aoi_lang import (
     DEFAULT_LANG,
@@ -320,6 +324,26 @@ async def _maybe_send_tour_prompt(message, is_new_start: bool):
         logging.getLogger(__name__).warning("onboarding tour prompt failed: %s", exc)
 
 
+async def _start_trial(user):
+    """Give first-time collectors 24 hours of Silver without touching paid terms."""
+    try:
+        if not user.is_bot and not await is_user_blocklisted(user.id):
+            return await store_db.grant_premium(user.id, timedelta(days=1), tier="silver", only_if_inactive=True)
+    except Exception as exc:
+        logger.warning("Failed to activate the welcome trial: %s", exc)
+    return None
+
+
+def _trial_caption(until, lang):
+    if until is None:
+        return ""
+    return "\n\n" + tr(
+        "🥈 <b>Your free 24-hour Silver Premium trial is active!</b>\n"
+        f"Ends <code>{until:%Y-%m-%d %H:%M} UTC</code> · No auto-renewal · <code>/pinfo</code>",
+        lang,
+    )
+
+
 @app.on_message(filters.command("waifu") & filters.private)
 async def start_private_command(client, message):
     await loading_sequence(message)
@@ -332,14 +356,9 @@ async def start_private_command(client, message):
     )
     lang_already_set = True
     is_new_start = False
+    trial_until = None
     if user:
-        existing_user = await user_collection.find_one(
-            {"id": user.id},
-            {"has_started_bot": 1, "lang": 1, "lang_set": 1},
-        )
-        is_new_start = not existing_user or not existing_user.get("has_started_bot")
-        lang_already_set = bool(existing_user and existing_user.get("lang_set") and existing_user.get("lang"))
-        await user_collection.update_one(
+        existing_user = await user_collection.find_one_and_update(
             {"id": user.id},
             {
                 "$set": {
@@ -350,8 +369,15 @@ async def start_private_command(client, message):
                 },
                 "$setOnInsert": {"start_time": time.time(), "balance": 0, "tokens": 0, "characters": []},
             },
+            projection={"has_started_bot": 1, "lang": 1, "lang_set": 1},
+            return_document=ReturnDocument.BEFORE,
             upsert=True,
         )
+        # Use the atomic pre-image so repeated starts don't re-issue the trial.
+        is_new_start = not existing_user or not existing_user.get("has_started_bot")
+        lang_already_set = bool(existing_user and existing_user.get("lang_set") and existing_user.get("lang"))
+        if is_new_start:
+            trial_until = await _start_trial(user)
         if len(message.command) > 1:
             try:
                 from aoiwaifu.modules.referral import process_referral
@@ -363,13 +389,13 @@ async def start_private_command(client, message):
     media = pick_start_media()
     if user and (not lang_already_set) and (not await has_user_set_lang(user.id)):
         prompt_caption, prompt_markup = build_dm_first_start_lang_prompt()
-        await send_media_message(message, media, prompt_caption, prompt_markup)
+        await send_media_message(message, media, prompt_caption + _trial_caption(trial_until, DEFAULT_LANG), prompt_markup)
         await _maybe_send_tour_prompt(message, is_new_start)
         return
 
     user_lang = await get_user_lang(user.id if user else 0)
     caption, buttons = await generate_start_message(client, message, lang=user_lang)
-    await send_media_message(message, media, caption, buttons)
+    await send_media_message(message, media, caption + _trial_caption(trial_until, user_lang), buttons)
     await _maybe_send_tour_prompt(message, is_new_start)
 
 
@@ -466,6 +492,15 @@ async def show_help(client, query: CallbackQuery):
 async def back_to_home(client, query: CallbackQuery):
     await asyncio.sleep(0.05)
     lang = await get_effective_lang(query, user_id=query.from_user.id if query.from_user else None)
+    if getattr(getattr(query.message, "chat", None), "type", None) == enums.ChatType.PRIVATE:
+        try:
+            from AoiMusic.plugins.bot.home import render_unified_home
+
+            await render_unified_home(query.message, lang)
+            await query.answer()
+            return
+        except Exception as exc:
+            logger.warning("Could not return to unified home (%s); using the collection home.", type(exc).__name__)
     caption, buttons = await generate_start_message(client, query.message, lang=lang)
     await edit_panel(query.message, tr(caption, lang), reply_markup=InlineKeyboardMarkup(buttons))
     await query.answer()

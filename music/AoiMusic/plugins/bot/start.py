@@ -112,12 +112,13 @@ async def start_comm(client, message: Message, _):
         is_first_start = False
     if is_first_start:
         try:
-            from aoiwaifu import GLOG
-            from aoiwaifu.unit.event_logger import actor_details, send_event_logs
+            from aoiwaifu import GLOG, OWNER_ID as WAIFU_OWNER_ID
+            from aoiwaifu.unit.event_logger import actor_details, configured_owner_ids, send_event_logs
 
             destinations = [GLOG]
             if config.LOGGER_ID and await is_on_off(config.LOG):
                 destinations.append(config.LOGGER_ID)
+            destinations.extend(configured_owner_ids(WAIFU_OWNER_ID, config.OWNER_ID))
             await send_event_logs(
                 client,
                 destinations,

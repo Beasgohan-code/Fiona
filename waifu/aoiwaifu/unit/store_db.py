@@ -22,6 +22,7 @@ from aoiwaifu import (
     user_collection,
     user_inventory_collection,
     premium_users_collection,
+    premium_payments_collection,
     store_cooldowns_collection,
 )
 from aoiwaifu.unit import store_logic
@@ -63,6 +64,7 @@ async def _ensure_indexes() -> None:
         await user_inventory_collection.create_index([("user_id", 1), ("expires_at", 1)])
         await user_inventory_collection.create_index([("user_id", 1), ("item_id", 1)])
         await premium_users_collection.create_index("user_id", unique=True)
+        await premium_payments_collection.create_index([("user_id", 1), ("status", 1)])
         await store_cooldowns_collection.create_index([("user_id", 1), ("command", 1)], unique=True)
     except Exception:
         # Index creation is best-effort; queries still work without it.
@@ -342,37 +344,211 @@ async def is_user_premium(user_id: int) -> bool:
     return bool(until and until > _utcnow())
 
 
-async def grant_premium(user_id: int, delta, granted_by=None, tier=None) -> datetime:
-    """Extend an active premium, otherwise start a fresh term from now.
+async def _grant_premium_payment(
+    user_id: int,
+    delta,
+    tier: str,
+    payment_id: str,
+    payment_metadata: dict | None = None,
+) -> datetime:
+    """Apply a paid premium term exactly once using a durable payment outbox."""
+    uid = int(user_id)
+    payment_id = str(payment_id or "").strip()
+    requested = premium_tiers.normalize_tier(tier)
+    delta_seconds = int(delta.total_seconds())
+    if uid <= 0 or not payment_id or len(payment_id) > 240 or not requested or delta_seconds <= 0:
+        raise ValueError("Invalid premium payment grant.")
+    await ensure_migrated(uid)
+    metadata = {
+        str(key): value
+        for key, value in (payment_metadata or {}).items()
+        if str(key) in {
+            "telegram_payment_charge_id",
+            "provider_payment_charge_id",
+            "currency",
+            "total_amount",
+            "invoice_payload",
+        }
+    }
+    operation = {
+        "user_id": uid,
+        "tier": requested,
+        "delta_seconds": delta_seconds,
+        "metadata": metadata,
+    }
+    await premium_payments_collection.update_one(
+        {"_id": payment_id},
+        {"$setOnInsert": {**operation, "status": "pending", "created_at": _utcnow()}},
+        upsert=True,
+    )
+    saved = await premium_payments_collection.find_one({"_id": payment_id})
+    if not saved or any(saved.get(key) != value for key, value in operation.items()):
+        raise ValueError("Premium payment key was reused with different data.")
 
-    Stacking rule: the term always extends by ``delta``; the tier is the
-    BETTER of (requested tier, currently-held tier) so a cheaper grant never
-    demotes a higher active tier.
+    async with _lock_for(uid):
+        for _attempt in range(12):
+            saved = await premium_payments_collection.find_one({"_id": payment_id})
+            if not saved:
+                raise RuntimeError("Premium payment operation disappeared.")
+            if saved.get("status") == "complete":
+                await premium_users_collection.update_one(
+                    {"user_id": uid}, {"$pull": {"_premium_pending_ops": payment_id}}
+                )
+                expiry = saved.get("expires_at")
+                if isinstance(expiry, datetime):
+                    return expiry
+                raise RuntimeError("Completed premium payment has no recorded expiry.")
+
+            current = await premium_users_collection.find_one({"user_id": uid})
+            if current and payment_id in (current.get("_premium_pending_ops") or []):
+                expires_at = current.get("expires_at")
+                await premium_payments_collection.update_one(
+                    {"_id": payment_id, "status": "pending"},
+                    {"$set": {"status": "complete", "expires_at": expires_at, "completed_at": _utcnow()}},
+                )
+                await premium_users_collection.update_one(
+                    {"user_id": uid}, {"$pull": {"_premium_pending_ops": payment_id}}
+                )
+                if isinstance(expires_at, datetime):
+                    return expires_at
+                raise RuntimeError("Premium payment marker has no expiry.")
+
+            now = _utcnow()
+            current_until = (current or {}).get("expires_at")
+            if isinstance(current_until, str):
+                try:
+                    current_until = datetime.fromisoformat(current_until)
+                except ValueError:
+                    current_until = None
+            active = bool(isinstance(current_until, datetime) and current_until > now)
+            new_until = (current_until if active else now) + timedelta(seconds=delta_seconds)
+            current_tier = premium_tiers.normalize_tier((current or {}).get("tier"))
+            if current and not current_tier:
+                current_tier = premium_tiers.DEFAULT_TIER
+            new_tier = premium_tiers.better_tier(requested, current_tier) if active else requested
+            update = {
+                "$set": {
+                    "user_id": uid,
+                    "expires_at": new_until,
+                    "tier": new_tier,
+                    "granted_at": now,
+                },
+                "$addToSet": {"_premium_pending_ops": payment_id},
+            }
+            if current:
+                query = {"_id": current["_id"], "_premium_pending_ops": {"$ne": payment_id}}
+                if "expires_at" in current:
+                    query["expires_at"] = current["expires_at"]
+                else:
+                    query["expires_at"] = {"$exists": False}
+                result = await premium_users_collection.update_one(query, update, upsert=False)
+                if not result.matched_count:
+                    continue
+            else:
+                try:
+                    await premium_users_collection.insert_one(
+                        {
+                            "user_id": uid,
+                            "expires_at": new_until,
+                            "tier": new_tier,
+                            "granted_at": now,
+                            "_premium_pending_ops": [payment_id],
+                        }
+                    )
+                except Exception:
+                    # A concurrent writer may have created this user's premium
+                    # document. Re-read it; if it is still absent, preserve the
+                    # storage error instead of pretending the payment applied.
+                    if not await premium_users_collection.find_one({"user_id": uid}):
+                        raise
+                    continue
+
+            await premium_payments_collection.update_one(
+                {"_id": payment_id, "status": "pending"},
+                {"$set": {"status": "complete", "expires_at": new_until, "completed_at": _utcnow()}},
+            )
+            await premium_users_collection.update_one(
+                {"user_id": uid}, {"$pull": {"_premium_pending_ops": payment_id}}
+            )
+            return new_until
+
+    raise RuntimeError("Premium payment grant is still pending; it will be retried safely.")
+
+
+async def grant_premium(
+    user_id: int,
+    delta,
+    granted_by=None,
+    tier=None,
+    *,
+    only_if_inactive=False,
+    payment_id: str | None = None,
+    payment_metadata: dict | None = None,
+) -> datetime | None:
+    """Extend an active premium or start a fresh term, preserving the better tier.
+
+    Paid callers supply the Telegram charge ID as ``payment_id``. Its durable
+    outbox and an account marker make duplicate successful-payment updates
+    safe across retries and process restarts. Trial/owner grants keep the
+    legacy behavior, including ``only_if_inactive``.
     """
-    async with _lock_for(user_id):
-        await ensure_migrated(user_id)
-        current_until, current_tier = await get_premium(user_id)
-        base = current_until if (current_until and current_until > _utcnow()) else _utcnow()
-        new_until = base + delta
-        requested = premium_tiers.normalize_tier(tier) or premium_tiers.DEFAULT_TIER
-        new_tier = (
-            premium_tiers.better_tier(requested, current_tier)
-            if (current_until and current_until > _utcnow() and current_tier)
-            else requested
+    requested = premium_tiers.normalize_tier(tier) or premium_tiers.DEFAULT_TIER
+    if payment_id is not None:
+        return await _grant_premium_payment(
+            user_id,
+            delta,
+            requested,
+            payment_id,
+            payment_metadata=payment_metadata,
         )
+    async with _lock_for(user_id):
+        current_until, current_tier = await get_premium(user_id)
+        now = _utcnow()
+        active = bool(current_until and current_until > now)
+        if active and only_if_inactive:
+            return None
+        new_until = (current_until if active else now) + delta
+        new_tier = premium_tiers.better_tier(requested, current_tier) if active else requested
         await premium_users_collection.update_one(
             {"user_id": int(user_id)},
             {
                 "$set": {
                     "expires_at": new_until,
                     "tier": new_tier,
-                    "granted_at": _utcnow(),
+                    "granted_at": now,
                     **({"granted_by": int(granted_by)} if granted_by is not None else {}),
                 }
             },
             upsert=True,
         )
         return new_until
+
+
+async def recover_premium_payments(limit: int = 500) -> dict[str, int]:
+    """Resume Stars payments that were acknowledged but not fully granted."""
+    limit = max(1, int(limit))
+    cursor = premium_payments_collection.find({"status": "pending"}).limit(limit)
+    operations = await cursor.to_list(length=limit)
+    completed = 0
+    pending = 0
+    for operation in operations:
+        try:
+            result = await grant_premium(
+                int(operation["user_id"]),
+                timedelta(seconds=int(operation["delta_seconds"])),
+                tier=operation["tier"],
+                payment_id=str(operation["_id"]),
+                payment_metadata=operation.get("metadata") or {},
+            )
+            completed += bool(result)
+        except Exception as exc:
+            pending += 1
+            import logging
+
+            logging.getLogger(__name__).warning(
+                "Premium payment recovery remains pending (%s).", type(exc).__name__
+            )
+    return {"completed": completed, "pending": pending}
 
 
 async def revoke_premium(user_id: int) -> None:

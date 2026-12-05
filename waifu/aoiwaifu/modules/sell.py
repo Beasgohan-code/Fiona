@@ -1,7 +1,5 @@
 """Sell duplicate collection characters safely for a small coin refund."""
 
-import html
-
 from pyrogram import enums, filters
 
 from aoiwaifu import app, user_collection
@@ -68,7 +66,7 @@ async def _finish_sale(message, user: dict, before: list, after: list, sold: lis
         return False
     result = await user_collection.update_one(
         {"_id": user["_id"], "characters": before},
-        {"$set": {"characters": after}, "$inc": {"balance": amount}},
+        {"$set": {"characters": after}, "$inc": {"balance": amount}, "$currentDate": {"last_sell": True}},
     )
     if not result.modified_count:
         await reply_notice(
@@ -125,7 +123,7 @@ async def sell_duplicate(client, message):
     raw_name = str(character.get("name") or "Unknown character")
     result = await user_collection.update_one(
         {"_id": user["_id"], "characters": characters},
-        {"$set": {"characters": remaining}, "$inc": {"balance": amount}},
+        {"$set": {"characters": remaining}, "$inc": {"balance": amount}, "$currentDate": {"last_sell": True}},
     )
     if not result.modified_count:
         return await reply_notice(

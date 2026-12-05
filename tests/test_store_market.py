@@ -149,7 +149,8 @@ class MarketContractTests(unittest.TestCase):
         balance = (ROOT / "waifu/aoiwaifu/modules/balance.py").read_text(encoding="utf-8")
         guess = (ROOT / "waifu/aoiwaifu/modules/guess.py").read_text(encoding="utf-8")
         hclaim = (ROOT / "waifu/aoiwaifu/modules/hclaim.py").read_text(encoding="utf-8")
-        self.assertIn('consume_item(user_id, "magnet", 1)', balance)
+        self.assertIn('consume_item_unlocked(user_id, "magnet", 1)', balance)
+        self.assertIn("async with _store_db.user_lock(user_id):", balance)
         self.assertIn('consume_item(user_id, "xp", 1)', guess)
         self.assertIn('consume_item(user_id, "lucky", 1)', guess)
         self.assertIn("get_premium_tier", hclaim)
@@ -160,7 +161,7 @@ class MarketContractTests(unittest.TestCase):
         # high-rarity dupes after) with a normal-pool fallback when no
         # high-rarity character is drawable at all.
         self.assertIn("high_only: bool = False", hclaim)
-        self.assertIn("high_only=bool(tier)", hclaim)
+        self.assertIn("high_only=premium or pity_ready", hclaim)
         self.assertIn("high_enabled", hclaim)
         self.assertIn("is_high_rarity(rarity_map.get(rarity_id, \"\"))", hclaim)
 

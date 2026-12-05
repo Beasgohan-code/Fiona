@@ -24,6 +24,7 @@ from aoiwaifu.config import WAIFU_SPIN_IMAGE
 from aoiwaifu.unit import premium_tiers as _premium_tiers
 from aoiwaifu.unit import store_db as _store_db
 from aoiwaifu.unit.aoi_lang import get_effective_lang, tr, tr_panel
+from aoiwaifu.unit.lucky_hour import lucky_multiplier, lucky_hour_label
 
 SPIN_COOLDOWN = timedelta(hours=24)
 SPIN_REWARDS = (50, 100, 250, 500, 1_000, 2_500)
@@ -86,13 +87,14 @@ async def daily_spin(client: Client, message: Message):
     now = datetime.now(timezone.utc)
     previous = user.get("last_spin")
     previous_utc = _as_utc(previous)
+    lucky_schedule = f"🍀 <i>Today's Lucky Hour (×2): {lucky_hour_label(now)}</i>"
     if previous_utc and now < previous_utc + SPIN_COOLDOWN:
         remaining = previous_utc + SPIN_COOLDOWN - now
         hours, remainder = divmod(max(0, int(remaining.total_seconds())), 3600)
         minutes = remainder // 60
         card = rich_card(
             "Daily spin used",
-            rich_quote(f"🕓 Your next spin is ready in <b>{hours}h {minutes}m</b>."),
+            rich_quote(f"🕓 Your next spin is ready in <b>{hours}h {minutes}m</b>.") + f"\n\n{lucky_schedule}",
             "⏳",
         )
         return await _send_card(message, card, lang)
@@ -100,7 +102,8 @@ async def daily_spin(client: Client, message: Message):
     base_reward = random.choices(SPIN_REWARDS, weights=SPIN_WEIGHTS, k=1)[0]
     premium_tier = await _store_db.get_premium_tier(user_id)
     coin_mult = _premium_tiers.coin_multiplier(premium_tier)
-    reward = int(base_reward * coin_mult)
+    lucky_mult = lucky_multiplier(now)
+    reward = int(base_reward * coin_mult * lucky_mult)
     claim_filter = {"id": user_id}
     claim_filter["last_spin"] = previous if "last_spin" in user else {"$exists": False}
     updated = await user_collection.find_one_and_update(
@@ -118,6 +121,7 @@ async def daily_spin(client: Client, message: Message):
 
     first_name = html.escape(message.from_user.first_name or "Collector")
     new_balance = int(updated.get("balance", 0) or 0)
+    lucky_note = f"\n🍀 <i>Lucky Hour ×{lucky_mult} was active!</i>" if lucky_mult > 1 else ""
     body = "\n\n".join(
         (
             rich_quote(f"🎉 <b>{first_name}</b>, the wheel chose you!"),
@@ -126,8 +130,9 @@ async def daily_spin(client: Client, message: Message):
                 f"🏆 Payout: <b>+{reward:,} coins</b>"
                 + (f" <i>(👑 {_premium_tiers.tier_label(premium_tier)} boost applied)</i>" if premium_tier else "")
                 + f"\n💰 Wallet balance: <code>{new_balance:,}</code>"
+                + lucky_note
             ),
-            "<i>Your next spin unlocks in 24 hours. Good luck next time!</i>",
+            "<i>Your next spin unlocks in 24 hours.</i>\n" + lucky_schedule,
         )
     )
     await _send_card(message, rich_card("Daily spin", body, "🎰"), lang)

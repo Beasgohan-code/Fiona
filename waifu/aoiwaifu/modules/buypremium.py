@@ -164,11 +164,44 @@ async def premium_payment_received(client, message: Message):
         return
 
     payer_id = int(message.from_user.id)
+    charge_id = str(getattr(payment, "telegram_payment_charge_id", "") or "").strip()
+    currency = str(getattr(payment, "currency", "") or "")
+    amount = int(getattr(payment, "total_amount", 0) or 0)
+    expected_amount = premium_tiers.tier_price(tier)
+    if currency != "XTR" or amount != expected_amount:
+        logger.critical(
+            "buypremium paid update failed validation: user=%s tier=%s currency=%s amount=%s",
+            payer_id,
+            tier,
+            currency,
+            amount,
+        )
+        try:
+            await notify_owner_alert(
+                f"premium_payment_invalid:{charge_id or message.id}",
+                "⭐ Premium payment needs review",
+                f"User <code>{payer_id}</code> sent a successful-payment update that did not match "
+                f"the {premium_tiers.tier_label(tier)} price ({amount} { _esc(currency) }).",
+            )
+        except Exception:
+            pass
+        return
+    # Telegram supplies a unique Stars charge ID. A message identity is a
+    # deterministic retry key for older client payloads that omit it.
+    payment_id = charge_id or f"telegram-message:{message.chat.id}:{message.id}"
     try:
         new_until = await store_db.grant_premium(
             payer_id,
             timedelta(days=premium_tiers.PURCHASE_DAYS),
             tier=tier,
+            payment_id=payment_id,
+            payment_metadata={
+                "telegram_payment_charge_id": charge_id or None,
+                "provider_payment_charge_id": getattr(payment, "provider_payment_charge_id", None),
+                "currency": currency,
+                "total_amount": amount,
+                "invoice_payload": str(getattr(payment, "invoice_payload", "") or ""),
+            },
         )
     except Exception as exc:
         # Never swallow a paid receipt — alert the owner to grant by hand.
@@ -184,7 +217,6 @@ async def premium_payment_received(client, message: Message):
         return
 
     active_tier = await store_db.get_premium_tier(payer_id) or tier
-    charge_id = getattr(payment, "telegram_payment_charge_id", None)
     logger.info("buypremium granted: user=%s tier=%s charge=%s until=%s", payer_id, active_tier, charge_id, new_until)
 
     spec = premium_tiers.TIERS[active_tier]
@@ -212,7 +244,6 @@ async def premium_payment_received(client, message: Message):
             pass
 
     try:
-        amount = int(getattr(payment, "total_amount", spec["stars"]) or spec["stars"])
         await notify_owner_alert(
             f"premium_purchase:{charge_id or payer_id}",
             f"⭐ {premium_tiers.tier_label(tier)} purchased",

@@ -225,7 +225,11 @@ async def _set_unified_menu(app) -> None:
     await app.set_bot_commands(convert(GROUP_COMMANDS), scope=BotCommandScopeAllGroupChats())
     await app.set_bot_commands(convert(ADMIN_COMMANDS), scope=BotCommandScopeAllChatAdministrators())
     if OWNER_ID:
-        owner_commands = (*PRIVATE_COMMANDS, ("owner", "Open owner tools"))
+        owner_commands = (
+            *PRIVATE_COMMANDS,
+            ("owner", "Open owner tools"),
+            ("status", "View owner-only service health diagnostics"),
+        )
         await app.set_bot_commands(
             convert(owner_commands), scope=BotCommandScopeChat(chat_id=OWNER_ID)
         )
@@ -243,6 +247,82 @@ async def _health_heartbeat(bot_client, assistant_client) -> None:
             }
         )
         await asyncio.sleep(30)
+
+
+def _configured_owner_ids(*values) -> list[int]:
+    """Return positive configured Telegram owner IDs across both config layers."""
+    owners: list[int] = []
+    for value in values:
+        if isinstance(value, (int, str)):
+            candidates = (value,)
+        else:
+            try:
+                candidates = tuple(value or ())
+            except TypeError:
+                candidates = ()
+        for candidate in candidates:
+            try:
+                owner_id = int(candidate)
+            except (TypeError, ValueError):
+                continue
+            if owner_id > 0 and owner_id not in owners:
+                owners.append(owner_id)
+    return owners
+
+
+def _event_log_destinations(waifu, music_config) -> list[int | str]:
+    """Include both configured log rooms and owner DMs, without duplicates."""
+    destinations = [getattr(waifu, "GLOG", None), getattr(music_config, "LOGGER_ID", None)]
+    destinations.extend(
+        _configured_owner_ids(
+            getattr(waifu, "OWNER_ID", None),
+            getattr(music_config, "OWNER_ID", None),
+        )
+    )
+    unique: list[int | str] = []
+    seen: set[int | str] = set()
+    for destination in destinations:
+        target = str(destination or "").strip()
+        if not target:
+            continue
+        try:
+            normalized: int | str = int(target)
+        except ValueError:
+            normalized = target
+        if normalized and normalized not in seen:
+            seen.add(normalized)
+            unique.append(normalized)
+    return unique
+
+
+async def _recover_durable_operations(logger) -> None:
+    """Resume idempotent wallet credits/transfers and accepted character trades."""
+    try:
+        from aoiwaifu.unit.economy import recover_wallet_operations
+        from aoiwaifu.unit.store_db import recover_premium_payments
+        from aoiwaifu.modules.referral import recover_pending_referral_rewards
+        from aoiwaifu.modules.trade import recover_trade_operations
+
+        wallet = await asyncio.wait_for(recover_wallet_operations(), timeout=20)
+        premium = await asyncio.wait_for(recover_premium_payments(), timeout=20)
+        referrals = await asyncio.wait_for(recover_pending_referral_rewards(), timeout=20)
+        trades = await asyncio.wait_for(recover_trade_operations(), timeout=20)
+        if any(wallet.values()) or any(premium.values()) or any(referrals.values()) or any(trades.values()):
+            logger.info(
+                "Durable recovery pass: wallet=%s, premium=%s, referrals=%s, trades=%s.",
+                wallet,
+                premium,
+                referrals,
+                trades,
+            )
+    except Exception as exc:
+        logger.warning("Durable economy recovery will retry (%s).", type(exc).__name__)
+
+
+async def _durable_recovery_loop(logger) -> None:
+    while True:
+        await asyncio.sleep(45)
+        await _recover_durable_operations(logger)
 
 
 async def _wait_for_shutdown_signal(logger) -> str:
@@ -323,6 +403,7 @@ async def run() -> None:
     trim_task = None
     health_server = None
     heartbeat_task = None
+    recovery_task = None
     runtime_started_at = time.monotonic()
     service_ready = False
     shutdown_trigger = None
@@ -357,6 +438,17 @@ async def run() -> None:
             LOGGER("Nyxa").warning("Premium emoji validation skipped (%s).", type(exc).__name__)
 
         music_loaded = _install_music_modules(MUSIC_MODULES, AoiMusic.HELPABLE)
+        try:
+            from AoiMusic.utils.stream.persistence import restore_saved_queues
+
+            recovered = await asyncio.wait_for(restore_saved_queues(), timeout=20)
+            if recovered["tracks"]:
+                LOGGER("Nyxa").info(
+                    "Recovered %d queued track(s) across %d group(s); use /resumequeue to restart playback.",
+                    recovered["tracks"], recovered["chats"],
+                )
+        except Exception as exc:
+            LOGGER("Nyxa").warning("Saved music queues could not be restored (%s).", type(exc).__name__)
         LOGGER("Nyxa").info(
             "Loaded %d music plugins and %d collection/group plugins on one bot client.",
             music_loaded,
@@ -550,6 +642,11 @@ async def run() -> None:
         await userbot.start()
         userbot_started = True
         await AoiCall.start()
+        await _recover_durable_operations(LOGGER("Nyxa"))
+        recovery_task = asyncio.create_task(
+            _durable_recovery_loop(LOGGER("Nyxa")),
+            name="nyxa-durable-economy-recovery",
+        )
         beat(
             {
                 "telegram_bot": bool(getattr(app, "is_connected", False)),
@@ -569,7 +666,7 @@ async def run() -> None:
         LOGGER("Nyxa").info("Nyxa is online: music, group tools, and character collection share one bot.")
         await send_event_logs(
             app,
-            [aoiwaifu.GLOG, config.LOGGER_ID],
+            _event_log_destinations(aoiwaifu, config),
             "<b>🟢 Nyxa started</b>\n"
             "Music, group management, and Waifu features are online.\n"
             f"<b>Time (UTC):</b> {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')}",
@@ -586,7 +683,7 @@ async def run() -> None:
                 "lifecycle notification",
                 lambda: send_event_logs(
                     app,
-                    [aoiwaifu.GLOG, config.LOGGER_ID],
+                    _event_log_destinations(aoiwaifu, config),
                     "<b>🔴 Nyxa stopping</b>\n"
                     f"<b>Uptime:</b> {hours}h {minutes}m {seconds}s\n"
                     f"<b>Shutdown trigger:</b> {shutdown_trigger or 'runtime exit'}\n"
@@ -614,6 +711,20 @@ async def run() -> None:
                 lambda: asyncio.gather(trim_task, return_exceptions=True),
                 timeout=3,
             )
+        if recovery_task:
+            recovery_task.cancel()
+            await shutdown_step(
+                "durable economy recovery task",
+                lambda: asyncio.gather(recovery_task, return_exceptions=True),
+                timeout=3,
+            )
+        try:
+            from AoiMusic.utils.stream.persistence import flush_queue_state, suspend_queue_persistence
+
+            suspend_queue_persistence()
+            await shutdown_step("save music queues", flush_queue_state, timeout=20)
+        except Exception as exc:
+            LOGGER("Nyxa").warning("Music queues could not be saved before shutdown (%s).", type(exc).__name__)
         await shutdown_step("voice calls", AoiCall.stop, timeout=25)
         if userbot_started:
             await shutdown_step("assistant sessions", userbot.stop, timeout=20)

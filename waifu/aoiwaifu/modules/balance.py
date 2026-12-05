@@ -14,7 +14,7 @@ from aoiwaifu.modules.bio import bio_bonus_card, _get_bot_username
 from datetime import date, datetime, timedelta
 import html
 import time
-from pymongo import ReturnDocument
+import uuid
 from pyrogram import Client, enums, filters
 from pyrogram.errors import PeerIdInvalid
 from pyrogram.types import InlineKeyboardMarkup, Message
@@ -22,12 +22,13 @@ from pyrogram.types import InlineKeyboardMarkup, Message
 from aoiwaifu import app, user_collection
 from aoiwaifu.admin.blocklist import is_user_blocklisted
 from aoiwaifu.unit.aoi_lang import get_effective_lang, t, tr, tr_panel
-from aoiwaifu.unit.owner_alert import notify_owner_alert
 import logging
 
 from aoiwaifu.unit import store_db as _store_db
 from aoiwaifu.unit import store_logic as _store_logic
+from aoiwaifu.unit import economy as _store_economy
 from aoiwaifu.unit import premium_tiers as _premium_tiers
+from aoiwaifu.unit.economy import apply_wallet_delta, claim_wallet_reward
 
 logger = logging.getLogger(__name__)
 
@@ -100,37 +101,6 @@ async def _daily_claimed_panel(message, lang):
     )
 
 
-async def _claim_gate(user_id, field, window_start):
-    """Atomically mark `field` as used for this window.
-
-    Returns True when this invocation owns the claim, False when the window
-    was already used. A brand-new profile is created on the fly (its insert
-    is the claim); a concurrent creator makes the upsert match instead of
-    insert, which is treated as losing the race.
-    """
-    now = datetime.now()
-    # {field: None} matches both missing and explicit-null legacy docs;
-    # anything already set to a date >= window_start blocks the claim.
-    claim_filter = {
-        "id": user_id,
-        "$or": [{field: {"$lt": window_start}}, {field: None}],
-    }
-    gate = await user_collection.update_one(claim_filter, {"$set": {field: now}})
-    if gate.matched_count:
-        return True, now
-    exists = await user_collection.find_one({"id": user_id}, {"id": 1})
-    if exists:
-        return False, now  # window already used
-    upsert = await user_collection.update_one(
-        {"id": user_id},
-        {"$setOnInsert": {field: now}},
-        upsert=True,
-    )
-    # Winning the insert means this call owns the claim; matching the fresh
-    # doc someone else inserted means we lost the create race — don't pay.
-    return upsert.upserted_id is not None, now
-
-
 async def get_balance(user_id):
     uid = int(user_id)
     user_data = await user_collection.find_one({"id": uid}, {"balance": 1, "tokens": 1})
@@ -159,20 +129,36 @@ async def credit_user_currency(
             "balance": cur_coins,
             "tokens": cur_dollars,
         }
-    session_kwargs = {"session": session} if session is not None else {}
-    await user_collection.update_one(
-        {"id": uid},
-        {"$inc": {"balance": coins_delta, "tokens": dollars_delta}},
-        upsert=True,
-        **session_kwargs,
+    if session is not None:
+        # Kept for legacy callers that explicitly run inside a Mongo
+        # transaction; the durable outbox path below is used otherwise.
+        await user_collection.update_one(
+            {"id": uid},
+            {"$inc": {"balance": coins_delta, "tokens": dollars_delta}},
+            upsert=True,
+            session=session,
+        )
+        new_coins, new_dollars = await get_balance(uid)
+        return {
+            "ok": True,
+            "credited": True,
+            "already_credited": False,
+            "balance": new_coins,
+            "tokens": new_dollars,
+        }
+    key = str(payout_key or uuid.uuid4())
+    outcome = await apply_wallet_delta(
+        uid,
+        f"credit:{key}",
+        coins=coins_delta,
+        tokens=dollars_delta,
     )
-    new_coins, new_dollars = await get_balance(uid)
     return {
-        "ok": True,
-        "credited": True,
-        "already_credited": False,
-        "balance": new_coins,
-        "tokens": new_dollars,
+        "ok": bool(outcome.get("ok")),
+        "credited": bool(outcome.get("applied")),
+        "already_credited": bool(outcome.get("already_applied")),
+        "balance": int(outcome.get("balance", 0) or 0),
+        "tokens": int(outcome.get("tokens", 0) or 0),
     }
 
 
@@ -185,51 +171,65 @@ async def daily_gift(client: Client, message: Message):
         return
     lock[user_id] = time.time()
 
-    user_data = await user_collection.find_one(
-        {"id": user_id},
-        {"last_daily": 1, "daily_streak": 1, "longest_daily_streak": 1, "balance": 1},
-    ) or {}
     now = datetime.now()
     today = now.date()
-    last_daily = _as_date(user_data.get("last_daily"))
-    if last_daily == today:
-        await _daily_claimed_panel(message, lang)
-        return
-
-    # Hard claim gate — atomically claim today *before* paying or consuming
-    # items, so concurrent /dailygift taps can't double-credit or eat a magnet.
     today_start = datetime.combine(today, datetime.min.time())
-    claimed, now = await _claim_gate(user_id, "last_daily", today_start)
-    if not claimed:
-        await _daily_claimed_panel(message, lang)
-        return
+    async with _store_db.user_lock(user_id):
+        user_data = await user_collection.find_one(
+            {"id": user_id},
+            {"last_daily": 1, "daily_streak": 1, "longest_daily_streak": 1, "balance": 1},
+        ) or {}
+        if _as_date(user_data.get("last_daily")) == today:
+            await _daily_claimed_panel(message, lang)
+            return
 
-    daily_amount = 100
-    magnet_taken, _ = await _store_db.consume_item(user_id, "magnet", 1)
-    magnet_note = ""
-    if magnet_taken:
-        daily_amount += _store_logic.MAGNET_BONUS
-        magnet_note = f"🧲 Coin Magnet: +{_store_logic.MAGNET_BONUS:,} coins\n"
-    streak = _daily_streak_after_claim(
-        user_data.get("last_daily"), user_data.get("daily_streak", 0), today
-    )
-    best_streak = max(streak, int(user_data.get("longest_daily_streak", 0) or 0))
-    await user_collection.update_one(
-        {"id": user_id, "last_daily": now},
-        {
-            "$inc": {"balance": daily_amount},
-            "$set": {
-                "daily_streak": streak,
-                "longest_daily_streak": best_streak,
-            },
-        },
-    )
-    new_balance, _ = await get_balance(user_id)
+        # Resolve premium before the claim. The store lock serializes magnet
+        # consumption with another daily tap in this process; Mongo's date CAS
+        # remains the cross-process duplicate guard.
+        premium_tier = await _store_db.get_premium_tier(user_id)
+        await _store_db.ensure_migrated(user_id)
+        magnet_taken, _ = await _store_db.consume_item_unlocked(user_id, "magnet", 1)
+        daily_amount = 100
+        magnet_note = ""
+        if magnet_taken:
+            daily_amount += _store_logic.MAGNET_BONUS
+            magnet_note = f"🧲 Coin Magnet: +{_store_logic.MAGNET_BONUS:,} coins\n"
+        premium_note = ""
+        if premium_tier:
+            boosted = int(daily_amount * _premium_tiers.coin_multiplier(premium_tier))
+            premium_note = f"👑 {_premium_tiers.tier_label(premium_tier)} boost: +{boosted - daily_amount:,} coins\n"
+            daily_amount = boosted
+        streak = _daily_streak_after_claim(
+            user_data.get("last_daily"), user_data.get("daily_streak", 0), today
+        )
+        best_streak = max(streak, int(user_data.get("longest_daily_streak", 0) or 0))
+        try:
+            claim = await claim_wallet_reward(
+                user_id,
+                f"daily:{user_id}:{today.isoformat()}",
+                claim_field="last_daily",
+                window_start=today_start,
+                claimed_at=now,
+                coins=daily_amount,
+                extra_set={"daily_streak": streak, "longest_daily_streak": best_streak},
+            )
+        except Exception as exc:
+            logger.warning("daily_gift: durable claim remains pending (%s)", type(exc).__name__)
+            return await reply_notice(
+                message,
+                tr("⚠️ Your daily reward is being secured. Please wait a moment before retrying.", lang),
+                parse_mode=enums.ParseMode.HTML,
+            )
+        if not claim.get("ok") or not claim.get("claimed"):
+            await _daily_claimed_panel(message, lang)
+            return
+        new_balance = int(claim.get("balance", 0) or 0)
     card = rich_card(
         t("daily_reward_title", lang),
         rich_quote(
             f"🎁 {t('daily_reward_line', lang, amount=f'{daily_amount:,}')}\n"
             f"{magnet_note}"
+            f"{premium_note}"
             f"🔥 {t('daily_streak_line', lang, streak=streak)}\n"
             f"💰 {t('wallet_balance_line', lang, balance=f'{new_balance:,}')}"
         ),
@@ -291,32 +291,25 @@ async def weekly_gift(client: Client, message: Message):
         )
     now = datetime.now()
     week_start = (now - timedelta(days=now.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
-    if user_data and "last_weekly" in user_data:
-        last_weekly = user_data["last_weekly"]
-        if isinstance(last_weekly, str):
-            try:
-                last_weekly = datetime.fromisoformat(last_weekly)
-            except ValueError:
-                last_weekly = None
-        if last_weekly and last_weekly >= week_start:
-            next_week = week_start + timedelta(days=7)
-            days_left = max(1, (next_week - now).days)
-            await reply_panel(message,
-                premium_text(rich_card("Weekly reward claimed", rich_quote(f"Your next reward is available in <b>{days_left} days</b>."), "🎁")),
-                parse_mode=enums.ParseMode.HTML,
-            )
-            return
-
+    _weekly_tier = await _store_db.get_premium_tier(user_id)
+    weekly_amount = int(2000 * _premium_tiers.coin_multiplier(_weekly_tier))
     try:
-        claimed, now = await _claim_gate(user_id, "last_weekly", week_start)
+        claim = await claim_wallet_reward(
+            user_id,
+            f"weekly:{user_id}:{week_start.date().isoformat()}",
+            claim_field="last_weekly",
+            window_start=week_start,
+            claimed_at=now,
+            coins=weekly_amount,
+        )
     except Exception as exc:
-        logger.warning("weekly_gift: claim gate failed (%s); answering with a notice", exc)
+        logger.warning("weekly_gift: durable claim remains pending (%s)", type(exc).__name__)
         return await reply_notice(
             message,
-            tr("⚠️ Nyxa's wallet is unreachable right now — try again in a moment.", lang),
+            tr("⚠️ Your weekly reward is being secured. Please wait a moment before retrying.", lang),
             parse_mode=enums.ParseMode.HTML,
         )
-    if not claimed:
+    if not claim.get("ok") or not claim.get("claimed"):
         next_week = week_start + timedelta(days=7)
         days_left = max(1, (next_week - datetime.now()).days)
         await reply_panel(message,
@@ -325,13 +318,7 @@ async def weekly_gift(client: Client, message: Message):
         )
         return
 
-    _weekly_tier = await _store_db.get_premium_tier(user_id)
-    weekly_amount = int(2000 * _premium_tiers.coin_multiplier(_weekly_tier))
-    await user_collection.update_one(
-        {"id": user_id, "last_weekly": now},
-        {"$inc": {"balance": weekly_amount}},
-    )
-    new_balance, _ = await get_balance(user_id)
+    new_balance = int(claim.get("balance", 0) or 0)
     boost_note = (
         f"\n👑 {_premium_tiers.tier_label(_weekly_tier)} boost applied"
         if _weekly_tier else ""
@@ -471,39 +458,30 @@ async def pay(client: Client, message: Message):
     pay_in_flight.add(sender_id)
     lock[sender_id] = time.time()
     try:
-        debited = await user_collection.find_one_and_update(
-            {"id": sender_id, "balance": {"$gte": amount}},
-            {"$inc": {"balance": -amount}},
-            return_document=ReturnDocument.AFTER,
-        )
-        if not debited:
-            await reply_notice(message, tr("❌ Insufficient balance.", lang))
-            return
-
+        operation_id = f"pay:{sender_id}:{int(message.chat.id)}:{int(message.id)}"
         try:
-            await user_collection.update_one(
-                {"id": recipient_id},
-                {"$inc": {"balance": amount}},
-                upsert=True,
+            transfer = await _store_economy.create_wallet_transfer(
+                operation_id, sender_id, recipient_id, amount
             )
         except Exception as exc:
-            # The sender's debit already went through — put it back so the
-            # coins never vanish from the economy.
-            logger.exception("Pay rollback: credit to %s failed; refunding sender %s +%s: %s", recipient_id, sender_id, amount, exc)
-            try:
-                await user_collection.update_one(
-                    {"id": sender_id},
-                    {"$inc": {"balance": amount}},
-                )
-            except Exception:
-                logger.exception("Pay rollback FAILED; %s coins are missing (sender %s)", amount, sender_id)
-                await notify_owner_alert(
-                    "pay-rollback-failed",
-                    "Pay rollback FAILED — coins are missing",
-                    f"sender={sender_id} recipient={recipient_id} amount={amount:,}",
-                )
-            await reply_notice(message, tr("❌ The payment failed — you were not charged.", lang))
-            return
+            # The durable transfer record and wallet operation keys let the
+            # recovery worker finish an uncertain debit/credit safely.
+            logger.warning("Payment %s remains pending (%s)", operation_id, type(exc).__name__)
+            return await reply_notice(
+                message,
+                tr("⏳ This payment may still be processing. Please do not submit it again; Nyxa will safely retry it.", lang),
+                parse_mode=enums.ParseMode.HTML,
+            )
+        if transfer.get("status") == "failed":
+            if transfer.get("reason") == "insufficient_balance":
+                return await reply_notice(message, tr("❌ Insufficient balance.", lang))
+            return await reply_notice(message, tr("❌ The payment could not be completed.", lang))
+        if transfer.get("status") != "complete":
+            return await reply_notice(
+                message,
+                tr("⏳ This payment is still processing. Please do not submit it again; Nyxa will safely retry it.", lang),
+                parse_mode=enums.ParseMode.HTML,
+            )
         sender_name = html.escape(message.from_user.first_name or "User")
         safe_recipient = html.escape(str(recipient_name))
         payment_card = rich_card(

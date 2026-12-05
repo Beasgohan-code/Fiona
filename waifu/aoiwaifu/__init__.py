@@ -155,6 +155,7 @@ discounts_collection = db["discounts"]
 # used by earlier builds; legacy embedded docs are migrated lazily on first use.
 user_inventory_collection = db["user_inventory"]
 premium_users_collection = db["premium"]
+premium_payments_collection = db["premium_payments"]
 store_cooldowns_collection = db["cooldowns"]
 
 # --- Runtime State ---

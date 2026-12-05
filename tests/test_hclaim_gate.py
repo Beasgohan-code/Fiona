@@ -12,10 +12,10 @@ class ClaimGateTests(unittest.TestCase):
         self.src = SRC.read_text(encoding="utf-8")
 
     def test_same_day_branch_is_conditional_on_quota(self):
-        self.assertIn("{'id': user_id, 'daily_claim_date': today_str, 'daily_claim_count': {'$lt': max_claims}}", self.src)
+        self.assertIn("'daily_claim_date': today_str, 'daily_claim_count': {'$lt': max_claims}, 'pity_count': previous_pity", self.src)
 
     def test_rollover_branch_resets_date_stamp(self):
-        self.assertIn("'$or': [{'daily_claim_date': {'$ne': today_str}}, {'daily_claim_date': None}]", self.src)
+        self.assertIn("'$or': [{'daily_claim_date': {'$lt': today_str}}, {'daily_claim_date': None}]", self.src)
         self.assertIn("'daily_claim_count': 1", self.src)
 
     def test_grant_rides_in_the_same_write_as_the_gate(self):
