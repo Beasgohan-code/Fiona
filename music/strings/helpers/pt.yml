@@ -1,0 +1,128 @@
+Auth: |
+  <b>Usuários auth podem usar comandos de admin sem direitos admin no seu chat.</b>
+
+  <b>✧ {0}</b> [nome de usuário] - Adicionar um usuário à LISTA AUTH do grupo.
+
+  <b>✧ {1}</b> [nome de usuário] - Remover um usuário da LISTA AUTH do grupo.
+
+  <b>✧ {2}</b> - Ver a LISTA AUTH do grupo.
+
+Admin: |
+  <b>c significa channel play</b>
+
+  <b>✧ {0}</b> - Pausar a música em reprodução.
+  <b>✧ {1}</b> - Retomar a música pausada.
+  <b>✧ {2}</b> - Silenciar a música em reprodução.
+  <b>✧ {3}</b> - Reativar o som da música silenciada.
+  <b>✧ {4}</b> - Pular a música atual.
+  <b>✧ {5}</b> - Parar a música em reprodução.
+  <b>✧ {6}</b> - Embaralhar aleatoriamente a playlist/as músicas na fila.
+  <b>✧ {7}</b> - Avançar a música.
+  <b>✧ {8}</b> - Retroceder a música.
+  <b>✧ {9}</b> - Reiniciar o bot do seu chat.
+
+  <b>✧ {4}</b> [Número (Exemplo: 3)] - Pular para um número específico. Exemplo: <b>/skip 3</b> pula para a terceira música na fila e ignora 1 e 2.
+
+  <b>✧ {10}</b> [Enable/Disable] ou [Número entre 1-10] - Ativado: o bot repete a música atual 1-10 vezes no voice chat. Valor padrão: 10 vezes.
+
+
+Active: |
+  <b>✧ {0}</b> - Ver os voice chats ativos no bot.
+
+  <b>✧ {1}</b> - Ver as chamadas de voz e vídeo ativas no bot.
+
+  <b>✧ {2}</b> - Ver as chamadas de vídeo ativas no bot.
+
+  <b>✧ {3}</b> - Ver as estatísticas do bot.
+
+Play: |
+  <b>✧ {0}</b> - O bot começa a reproduzir a busca no voice chat ou transmite links live nos voice chats.
+
+  <b>✧ {1}</b> - Force Play para a faixa atual e toca imediatamente a faixa buscada sem atrapalhar a fila.
+
+  <b>✧ {2}</b> - Conectar um canal a um grupo e transmitir música no voice chat do canal a partir do seu grupo.
+
+  <b>✧ {3}</b> - Transmitir uma URL direta ou m3u8 que o /play não consegue reproduzir.
+
+G-cast: |
+  <b>{0} [Mensagem ou resposta a uma mensagem]</b> » Transmitir uma mensagem aos chats atendidos pelo bot
+  <u>Modos de transmissão:</u>
+
+  <b><code>-pin</code></b> » Fixa sua mensagem transmitida nos chats atendidos
+
+  <b><code>-pinloud</code></b> » Fixa sua mensagem e notifica os membros
+
+  <b><code>-user</code></b> » Transmite a mensagem aos usuários que iniciaram seu bot [adicione `-pin` ou `-pinloud` para fixar]
+
+  <b><code>-assistant</code></b> » Transmite sua mensagem por todos os assistant do bot
+
+  <b><code>-nobot</code></b> » Garante que o **bot** não transmita a mensagem [Útil se você não quiser transmitir nos grupos]
+
+  > <b>Exemplo:</b> <code>/{0} -user -assistant -pin Teste de transmissão</code>
+
+
+Bot: |
+  <b>★ {0}</b> - Top 10 faixas globais, top 10 usuários do bot, top 10 chats do bot, top 10 tocadas em um chat, etc.
+
+  <b>★ {1}</b> - Ver os usuários sudo do bot.
+
+  <b>★ {2} [Nome da música]</b> - Buscar letras da música na web.
+
+  <b>★ {3} [Nome da faixa] ou [link do YT]</b> - Baixar qualquer faixa do YouTube em MP3 ou MP4.
+
+  <b>★ {4}</b> - Ver a fila de músicas.
+
+  <u><b>⚡️Private Bot:</b></u>
+
+  <b>✧ {5} [CHAT_ID]</b> - Autorizar um chat a usar seu bot.
+
+  <b>✧ {6} [CHAT_ID]</b> - Desautorizar um chat.
+
+  <b>✧ {7}</b> - Ver todos os chats autorizados do seu bot.
+
+
+P-List: |
+  <b>{0}</b> - Ver toda a sua playlist no servidor do bot
+
+  <b>{1}</b> - Excluir qualquer música da sua playlist salva
+
+  <b>{2}</b> - Começar a tocar sua playlist salva em **áudio**
+
+  <b>{3}</b> - Começar a tocar sua playlist em **vídeo**
+
+B-list: |
+  <b>✧ {0}</b> [id do chat] - Colocar um chat na blacklist para impedir o uso do Music Bot.
+  <b>✧ {1}</b> [id do chat] - Tirar um chat da blacklist.
+  <b>✧ {2}</b> - Ver todos os chats bloqueados.
+
+  <b>✧ {3}</b> [Nome de usuário ou resposta a um usuário] - Impede um usuário de usar os comandos do bot.
+  <b>✧ {4}</b> [Nome de usuário ou resposta a um usuário] - Remover um usuário da lista de bloqueados do bot.
+  <b>✧ {5}</b> - Ver a lista de usuários bloqueados.
+
+  <b>✧ {6}</b> [Nome de usuário ou resposta a um usuário] - Gban um usuário de todos os chats atendidos e impedir o uso do seu bot.
+  <b>✧ {7}</b> [Nome de usuário ou resposta a um usuário] - Remover um usuário da gban list e permitir o uso do seu bot.
+  <b>✧ {8}</b> - Ver a lista de usuários gban.
+
+Dev: |
+  <b><u>Adicionar e remover sudoers:</u></b>
+
+  <b>{0} [Nome de usuário ou resposta a um usuário] - Adicionar sudo no bot</b>
+  <b>{1} [Nome de usuário, userid ou resposta a um usuário] - Remover dos sudoers do bot</b>
+  <b>{2} - Ver a lista completa de sudoers</b>
+
+  <b><u>Heroku:</u></b>
+
+  <b>{3}</b> - Uso de dynos
+  <b>{4} [Nome da variável]</b> - Obter uma config var
+  <b>{5} [Nome da variável]</b> - Excluir uma config var
+  <b>{6} [Nome da variável] [Valor]</b> - Adicionar ou atualizar uma var. Separe var e valor com um espaço
+
+  <b><u>Comandos do bot:</u></b>
+
+  <b>{7}</b> - Reiniciar o bot (apenas SUDOERS)
+  <b>{8}</b> - Atualizar o bot
+  <b>{9}</b> - Verificar velocidades do servidor
+  <b>{10} [enable / disable]</b> - Ativar/desativar o modo manutenção do bot
+  <b>{11} [enable / disable]</b> - Ativar/desativar o registro das buscas do bot no log group
+  <b>{12} [Número de linhas]</b> - Obter logs do servidor
+  <b>{13} [enable / disable]</b> - Encerrar a transmissão automaticamente após 30s se ninguém estiver ouvindo

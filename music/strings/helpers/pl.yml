@@ -1,0 +1,128 @@
+Auth: |
+  <b>Autoryzowani użytkownicy mogą używać komend admina bez uprawnień administratora w Twoim czacie.</b>
+
+  <b>✧ {0}</b> [Nazwa użytkownika] - Dodaj użytkownika do listy AUTH grupy.
+
+  <b>✧ {1}</b> [Nazwa użytkownika] - Usuń użytkownika z listy AUTH grupy.
+
+  <b>✧ {2}</b> - Sprawdź listę AUTH grupy.
+
+Admin: |
+  <b>c oznacza odtwarzanie na kanale</b>
+
+  <b>✧ {0}</b> - Wstrzymaj odtwarzaną muzykę.
+  <b>✧ {1}</b> - Wznów wstrzymaną muzykę.
+  <b>✧ {2}</b> - Wycisz odtwarzaną muzykę.
+  <b>✧ {3}</b> - Odcisz wyciszoną muzykę.
+  <b>✧ {4}</b> - Pomiń bieżącą muzykę.
+  <b>✧ {5}</b> - Zatrzymaj odtwarzaną muzykę.
+  <b>✧ {6}</b> - Losowo potasuj kolejkę playlisty/utworów.
+  <b>✧ {7}</b> - Przewiń muzykę do przodu.
+  <b>✧ {8}</b> - Przewiń muzykę do tyłu.
+  <b>✧ {9}</b> - Uruchom ponownie bota dla Twojego czatu.
+
+  <b>✧ {4}</b> [Liczba (Przykład: 3)] - Pomiń muzykę do konkretnego numeru. Przykład: <b>/skip 3</b> pominie do trzeciego utworu w kolejce i zignoruje 1 i 2.
+
+  <b>✧ {10}</b> [Enable/Disable] lub [Liczba od 1 do 10] - Gdy włączone, bot będzie zapętłać bieżącą muzykę 1-10 razy na czacie głosowym. Domyślna wartość pętli to 10 razy.
+
+
+Active: |
+  <b>✧ {0}</b> - Sprawdź aktywne czaty głosowe w bocie.
+
+  <b>✧ {1}</b> - Sprawdź aktywne połączenia głosowe &amp; wideo w bocie.
+
+  <b>✧ {2}</b> - Sprawdź aktywne połączenia wideo w bocie.
+
+  <b>✧ {3}</b> - Sprawdź statystyki bota.
+
+Play: |
+  <b>✧ {0}</b> - Bot zacznie odtwarzać Twoje zapytanie na czacie głosowym lub transmitować żywe linki na czatach głosowych.
+
+  <b>✧ {1}</b> - Wymuszone odtwarzanie zatrzymuje bieżący utwór na czacie głosowym i natychmiast rozpoczyna odtwarzanie wyszukanego utworu bez naruszania/czyszczenia kolejki.
+
+  <b>✧ {2}</b> - Połącz kanał z grupą i transmituj muzykę na czacie głosowym kanału ze swojej grupy.
+
+  <b>✧ {3}</b> - Transmituj URL, który uważasz za bezpośredni lub m3u8, którego nie można odtwarzać przez /play.
+
+G-cast: |
+  <b>{0} [Wiadomość lub odpowiedź na wiadomość]</b> » Wyemituj wiadomość do obsługiwanych czatów bota
+  <u>Tryby emisji:</u>
+
+  <b><code>-pin</code></b> » Przypnie Twoją wyemitowaną wiadomość w obsługiwanych czatach
+
+  <b><code>-pinloud</code></b> » Przypnie Twoją wiadomość i wyśle powiadomienie do członków
+
+  <b><code>-user</code></b> » Wyemituj wiadomość do użytkowników, którzy uruchomili Twojego bota [Możesz też przypiąć wiadomość, dodając `-pin` lub `-pinloud`]
+
+  <b><code>-assistant</code></b> » Wyemituj swoją wiadomość przez wszystkich asystentów bota
+
+  <b><code>-nobot</code></b> » Zapewnia, że **bot** nie wyemituje wiadomości [Przydatne, gdy nie chcesz emitować wiadomości do grup]
+
+  > <b>Przykład:</b> <code>/{0} -user -assistant -pin Test emisji</code>
+
+
+Bot: |
+  <b>★ {0}</b> - Pobierz globalne statystyki top 10 utworów, top 10 użytkowników bota, top 10 czatów bota, najczęściej odtwarzane w czacie itp.
+
+  <b>★ {1}</b> - Sprawdź użytkowników sudo bota.
+
+  <b>★ {2} [Nazwa utworu]</b> - Wyszukaj tekst konkretnego utworu w sieci.
+
+  <b>★ {3} [Nazwa utworu] lub [Link YT]</b> - Pobierz dowolny utwór z YouTube w formatach MP3 lub MP4.
+
+  <b>★ {4}</b> - Sprawdź listę kolejki muzyki.
+
+  <u><b>⚡️Prywatny bot:</b></u>
+
+  <b>✧ {5} [CHAT_ID]</b> - Pozwól czatowi używać Twojego bota.
+
+  <b>✧ {6} [CHAT_ID]</b> - Zabroń czatowi używania Twojego bota.
+
+  <b>✧ {7}</b> - Sprawdź wszystkie dozwolone czaty Twojego bota.
+
+
+P-List: |
+  <b>{0}</b> - Sprawdź całą swoją playlistę na serwerze bota
+
+  <b>{1}</b> - Usuń dowolną piosenkę z zapisanej playlisty
+
+  <b>{2}</b> - Rozpocznij odtwarzanie zapisanej playlisty w **audio**
+
+  <b>{3}</b> - Rozpocznij odtwarzanie playlisty w **wideo**
+
+B-list: |
+  <b>✧ {0}</b> [ID czatu] - Dodaj dowolny czat do czarnej listy korzystania z bota muzycznego.
+  <b>✧ {1}</b> [ID czatu] - Usuń dowolny czat z czarnej listy korzystania z bota muzycznego.
+  <b>✧ {2}</b> - Sprawdź wszystkie zablokowane czaty.
+
+  <b>✧ {3}</b> [Nazwa użytkownika lub odpowiedź użytkownikowi] - Uniemożliwia użytkownikowi używanie komend bota.
+  <b>✧ {4}</b> [Nazwa użytkownika lub odpowiedź użytkownikowi] - Usuń użytkownika z listy blokowania bota.
+  <b>✧ {5}</b> - Sprawdź listę zablokowanych użytkowników.
+
+  <b>✧ {6}</b> [Nazwa użytkownika lub odpowiedź użytkownikowi] - Gban użytkownika ze wszystkich obsługiwanych czatów i uniemożliw mu używanie Twojego bota.
+  <b>✧ {7}</b> [Nazwa użytkownika lub odpowiedź użytkownikowi] - Usuń użytkownika z listy gban bota i pozwól mu używać Twojego bota.
+  <b>✧ {8}</b> - Sprawdź listę użytkowników gban.
+
+Dev: |
+  <b><u>Dodawanie i usuwanie sudoers:</u></b>
+
+  <b>{0} [Nazwa użytkownika lub odpowiedź użytkownikowi] - Dodaj sudo do swojego bota</b>
+  <b>{1} [Nazwa użytkownika lub userid lub odpowiedź użytkownikowi] - Usuń z sudoers bota</b>
+  <b>{2} - Pobierz listę wszystkich sudoers</b>
+
+  <b><u>Heroku:</u></b>
+
+  <b>{3}</b> - Zużycie dyno
+  <b>{4} [Var Name]</b> - Pobierz config var z vars
+  <b>{5} [Var Name]</b> - Usuń var z vars
+  <b>{6} [Var Name] [Value]</b> - Dodaj lub zaktualizuj var. Oddziel var i jego wartość spacją
+
+  <b><u>Komenda bota:</u></b>
+
+  <b>{7}</b> - Uruchom ponownie bota (tylko SUDOERS)
+  <b>{8}</b> - Zaktualizuj bota
+  <b>{9}</b> - Sprawdź szybkość serwera
+  <b>{10} [enable / disable]</b> - Przełącz tryb konserwacji bota
+  <b>{11} [enable / disable]</b> - Przełącz logowanie przez bota wyszukiwanych zapytań do grupy logów
+  <b>{12} [Liczba linii]</b> - Pobierz logi z serwera
+  <b>{13} [enable / disable]</b> - Automatycznie zakończ strumień po 30 s, jeśli nikt nie słucha utworów

@@ -1,0 +1,472 @@
+name : 🇵🇱 Polski
+
+# General Strings
+general_1 : "🔄 Odpowiedz na wiadomość użytkownika lub podaj username/user_id."
+general_2 : "❌ Błąd! Komenda użyta nieprawidłowo."
+general_3 : "⚠️ Podczas przetwarzania żądania wystąpił <b>błąd</b>.\n\nRodzaj błędu: {0}"
+general_4 : "👤 Jesteś anonimowym adminem w tej grupie!\nWróć do konta, aby uzyskać uprawnienia administratora."
+general_5 : "🔑 Potrzebujesz uprawnień administratora z uprawnieniem zarządzania wideoczatami, aby wykonać tę akcję."
+general_6 : "📺 Bot nie nadaje na wideoczacie."
+
+# Classes - Telegram.py
+tg_1 : "⚠️ Bot jest teraz <b>przeciążony</b> pobieraniem.\n\n<b>Wypróbuj:</b> {0} (__szacowany czas__)"
+tg_2 : "❌ Nie udało się pobrać multimediów z Telegrama."
+
+# Core - Call.py
+call_1 : "🤖 Bot potrzebuje uprawnień <b>administratora</b>, aby dodać konto asystenta do Twojego kanału."
+call_2 : "🚫 Konto asystenta jest zablokowane w Twojej grupie lub kanale.\nOdblokuj je i odtwórz piosenkę ponownie\n\n<b>Nazwa użytkownika asystenta:</b> @{0}\n<b>ID asystenta:</b> {1}"
+call_3 : "❗ Błąd podczas dodawania konta asystenta.\n\n<b>Powód</b>: {0}"
+call_4 : "🔗 Bot potrzebuje uprawnienia <b>zapraszanie użytkowników przez link</b>, aby zaprosić asystenta."
+call_5 : "⏳ Asystent dołączy za 5 sekund, proszę czekać..."
+call_6 : "✅ Asystent {0} dołączył pomyślnie.\n\nMuzyka się uruchamia."
+call_7 : "❌ <b>Nie udało się przełączyć transmisji</b>\nUżyj /skip ponownie."
+call_8 : "📥 Pobieranie następnego utworu z playlisty...."
+call_9 : "📉 Asystent dołączył do zbyt wielu czatów, więc nie może dołączyć tutaj\nSkontaktuj się z <a href='{0}'>grupą wsparcia</a>, aby to naprawić i zgłoś ten problem."
+call_10: "⏳ Asystent jest w trybie FloodWait dla dołączania/opuszczania, poczekaj {0} sekund."
+call_11: "❌ Asystent nie jest już na tym czacie głosowym — odtwarzanie zatrzymane. Użyj /play, aby rozpocząć od nowa."
+
+# PLUGINS - Auth.py
+auth_1 : "🔒 Lista autoryzowanych użytkowników Twojej grupy (aul) może zawierać maksymalnie 20 użytkowników."
+auth_2 : "✅ Dodano do listy autoryzowanych użytkowników Twojej grupy."
+auth_3 : "⚠️ Już na liście autoryzowanych użytkowników."
+auth_4 : "❌ Usunięto z listy autoryzowanych użytkowników tej grupy."
+auth_5 : "🚫 Docelowy użytkownik nie jest autoryzowanym użytkownikiem."
+auth_6 : "🔄 Pobieranie autoryzowanych użytkowników... proszę czekać!"
+auth_7 : "<b>Lista autoryzowanych użytkowników [aul]:</b>\n\n"
+auth_8 : "• Dodano:-"
+
+# PLUGINS - Admins
+admin_1 : "🎶➻ Muzyka jest już wstrzymana!"
+admin_2 : "🎶➻ Muzyka wstrzymana {}!"
+admin_3 : "🎶➻ Muzyka jest już wznowiona."
+admin_4 : "🎶➻ Muzyka wznowiona {}"
+admin_5 : "🔇➻ Muzyka jest już wyciszona"
+admin_6 : "🔇➻ Muzyka wyciszona {}!"
+admin_7 : "🔊➻ Muzyka jest już odciszona"
+admin_8 : "🔊➻ Muzyka odciszona {}!"
+admin_9 : "⏹️➻ Muzyka zatrzymana {}!"
+admin_10: "⏭️➻ Muzyka pominięta {}! Brak więcej muzyki w kolejce"
+admin_11 : "❌ Błąd podczas przełączania na <b>{0}</b>\n\nUżyj /skip ponownie."
+admin_12 : "🚫 Nie można pominąć do konkretnego utworu, ponieważ odtwarzanie w pętli jest włączone. Wyłącz odtwarzanie w pętli za pomocą `/loop disable`, aby użyć tej funkcji."
+admin_13 : "🔢 Do konkretnych utworów użyj liczb takich jak 1, 2 lub 4."
+admin_14 : "⚠️ W kolejce musi być co najmniej 2 utwory, aby pominąć do konkretnego numeru. Sprawdź kolejkę za pomocą /queue"
+admin_15 : "❗ W kolejce nie ma wystarczająco utworów dla podanej wartości. Wybierz liczbę od 1 do {0}"
+admin_16 : "🚫 Nie udało się pominąć do konkretnego utworu.\n\nSprawdź kolejkę: /queue"
+admin_17 : "{0}.. ⏳ Proszę czekać"
+admin_18 : "❌ Nie znaleziono listy administratorów\n\nPrzeładuj listę administratorów za pomocą /admincache lub /reload"
+admin_19 : "🔑 Potrzebujesz uprawnień administratora z uprawnieniem zarządzania czatem głosowym, aby to zrobić.\nJeśli już jesteś adminem, przeładuj pamięć podręczną adminów za pomocą /admincache"
+admin_20 : "✅ Pamięć podręczna administratorów przeładowana pomyślnie."
+admin_21 : "❌ Nic do potasowania w kolejce"
+admin_22 : "🚫 Nie udało się potasować.\n\nSprawdź kolejkę: /queue"
+admin_23 : "<b>{0} potasował kolejkę</b>\n\nSprawdź potasowaną kolejkę: /queue"
+admin_24 : "<b>Użycie:</b>\n/loop [enable/disable] lub [liczba od 1 do 10]\n\nPrzykład: `/loop 5`"
+admin_25 : "🔁 <b>{0}</b> włączył pętlę <b>{1}</b> razy. Bot powtórzy teraz muzykę odtwarzaną na czacie głosowym <b>{1}</b> razy"
+admin_26 : "⚠️ Do pętli użyj liczby od 1 do 10"
+admin_27 : "🔁 Odtwarzanie w pętli wyłączone"
+admin_28 : "📏 Użycie:\n/seek lub /seekback [czas w sekundach]"
+admin_29 : "🔢 Do przewijania użyj liczb w sekundach, np. 10-20-30"
+admin_30 : "❌ Przepraszamy, nie można przewinąć bieżącej transmisji. Możesz ją tylko pominąć lub zatrzymać."
+admin_31 : "🚫 Nie można przewinąć tak daleko. Przewiń na mniejszą odległość; pamiętaj, że po przewinięciu musi pozostać 10 sekund.\n\nOdtwarzane od <b>{0}</b> minut..."
+admin_32 : "⏳➻ Proszę czekać... Przewijanie transmisji."
+admin_33 : "✅➻ Transmisja przewinięta pomyślnie do {0} minut"
+admin_34 : "❌➻ Nie udało się przewinąć bieżącej transmisji."
+
+
+# Bot
+
+# Start
+start_1 : "<blockquote><tg-emoji emoji-id=\"6066656509784237873\">✨</tg-emoji> <b>Cześć! Jestem {0}</b> <tg-emoji emoji-id=\"6068908631720468739\">✅</tg-emoji>\n\n<tg-emoji emoji-id=\"6066698115132434387\">🎤</tg-emoji> HD audio &amp; <tg-emoji emoji-id=\"6066909517717709517\">🎬</tg-emoji> wideo na czacie głosowym\n<tg-emoji emoji-id=\"6069034461377341161\">🛡️</tg-emoji> Pełna administracja grupą, antyspam, blokady &amp; ostrzeżenia\n<tg-emoji emoji-id=\"6066500426377732551\">🎶</tg-emoji> Własne playlisty, autoodtwarzanie, powitania &amp; AFK\n<tg-emoji emoji-id=\"6069025987406864231\">⚡</tg-emoji> Obsługa YouTube, Spotify, SoundCloud &amp; JioSaavn\n\n<tg-emoji emoji-id=\"6066869149320096120\">⬇️</tg-emoji> Sprawdź przycisk <b>commands</b>.</blockquote>"
+start_2 : "<blockquote><tg-emoji emoji-id=\"6066465456754009142\">🤖</tg-emoji> <b>Dzięki za dodanie {0}!</b> <tg-emoji emoji-id=\"6066426591594946706\">✔️</tg-emoji>\n\n<tg-emoji emoji-id=\"6066607426897977062\">🎵</tg-emoji> Użyj <code>/play</code>, aby nadawać HD muzykę i wideo na czacie głosowym.\n<tg-emoji emoji-id=\"6068943987891250263\">👤</tg-emoji> <b>Asystent:</b> @{1} (<code>{2}</code>)</blockquote>"
+start_3 : "Właściciel {0}, {1}, dołączył do Twojego czatu."
+start_4 : "Sudo user {0}, {1}, dołączył do Twojego czatu."
+start_5 : "🦸 <b>Wymagana supergrupa</b> 🦸\n\nPrzekształć swoją <b>grupę</b> w <b>supergrupę</b> i dodaj mnie ponownie.\n\n<b>Jak utworzyć supergrupę?</b>\n🥱 Zmień historię czatu swojej grupy na <b>widoczną</b>."
+start_6 : "<b>Czat na czarnej liście</b>\n\nTen czat został dodany do czarnej listy do korzystania z bota. Poproś dowolnego użytkownika sudo o dodanie Twojego czatu do białej listy, <a href='{0}'>lista</a> użytkowników sudo."
+start_7 : "<blockquote><tg-emoji emoji-id=\"6066465456754009142\">🤖</tg-emoji> <b>Jestem aktywny &amp; gotowy!</b> <tg-emoji emoji-id=\"6066426591594946706\">✔️</tg-emoji>\n\n<tg-emoji emoji-id=\"6066884624087262867\">🕘</tg-emoji> <b>Czas działania:</b> {0}</blockquote>"
+
+# Help Messages
+help_1 : "<blockquote><tg-emoji emoji-id=\"6066788180596629769\">🖊</tg-emoji> <b>Wybierz, w jakiej kategorii potrzebujesz pomocy.</b>\n\n<tg-emoji emoji-id=\"6066869149320096120\">👇</tg-emoji> Używaj wszystkich komend z tym prefiksem: <code>/</code></blockquote>"
+help_2 : "<tg-emoji emoji-id=\"6066788180596629769\">🖊</tg-emoji> Kliknij poniższy przycisk, aby otrzymać moje menu pomocy w wiadomości prywatnej."
+
+# Settings Messages
+setting_1 : "⚙️ <b>Ustawienia bota muzycznego</b>\n\n🖇<b>Grupa:</b> {0}\n🔖<b>ID grupy:</b> `{1}`\n\n💡<b>Wybierz poniżej, którą funkcję chcesz zmienić lub edytować.</b>"
+setting_3 : "⁉️ Co to jest?\n\n1) Direct: uruchamia zapytanie bezpośrednio. Użyj -v dla wideo.\n\n2) Inline: pokazuje przyciski trybu inline do wyboru między wideo &amp; audio."
+setting_4 : "⁉️ Co to jest?\n\n👥 Wszyscy: każdy w tej grupie może używać komend admina (skip, pause, resume itp.).\n\n🙍 Tylko admini: tylko administratorzy i autoryzowani użytkownicy mogą używać komend admina."
+setting_5 : "Nie znaleziono autoryzowanych użytkowników\n\nMożesz pozwolić nie-adminowi na używanie moich komend admina za pomocą /auth; usuń za pomocą /unauth."
+setting_9 : "⁉️ Co to jest?\n\nGdy włączone, bot usunie swoją wiadomość po {0}, aby Twój czat był czysty."
+setting_10 : "⁉️ Co to jest?\n\n1) Grupa: odtwarza muzykę tam, gdzie wydano komendę.\n\n2) Kanał: odtwarza muzykę na wybranym kanale. Użyj /channelplay, aby ustawić ID kanału."
+setting_11 : "⁉️ Co to jest?\n\n1) Wszyscy: każdy w tej grupie może włączyć odtwarzanie muzyki.\n\n2) Tylko admini: tylko administratorzy mogą włączyć odtwarzanie muzyki w tej grupie."
+setting_12 : "❌ ID kanału nie jest ustawione dla trybu kanału. Ustaw za pomocą /channelplay."
+setting_13 : "Tryb odtwarzania nie może zostać zmieniony podczas aktywnej rozmowy grupowej. Najpierw zatrzymaj czat głosowy za pomocą /stop."
+setting_14 : "⁉️ Co to jest?\n\nGdy włączone, bot natychmiast usuwa komendy (/play, /pause, /shuffle, /stop itp.), które uruchamia.\n\nPotrzebne są uprawnienia administratora do usuwania wiadomości, aby działało poprawnie."
+setting_15 : "Nie udało się rozwiązać peera, upewnij się, że dodałeś bota do swojego kanału i awansowałeś go na administratora.\n\nUstaw /channelplay ponownie.."
+setting_16 : "⁉️ Co to jest?\n\nGdy włączone, bot będzie Ci sugerować..."
+
+# Setting Callbacks
+set_cb_1 : "🎵 Pobieranie panelu jakości audio..."
+set_cb_2 : "📺 Pobieranie panelu jakości wideo..."
+set_cb_3 : "🔒 Pobieranie panelu autoryzowanych użytkowników..."
+set_cb_4 : "🎮 Pobieranie panelu trybu odtwarzania..."
+set_cb_5 : "🧹 Pobieranie panelu trybu czystego..."
+set_cb_6 : "⚙️ Stosowanie zmian."
+set_cb_7 : "🔄 Pobieranie listy autoryzowanych użytkowników... proszę czekać."
+set_cb_8 : "🔙 Wracanie.."
+
+
+ustats_1 : "🚫 Nie znaleziono statystyk użytkownika."
+ustats_2 : "🎶 Odtworzyłeś <b>{0}</b> utworów, łącznie <b>{1}</b> razy.\n\nTwoje najczęściej odtwarzane <b>{2}</b>:\n\n"
+
+# Global Stats
+gstats_1 : "📊 Pobieranie globalnych statystyk, może to chwilę potrwać..."
+gstats_2 : "🚫 Nie znaleziono globalnych statystyk."
+gstats_3 : "📊 Pobieranie globalnych top 10 bota {0}, może to chwilę potrwać..."
+gstats_4 : "<b>Łączna liczba zapytań w bocie:</b> {0}\n\n{1} odtworzył <b>{2}</b> utworów, łącznie <b>{3}</b> razy.\n\n<b>Top {4} utworów:</b>\n"
+gstats_5 : "<b>Top {0} czatów dla {1}:</b>\n\n"
+gstats_6 : "<b>Top {0} użytkowników dla {1}:</b>\n\n"
+gstats_7 : "🎶 Ta grupa odtworzyła <b>{0}</b> utworów, łącznie <b>{1}</b> razy.\n\nNajczęściej odtwarzane <b>{2}</b> tej grupy:\n\n"
+gstats_8 : "📊 Pobieranie ogólnych statystyk i informacji o bocie.. może to chwilę potrwać..."
+gstats_9 : "<b>Globalne statystyki top 10 bota</b>\n\nWybierz, które globalne statystyki z serwerów bota chcesz zobaczyć poniżej."
+gstats_10 : "<b>Globalne statystyki dla {0}</b>\n\nWybierz, które globalne statystyki z serwerów bota chcesz zobaczyć poniżej."
+gstats_11 : "<b>Ogólne statystyki dla {0}</b>\nWybierz, które globalne statystyki z serwerów bota chcesz zobaczyć poniżej.\n\nUżyj /gstats, aby zobaczyć top utworów, czatów, użytkowników i więcej."
+
+# Play
+# Play Callback Messages
+playcb_1: "🚫 To nie jest dla Ciebie! Znajdź swoje."
+playcb_2: "🔄 Pobieranie następnego wyniku..."
+
+# Channel Play Messages
+cplay_1: "🎶 Muzykę można odtwarzać z tego czatu [{0}] na dowolny kanał lub kanał powiązany z Twoim czatem.\n\n<b>Dla powiązanego kanału:</b>\n/{1} linked\n\n<b>Dla innego kanału:</b>\n/{1} [ID kanału]"
+cplay_2: "🚫 Żaden kanał nie jest powiązany z tym czatem."
+cplay_3: "✅ Kanał ustawiony na {0}\n\nID kanału: {1}"
+cplay_4: "❌ Nie udało się pobrać kanału.\n\nUpewnij się, że dodałeś bota do swojego kanału i awansowałeś go na administratora.\nZmień kanał za pomocą /channelplay lub wyłącz tryb odtwarzania kanału za pomocą /playmode."
+cplay_5: "🚫 Obsługiwane są tylko kanały."
+cplay_6: "🔑 Musisz być <b>właścicielem</b> kanału, aby połączyć kanał [{0}] z tą grupą.\n<b>Właściciel kanału:</b> @{1}\n\nAlternatywnie spróbuj powiązać grupę z tym kanałem i użyć `/channelplay linked`."
+
+# Play Messages
+play_1: "🔎 <b>Wyszukiwanie Twojego utworu...</b>\n\n✨ Poczekaj — muzyka w drodze!"
+play_2: "📺 <b>Tryb odtwarzania kanału</b>\nPrzetwarzanie zapytania... proszę czekać!\n\n<b>Powiązany kanał:</b> {0}"
+play_3: "❌ Nie udało się przetworzyć zapytania!"
+play_4: "🔒 <b>Tylko admini</b>\nW tej grupie tylko administratorzy i autoryzowani użytkownicy mogą włączyć odtwarzanie muzyki.\n\nZmień tryb za pomocą /playmode; jeśli już jesteś adminem, przeładuj pamięć podręczną adminów za pomocą /admincache lub /reload."
+play_5: "❌ Nie udało się przetworzyć pliku audio.\n\nPlik audio musi być mniejszy niż 100 MB."
+play_6: "⏳ <b>Przekroczono limit czasu</b>\n\n<b>Dozwolony czas:</b> {0} min\n<b>Otrzymany czas:</b> {1} min"
+play_7: "🚫 Przepraszamy! Z powodu przeciążenia CPU bot ogranicza korzystanie z wideoczatów. Obecnie zbyt wiele czatów używa wideoczatów. Przejdź na audio lub spróbuj później."
+play_8: "❌ Nieprawidłowe rozszerzenie pliku wideo!\n\n<b>Obsługiwane formaty:</b> {0}"
+play_9: "❌ Plik wideo musi być mniejszy niż 1 GB."
+play_10: "📋 <b>Funkcja playlist YouTube</b>\n\nWybierz, w jakim trybie chcesz odtworzyć pełną playlistę YouTube."
+play_11: "<b>Tytuł:</b> {0}\n\n🕕<b>Czas trwania:</b> {1} min"
+play_12: "🎵 <b>Playlista Spotify</b>\n\nŻądane przez: {0}"
+play_13: "🍏 <b>Playlista Apple</b>\n\nŻądane przez: {0}"
+play_14: "❌ <b>Nie udało się rozpoznać URL.</b>\nBot uważa, że ten URL jest związany z jednym z: YouTube, Apple Music, Spotify, Resso i SoundCloud.\n\nDo m3u8 lub zdalnych linków możesz użyć /stream."
+play_15: "🔴 <b>Znaleziono transmisję na żywo</b>\n\nSystem rozpoznał Twój link jako transmisję na żywo. Czy chcesz ją odtworzyć?"
+play_16: "❌ Nie udało się pobrać szczegółów utworu; ten utwór może mieć ograniczenia wiekowe na YouTube. Wypróbuj inny."
+play_17: "🚫 Nie można wykonać takiego zapytania Spotify!\n\nMogę odtwarzać tylko utwory, albumy, wykonawców i playlisty Spotify."
+play_18: "🔊 <b>Brak aktywnego czatu głosowego</b>\n\nAby użyć wymuszonego odtwarzania, musi być aktywny czat głosowy."
+play_19: "Nie wygląda to na adres URL, który można transmitować. Jeśli uważasz, że można go transmitować, użyj /stream https://example.com/file."
+
+
+# Playlist
+playlist_1: "📋 <b>Użycie:</b> /play [nazwa utworu lub link YouTube lub odpowiedz audio]\n\nJeśli chcesz odtwarzać playlisty z serwerów bota! Naciśnij poniższy przycisk."
+playlist_2: "🔄 Pobieranie Twojej playlisty... proszę czekać!"
+playlist_3: "🚫 Nie masz żadnych playlist na serwerze bota."
+playlist_4: "📃 Playlista pobrana:\n\n"
+playlist_5: "⏳ Czas trwania- {0} min"
+playlist_6: "📩 Skontaktuj się ze mną w PW, aby usunąć playlistę."
+playlist_7: "🎵 Utwory w playliście: {0}\n\nNaciśnij poniższy przycisk, aby usunąć konkretny utwór z playlisty.\n\nAby usunąć całą playlistę: naciśnij przycisk del whole playlist."
+playlist_8: "🚫 Już istnieje\n\nTen utwór jest w Twojej playliście."
+playlist_9: "🚫 Przepraszamy! Twoja playlista może zawierać maksymalnie {0} utworów."
+playlist_10: "➕ Dodano do playlisty\n\n{0}\nzostał dodany do Twojej playlisty."
+playlist_11: "✅ Twój utwór został pomyślnie usunięty."
+playlist_12: "❌ Nie udało się usunąć Twojego utworu."
+playlist_13: "🗑️ Wszystkie Twoje playlisty zostały usunięte z serwera."
+playlist_14: "⚠️ <b>Czy na pewno chcesz usunąć całą swoją playlistę?</b>\n\nTwoja playlista zostanie utracona i nie będzie można jej później odzyskać."
+playlist_15: "[🎶 Zobacz pełną playlistę]({0})"
+playlist_16: "🔄 Playlisty w kolejce:"
+playlist_17: "📍 Pozycja w kolejce -"
+playlist_18: "<a href='{0}'>🎶 Zobacz pełną playlistę w kolejce</a>\n\nOstatnia pozycja w kolejce: <b>{1}</b>"
+playlist_19: "🚫 Ta grupa nie ma playlisty na serwerach bota."
+playlist_20: "🎵 Piosenka dodana do Twojej playlisty!"
+playlist_21: "⏳ Piosenka jest dodawana do Twojej playlisty...."
+playlist_22: "🔗 Podaj URL piosenki/playlisty YouTube lub nazwę piosenki, aby dodać do swojej playlisty."
+playlist_23: "🗑️ Wszystkie piosenki zostały usunięte z Twojej playlisty."
+playlist_24: "🪄 Piosenka została usunięta z Twojej playlisty."
+playlist_25: "⏱️ Proszę czekać\n🗑️ Twoja playlista jest usuwana...."
+playlist_26: "🚫 Bot nie może dodawać do kolejki linków do playlist radiowych/mix.\n\nWyślij rzeczywisty link do playlisty lub przynajmniej nazwę piosenki."
+
+
+saavn_1: "😞 Przepraszamy! Tym razem bot nie może odtwarzać adresów URL podcastów Saavn."
+
+
+# Playmode
+playmode_1: "🎮 Wybierz, w jakim trybie chcesz odtwarzać zapytania w swojej grupie [{0}]."
+playmode_2: "✅ {0} pomyślnie zmienił i zapisał ustawienia."
+
+# Instant Play
+instantplay_1: "⚡ <b>Ustawienia natychmiastowego odtwarzania</b>\n\n<b>Czat:</b> {0}\n<b>Stan:</b> {1}\n\nGdy włączone, utwory YouTube będą strumieniowane natychmiast bez pobierania.\nGdy wyłączone, utwory będą najpierw pobierane (wolniej)."
+instantplay_2: "✅ {0} zaktualizował ustawienia natychmiastowego odtwarzania."
+
+# Stream
+str_1: "🔗 Podaj link m3u8 lub link index."
+str_2: "✅ Potwierdzono prawidłowy strumień\n\nProszę czekać, przetwarzanie linku..."
+str_3: "❌ Nie można transmitować YouTube Live. Nie znaleziono formatu na żywo."
+
+# TopPlay
+tracks_1: "<b>🔄 Przetwarzanie playlisty Top 10 {0}</b>\n\n<b>Żądane przez:</b> {1}\n\nPobierz top 10 utworów za pomocą /gstats."
+tracks_2: "❌ <b>Błąd</b>\n\nSerwery bota nie mają <b>playlisty Top 10 {0}</b>. Wypróbuj inną playlistę."
+
+# TOOLS
+
+# Lyrics
+lyrics_1: "<b>Użycie:</b>\n\n/lyrics [nazwa utworu]"
+lyrics_2: "🔍 Wyszukiwanie tekstu piosenki..."
+lyrics_3: "❌ Nie udało się znaleźć tekstu piosenki 🥲.\n\n<b>Znaleziono:</b> {0}"
+lyrics_4: "Aby uniknąć spamowania wyszukiwaniami tekstu piosenek, kliknij poniższy przycisk, aby pobrać znaleziony tekst piosenki."
+
+# Ping
+ping_1: "» {0} pingowanie..."
+ping_2: "<b>» PONG</b>: `{0}`ms \n\n<b><u>{1} statystyki systemu :</u></b>\n\n⏱ Czas działania : {2}\n💾 RAM : {3} \n⚡ CPU : {4} \n💿 Dysk : {5} \n📡 Py-tgcalls : `{6} ms`"
+
+# Song
+song_1: "🚫 Muzykę lub wideo z YouTube można pobierać tylko na czacie prywatnym. Uruchom mnie na czacie prywatnym."
+song_2: "<b>Użycie:</b>\n\n/song [nazwa utworu] lub [link YouTube]"
+song_3: "❌ Znaleziono żywy link. Nie mogę pobierać żywych filmów YouTube."
+song_4: "<b>Tytuł</b>: {0}\n\nWybierz, w jakim formacie chcesz pobrać."
+song_5: "❌ Nieprawidłowy link YouTube."
+song_6: "🔄 Pobieranie formatów...\n\nProszę czekać..."
+song_7: "❌ Nie znaleziono dostępnych formatów do pobrania wideo. Wypróbuj inny utwór."
+song_8: "📥 Pobieranie rozpoczęte\n\nProszę czekać kilka sekund..."
+song_9: "❌ Nie udało się pobrać piosenki z yt-dl\n\n<b>Powód:</b> {0}"
+song_10: "❌ Nie udało się przesłać na serwery Telegrama."
+song_11: "📤 Przesyłanie rozpoczęte\nProszę czekać..."
+
+# Tools - Queue
+queue_1: "⏳ » Proszę czekać..."
+queue_2: "🚫 Lista kolejki jest pusta. Nie znaleziono utworów."
+queue_4: "<b>➕ Dodano do kolejki na pozycji #{0}</b>\n\n<b>🎵 Tytuł:</b> {1}\n<b>⏱ Czas trwania:</b> {2}\n<b>👤 Dodano przez:</b> {3}"
+queue_5: "🚫 W kolejce jest tylko jeden utwór; dodaj więcej, aby zobaczyć całą kolejkę."
+
+# All Streaming Lines
+stream_1: "<b>💫 Strumień rozpoczęty</b>\n\n<b>🎵 Tytuł:</b> [{0}]({1})\n<b>⏱ Czas trwania:</b> {2} min\n<b>👤 Przez:</b> {3}"
+stream_2: "<b>🔗 Strumień rozpoczęty |</b>\n\n<b>▶ Typ strumienia:</b> Transmisja na żywo [url]\n<b>👤 Przez:</b> {0}"
+
+V_C_1: "🔄 Pobieranie listy uczestników...."
+V_C_2: "<b>Imię:</b> {0}\n    <b>ID:</b> {1}\n    <b>Nazwa użytkownika:</b> {2}\n    <b>Udostępnianie wideo:</b> {3}\n    <b>Udostępnianie ekranu:</b> {4}\n    <b>Podniesiona ręka:</b> {5}\n    <b>Wyciszony:</b> {6}\n    <b>Mówi:</b> {7}\n    <b>Opuścił grupę:</b> {8}"
+V_C_3: "🚫 Brak uczestników na czacie głosowym."
+V_C_4: "[🔗 Zobacz pełne szczegóły uczestników czatu głosowego tutaj]({0})"
+V_C_5: "❌ Brak aktywnego połączenia na tym czacie."
+
+# misc
+misc_1: "🤖 Nikt nie słuchał piosenki na czacie głosowym, więc bot automatycznie wyczyścił kolejkę i opuścił czat głosowy."
+
+# Inline Buttons
+
+# General Buttons
+CLOSE_BUTTON: "ᴄʟᴏsᴇ"
+CLOSEMENU_BUTTON: "Close"
+BACK_BUTTON: "ʙᴀᴄᴋ"
+UNBAN_BUTTON: "Odblokuj asystenta"
+
+# Lyrics
+L_B_1: "Zobacz tekst teraz"
+
+# Start
+S_B_1 : "ᴄᴏᴍᴍᴀɴᴅs"
+S_B_2 : "sᴇᴛᴛɪɴɢs"
+S_B_3 : "sᴜᴘᴘᴏʀᴛ"
+S_B_4 : "ᴄʜᴀɴɴᴇʟ"
+S_B_5 : "➕ Dodaj mnie"
+S_B_6 : "ʀᴇᴘᴏ"
+S_B_7 : "ᴅᴇᴠ"
+S_B_8 : "ᴄᴏᴍᴍᴀɴᴅs"
+
+#PlayMode
+PM_B_1 : "Odtwarzanie bezpośrednie"
+PM_B_2 : "Opcja inline"
+PM_B_3 : "Odtwarzanie kanału"
+
+#Play
+P_B_1 : "Odtwarzanie audio"
+P_B_2 : "Odtwarzanie wideo"
+P_B_3 : "Rozpocznij transmisję na żywo"
+P_B_4 : "Odtwórz playlistę"
+
+P_B_5 : "Wycisz"
+P_B_6 : "Odcisz"
+P_B_7 : "Playlista"
+
+#Playlist
+PL_B_1 : "Odtwarzanie playlisty"
+PL_B_2 : "Playlista"
+PL_B_3 : "Cpanel"
+
+# Play Buttons
+PL_B_4 : "Tryb odtwarzania"
+PL_B_5 : "Usuń całą playlistę"
+PL_B_6 : "Usuń playlistę"
+PL_B_7 : "Tak, jestem pewien. Usuń"
+PL_B_8 : "Odtwarzanie top 10"
+PL_B_9 : "Odtwórz globalne top 10 utworów"
+PL_B_10 : "Odtwórz top 10 utworów grupy"
+PL_B_11 : "Odtwórz moje top 10 utworów"
+PL_B_12 : "Odtwórz playlistę grupy"
+
+# Settings
+ST_B_1 : "Jakość audio"
+ST_B_2 : "Jakość wideo"
+ST_B_3 : "Autoryzowani użytkownicy"
+ST_B_4 : "Panel"
+ST_B_5 : "Tryb odtwarzania"
+ST_B_6 : "🌐 ʟᴀɴɢᴜᴀɢᴇ"
+ST_B_7 : "Tryb czysty"
+ST_B_8 : "{0} Niska jakość"
+ST_B_9 : "{0} Średnia jakość"
+ST_B_10 : "{0} Wysoka jakość"
+ST_B_11 : "{0} Jakość studyjna"
+ST_B_12 : "{0} SD-360p jakość"
+ST_B_13 : "{0} SD-480p jakość"
+ST_B_14 : "{0} HD-720p jakość"
+ST_B_15 : "{0} FHD-1080p jakość"
+ST_B_16 : "{0} QHD-2k jakość"
+ST_B_17 : "{0} QHD-4k jakość"
+ST_B_18 : "Włącz"
+ST_B_19 : "Wyłącz"
+ST_B_20 : "Admini"
+ST_B_21 : "Wszyscy"
+ST_B_22 : "Lista autoryzowanych użytkowników"
+ST_B_23 : "Tryb wyszukiwania"
+ST_B_24 : "Bezpośredni"
+ST_B_25 : "Inline"
+ST_B_26 : "Komendy admina"
+ST_B_27 : "Grupa"
+ST_B_28 : "Kanał"
+ST_B_29 : "Typ odtwarzania"
+ST_B_30 : "Czyszczenie komend"
+ST_B_31 : "Tryb sugestii"
+ST_B_32 : "Natychmiastowe odtwarzanie"
+ST_B_33 : "Natychmiastowe odtwarzanie"
+
+# Song Buttons
+SG_B_1 : "Otwórz na prywatnym"
+SG_B_2 : "Audio"
+SG_B_3 : "Wideo"
+
+# Stats
+SA_B_1 : "Top 10 czatów"
+SA_B_2 : "Top 10 utworów"
+SA_B_3 : "Top 10 użytkowników"
+SA_B_4 : "Top 10 tutaj"
+SA_B_5 : "Ogólne statystyki"
+SA_B_6 : "Statystyki użytkownika"
+SA_B_7 : "Globalne statystyki top 10"
+SA_B_8 : "Statystyki bota"
+
+
+# Queue
+QU_B_1: "Lista kolejki"
+QU_B_2: "Odtworzono {1} min z {0}"
+
+# Sudo Users [ If you are translating this to some other language .. you can leave all these strings in English language]
+
+# Sudo
+sudo_1: "{0} jest już użytkownikiem sudo."
+sudo_2: "✅ <b>{0}</b> dodany do użytkowników sudo."
+sudo_3: "❌ Nie jest częścią sudo bota."
+sudo_4: "🚫 Usunięto z użytkowników sudo bota."
+sudo_5: "🔥 <u><b>Właściciel:</b></u>\n"
+sudo_6: "\n🔥 <u><b>użytkownicy sudo:</b></u>\n"
+sudo_7: "🔍 Nie znaleziono użytkowników sudo."
+
+# Block
+block_1: "{0} jest już zablokowany przez bota."
+block_2: "🚫 <b>{0}</b> został dodany do listy blokowania bota. Użytkownik nie będzie już mógł używać bota.\n\nZobacz zablokowanych użytkowników: /blockedusers"
+block_3: "🆓 Użytkownik jest już wolny."
+block_4: "✅ Użytkownik został usunięty z listy blokowania. Użytkownik może teraz używać bota."
+block_5: "🔍 Nie znaleziono zablokowanych użytkowników."
+block_6: "⏳ Pobieranie listy zablokowanych użytkowników... proszę czekać!"
+block_7: "<b>Zablokowani użytkownicy:</b>\n\n"
+
+# Blacklist Chats
+black_1: "<b>Użycie:</b>\n/blacklistchat [CHAT_ID]"
+black_2: "🚫 Czat jest już na czarnej liście."
+black_3: "✅ Czat został pomyślnie dodany do czarnej listy."
+black_4: "<b>Użycie:</b>\n/whitelistchat [CHAT_ID]"
+black_5: "✅ Czat jest już na białej liście."
+black_6: "✅ Czat został pomyślnie dodany do białej listy."
+black_7: "<b>Czaty na czarnej liście:</b>\n\n"
+black_8: "🔍 Brak czatów na czarnej liście."
+
+# Video Limit
+vid_1: "<b>Użycie:</b>\n/set_video_limit [liczba czatów] lub [disable]"
+vid_2: "🔢 Użyj liczby, aby ustawić limit."
+vid_3: "📊 Maksymalny limit wideoczatów ustawiony na {0} czatów."
+vid_4: "🚫 Wideoczaty zostały wyłączone."
+
+# Maintenance
+maint_1: "<b>Użycie:</b>\n/maintenance [enable|disable]"
+maint_2: "🔧 Włączono tryb konserwacji."
+maint_3: "🔧 Tryb konserwacji wyłączony."
+maint_4: "🛠️ Bot jest w trakcie konserwacji. Sprawdź wsparcie, aby poznać przyczynę."
+maint_5: "Tryb konserwacji jest już wyłączony."
+maint_6: "Tryb konserwacji jest już włączony."
+
+# Log
+log_1: "<b>Użycie:</b>\n/logger [enable|disable]"
+log_2: "✅ Logowanie włączone."
+log_3: "❌ Logowanie wyłączone."
+
+# Video Mode
+vidmode_1: "<b>Użycie:</b>\n/videomode [download|m3u8]"
+vidmode_2: "📥 Tryb odtwarzania wideo ustawiony na downloader. Bot będzie teraz pobierał utwory."
+vidmode_3: "🔗 Tryb odtwarzania wideo ustawiony na m3u8. Bot może teraz odtwarzać utwory na żywo."
+
+# Broadcast
+broad_1: "<b>📢 Wiadomość wyemitowana z bota do {0} czatów z {1} pinami.</b>"
+broad_2: "🔊 Asystent transmisji rozpoczęty..."
+broad_3: "<b>Asystent transmisji:</b>\n\n"
+broad_4: "🗣️ Asystent {0} wyemitował do {1} czatów\n"
+broad_5: "<b>Użycie</b>:\n/broadcast [wiadomość] lub [odpowiedz na wiadomość]"
+broad_6: "❗ Podaj tekst do wyemitowania."
+broad_7: "<b>📬 Wiadomość wyemitowana z bota do {0} użytkowników z {1} pinami.</b>"
+
+# Heroku
+heroku_1: "🔑 Upewnij się, że poprawnie skonfigurowałeś swój <b>Heroku API Key</b>, swoją <b>App Name</b> w Heroku."
+heroku_2: "📜 Tylko logi aplikacji Heroku mogą być pobierane."
+heroku_3: "<b>Użycie:</b>\n/get_var [Var Name]"
+heroku_4: "🚫 Nie znaleziono takiego var."
+heroku_5: "❌ Nie znaleziono pliku .env."
+heroku_6: "<b>Użycie:</b>\n/del_var [Var Name]"
+heroku_7: "✅ {0} usunięto."
+heroku_8: "<b>Użycie:</b>\n/set_var [Var Name] [Var Value]"
+heroku_9: "✅ {0} zaktualizowano pomyślnie."
+heroku_10: "✅ {0} dodano pomyślnie."
+heroku_11: "🛠️ Tylko dla aplikacji Heroku."
+heroku_12: "🔍 Sprawdzanie użycia Heroku... proszę czekać!"
+heroku_13: "🔄 Sprawdzanie dostępnych aktualizacji..."
+heroku_14: "⚠️ Błąd komendy Git."
+heroku_15: "❌ Nieprawidłowe repozytorium git."
+
+# Private Bot Mode
+pbot_1: "<b>Użycie:</b>\n/authorize [CHAT_ID]"
+pbot_2: "<b>Użycie:</b>\n/unauthorize [CHAT_ID]"
+pbot_3: "✅ Podany czat dodany do listy autoryzowanych."
+pbot_4: "✅ Podany czat usunięty z listy autoryzowanych."
+pbot_5: "🔒 Czat jest już na liście autoryzowanych."
+pbot_6: "🚫 Żaden taki czat nie znajduje się na liście autoryzowanych."
+pbot_7: "❌ Nie można rozpoznać chat_id.\n\nUpewnij się, że jest to liczba i we właściwym formacie. Nie używaj nazwy użytkownika ani linku czatu."
+pbot_8: "⏳ Proszę czekać... Pobieranie autoryzowanych czatów..."
+pbot_9: "<b>Pobrane czaty:</b>\n\n"
+pbot_10: "🤖 Prywatny czat"
+pbot_11: "🔍 Nie znaleziono autoryzowanych czatów."
+pbot_12: "🚫 Tryb prywatnego bota jest wyłączony.\n\nAby używać bota jako bota prywatnego, ustaw <b>PRIVATE_BOT_MODE</b> = <b>TRUE</b>"
+pbot_13: "\n<b>Nieautoryzowane czaty:</b>\n\n"
+
+# Global Ban Messages
+gban_1: "🚫 Chcesz dostać gbana dla siebie? Głupcze!"
+gban_2: "🙄 Chcesz, żebym dostał gbana?"
+gban_3: "🤨 Chcesz, żebym dał gbana mojemu ex?"
+gban_4: "{0} jest już <b>gban</b> przez bota."
+gban_5: "<b>🌍 Globalna banicja w toku w bazie danych bota przez zespół Nyxa</b>\n\n<b>{0} dostaje gbana</b>\n\n<b>Szacowany czas</b>: {1}."
+gban_6: "<b>✅ Pomyślnie zbanowany w bazie danych bota</b>\n\n<b>{0}</b> został zbanowany z <b>{1}</b> czatów\n<b>gban od zespołu Nyxa</b>"
+gban_7: "{0} nie jest <b>gban</b>, jak mam go odbanować?"
+gban_8: "<b>🔓 {0} jest odbanowywany</b>\n\nSzacowany czas: {1}."
+gban_9: "<b>✅ Pomyślnie odbanowany w bazie danych bota</b>\n\n<b>{0}</b> został odbanowany w <b>{1}</b> czatach\n<b>odbanowanie od zespołu Nyxa</b>"
+gban_10: "🚫 Brak gbanów."
+gban_11: "⏳ Pobieranie listy zbanowanych użytkowników..."

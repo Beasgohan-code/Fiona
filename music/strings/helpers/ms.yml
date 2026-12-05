@@ -1,0 +1,128 @@
+Auth: |
+  <b>Pengguna Dibenarkan boleh menggunakan arahan admin tanpa hak admin dalam sembang anda.</b>
+
+  <b>✧ {0}</b> [Username] - Tambah pengguna ke SENARAI AUTH Kumpulan.
+
+  <b>✧ {1}</b> [Username] - Buang pengguna daripada SENARAI AUTH kumpulan.
+
+  <b>✧ {2}</b> - Semak SENARAI AUTH Kumpulan.
+
+Admin: |
+  <b>c bermaksud main saluran</b>
+
+  <b>✧ {0}</b> - Jeda muzik yang sedang dimainkan.
+  <b>✧ {1}</b> - Sambung muzik yang dijeda.
+  <b>✧ {2}</b> - Bisukan muzik yang sedang dimainkan.
+  <b>✧ {3}</b> - Nyahbisukan muzik yang dibisukan.
+  <b>✧ {4}</b> - Langkau muzik yang sedang dimainkan.
+  <b>✧ {5}</b> - Hentikan muzik yang sedang dimainkan.
+  <b>✧ {6}</b> - Kocok secara rawak senarai main/lagu dalam giliran.
+  <b>✧ {7}</b> - Cari ke hadapan muzik.
+  <b>✧ {8}</b> - Cari ke belakang muzik.
+  <b>✧ {9}</b> - Guna semula bot untuk sembang anda.
+
+  <b>✧ {4}</b> [Nombor (Contoh: 3)] - Langkau muzik ke nombor tertentu. Contoh: <b>/skip 3</b> akan melangkau ke lagu ketiga dalam giliran dan mengabaikan 1 dan 2.
+
+  <b>✧ {10}</b> [Enable/Disable] atau [Nombor antara 1-10] - Apabila dihidupkan, bot akan mengulang muzik semasa sebanyak 1-10 kali dalam sembang suara. Nilai ulangan lalai ialah 10 kali.
+
+
+Active: |
+  <b>✧ {0}</b> - Semak sembang suara aktif pada bot.
+
+  <b>✧ {1}</b> - Semak panggilan suara dan video aktif pada bot.
+
+  <b>✧ {2}</b> - Semak panggilan video aktif pada bot.
+
+  <b>✧ {3}</b> - Semak statistik bot.
+
+Play: |
+  <b>✧ {0}</b> - Bot akan mula memainkan pertanyaan anda di sembang suara atau menstrim pautan langsung di sembang suara.
+
+  <b>✧ {1}</b> - Paksa Main menghentikan trek semasa di sembang suara dan memulakan trek yang dicari serta-merta tanpa mengganggu/mengosongkan giliran.
+
+  <b>✧ {2}</b> - Pautkan saluran ke kumpulan dan strim muzik di sembang suara saluran daripada kumpulan anda.
+
+  <b>✧ {3}</b> - Strim URL yang anda percaya ialah terus atau m3u8 yang tidak boleh dimainkan melalui /play.
+
+G-cast: |
+  <b>{0} [Mesej atau balas kepada mana-mana mesej]</b> » Siarsiarkan mesej ke sembang yang dilayan bot
+  <u>Mod Penyiaran:</u>
+
+  <b><code>-pin</code></b> » Akan memautkan mesej siaran anda di sembang yang dilayan
+
+  <b><code>-pinloud</code></b> » Akan memautkan mesej anda dan menghantar pemberitahuan kepada ahli
+
+  <b><code>-user</code></b> » Siarsiarkan mesej kepada pengguna yang telah memulakan bot anda [Anda juga boleh memautkan mesej dengan menambah `-pin` atau `-pinloud`]
+
+  <b><code>-assistant</code></b> » Siarsiarkan mesej anda melalui semua pembantu bot
+
+  <b><code>-nobot</code></b> » Memastikan **bot** tidak menyiarkan mesej [Berguna apabila anda tidak mahu menyiarkan mesej ke kumpulan]
+
+  > <b>Contoh:</b> <code>/{0} -user -assistant -pin Ujian siaran</code>
+
+
+Bot: |
+  <b>★ {0}</b> - Dapatkan statistik trek 10 teratas global, 10 pengguna teratas bot, 10 sembang teratas pada bot, paling banyak dimainkan dalam sembang dsb.
+
+  <b>★ {1}</b> - Semak pengguna sudo bot.
+
+  <b>★ {2} [Nama Muzik]</b> - Cari lirik untuk muzik tertentu di web.
+
+  <b>★ {3} [Nama Trek] atau [Pautan YT]</b> - Muat turun mana-mana trek dari YouTube dalam format MP3 atau MP4.
+
+  <b>★ {4}</b> - Semak senarai giliran muzik.
+
+  <u><b>⚡️Bot Peribadi:</b></u>
+
+  <b>✧ {5} [CHAT_ID]</b> - Benarkan sembang menggunakan bot anda.
+
+  <b>✧ {6} [CHAT_ID]</b> - Tidak benarkan sembang menggunakan bot anda.
+
+  <b>✧ {7}</b> - Semak semua sembang dibenarkan bot anda.
+
+
+P-List: |
+  <b>{0}</b> - Semak seluruh senarai main anda di pelayan bot
+
+  <b>{1}</b> - Padam mana-mana lagu daripada senarai main tersimpan anda
+
+  <b>{2}</b> - Mula memainkan senarai main tersimpan anda dalam **audio**
+
+  <b>{3}</b> - Mula memainkan senarai main anda dalam **video**
+
+B-list: |
+  <b>✧ {0}</b> [ID sembang] - Senaraihitamkan mana-mana sembang daripada menggunakan Bot Muzik.
+  <b>✧ {1}</b> [ID sembang] - Senaraiputihkan mana-mana sembang yang disenaraihitamkan daripada menggunakan Bot Muzik.
+  <b>✧ {2}</b> - Semak semua sembang disekat.
+
+  <b>✧ {3}</b> [Username atau balas kepada pengguna] - Menghalang pengguna daripada menggunakan arahan bot.
+  <b>✧ {4}</b> [Username atau balas kepada pengguna] - Buang pengguna daripada senarai sekatan bot.
+  <b>✧ {5}</b> - Semak senarai pengguna disekat.
+
+  <b>✧ {6}</b> [Username atau balas kepada pengguna] - Gban pengguna daripada semua sembang yang dilayan dan hentikan mereka daripada menggunakan bot anda.
+  <b>✧ {7}</b> [Username atau balas kepada pengguna] - Buang pengguna daripada senarai gban bot dan benarkan mereka menggunakan bot anda.
+  <b>✧ {8}</b> - Semak senarai pengguna gban.
+
+Dev: |
+  <b><u>Tambah dan buang sudoers:</u></b>
+
+  <b>{0} [Username atau balas kepada pengguna] - Tambah sudo dalam bot anda</b>
+  <b>{1} [Username atau userid atau balas kepada pengguna] - Buang daripada sudoers bot</b>
+  <b>{2} - Dapatkan senarai semua sudoers</b>
+
+  <b><u>Heroku:</u></b>
+
+  <b>{3}</b> - Penggunaan dyno
+  <b>{4} [Var Name]</b> - Dapatkan config var daripada vars
+  <b>{5} [Var Name]</b> - Padam var daripada vars
+  <b>{6} [Var Name] [Value]</b> - Tambah atau kemas kini var. Asingkan var dan nilainya dengan ruang
+
+  <b><u>Perintah bot:</u></b>
+
+  <b>{7}</b> - Mulakan semula bot (SUDOERS sahaja)
+  <b>{8}</b> - Kemas kini bot
+  <b>{9}</b> - Semak kelajuan pelayan
+  <b>{10} [enable / disable]</b> - Tukar mod penyelenggaraan bot
+  <b>{11} [enable / disable]</b> - Tukar log bot bagi pertanyaan yang dicari ke kumpulan log
+  <b>{12} [Bilangan baris]</b> - Dapatkan log daripada pelayan
+  <b>{13} [enable / disable]</b> - Tamatkan strim secara automatik selepas 30s jika tiada sesiapa mendengar lagu

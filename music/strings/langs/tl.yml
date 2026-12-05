@@ -1,0 +1,472 @@
+name : 🇵🇭 Filipino
+
+# General Strings
+general_1 : "🔄 Sumagot sa mensahe ng user o ibigay ang username/user_id."
+general_2 : "❌ Error! Maling paggamit ng utos."
+general_3 : "⚠️ May <b>error</b> na naganap habang pinoproseso ang iyong kahilingan.\n\nUri ng error: {0}"
+general_4 : "👤 Ikaw ay anonymous admin sa grupong ito!\nBumalik sa iyong akaunti para makuha ang mga karapatan ng admin."
+general_5 : "🔑 Kailangan mo ng mga karapatan ng admin na may pahintulot na pamahalaan ang mga video chats upang gawin ang aksyon na ito."
+general_6 : "📺 Ang bot ay hindi nagbobroadcast sa video chat."
+
+# Classes - Telegram.py
+tg_1 : "⚠️ Ang bot ay <b>abala</b> sa mga download.\n\n<b>Subukan:</b> {0} (__tinatayang oras__)"
+tg_2 : "❌ Hindi ma-download ang media mula sa Telegram."
+
+# Core - Call.py
+call_1 : "🤖 Kailangan ng bot ng mga karapatan ng <b>admin</b> para idagdag ang assistant account sa iyong channel."
+call_2 : "🚫 Ang assistant account ay naka-ban sa iyong grupo o channel.\nI-unban ito at i-play muli ang kanta\n\n<b>Username ng assistant:</b> @{0}\n<b>ID ng assistant:</b> {1}"
+call_3 : "❗ Error sa pag-a-asign ng assistant account.\n\n<b>Dahilan</b>: {0}"
+call_4 : "🔗 Kailangan ng bot ng pahintulot na <b>mag-invite ng mga user sa pamamagitan ng link</b> para ma-invite ang assistant."
+call_5 : "⏳ Sumasali ang assistant sa loob ng 5 segundo, maghintay..."
+call_6 : "✅ Matagumpay na sumali ang assistant {0}.\n\nSinisimulan na ang musika."
+call_7 : "❌ <b>Hindi maipalit ang stream</b>\nGamitin muli ang /skip."
+call_8 : "📥 Dine-download ang susunod na track sa playlist...."
+call_9 : "📉 Ang assistant ay sumali na sa sobrang dami ng chat, kaya hindi na makasali dito\nMakipag-ugnayan sa <a href='{0}'>support group</a> para ayusin ito at iulat ang isyung ito."
+call_10: "⏳ Ang assistant ay nasa FloodWait para sa pagsali/pag-alis, maghintay ng {0} segundo."
+call_11: "❌ Wala na ang assistant sa voice chat na ito — itinigil ang pag-play. Gamitin ang /play para magsimula muli."
+
+# PLUGINS - Auth.py
+auth_1 : "🔒 Ang listahan ng mga awtorisadong user (aul) ng iyong grupo ay maaaring magkaroon ng hanggang 20 user."
+auth_2 : "✅ Idinagdag sa listahan ng mga awtorisadong user ng iyong grupo."
+auth_3 : "⚠️ Nasa listahan ng mga awtorisadong user na."
+auth_4 : "❌ Tinanggal mula sa listahan ng mga awtorisadong user ng grupong ito."
+auth_5 : "🚫 Ang target na user ay hindi awtorisadong user."
+auth_6 : "🔄 Kinukuha ang mga awtorisadong user... maghintay!"
+auth_7 : "<b>Listahan ng mga awtorisadong user[aul]:</b>\n\n"
+auth_8 : "• Idinagdag:-"
+
+# PLUGINS - Admins
+admin_1 : "🎶➻ Naka-pause na ang musika!"
+admin_2 : "🎶➻ Naka-pause ang musika {}!"
+admin_3 : "🎶➻ Na-resume na ang musika."
+admin_4 : "🎶➻ Na-resumean ang musika {}"
+admin_5 : "🔇➻ Naka-mute na ang musika"
+admin_6 : "🔇➻ Naka-mute ang musika {}!"
+admin_7 : "🔊➻ Na-unmute na ang musika"
+admin_8 : "🔊➻ Na-unmute ang musika {}!"
+admin_9 : "⏹️➻ Naka-stop ang musika {}!"
+admin_10: "⏭️➻ Na-skip ang musika {}! Walang kantang natira sa pila"
+admin_11 : "❌ Error sa paglipat sa <b>{0}</b>\n\nGamitin muli ang /skip."
+admin_12 : "🚫 Hindi makapag-skip sa partikular na track dahil naka-enable ang loop play. I-disable muna ang loop play gamit ang `/loop disable` para magamit ang tampok na ito."
+admin_13 : "🔢 Para sa partikular na track, gumamit ng mga numero tulad ng 1, 2 o 4."
+admin_14 : "⚠️ Kailangang may hindi bababa sa 2 track sa pila para makapag-skip sa partikular na numero. Tingnan ang pila gamit ang /queue"
+admin_15 : "❗ Walang sapat na track sa pila para sa value na ibinigay mo. Pumili ng numero mula 1 hanggang {0}"
+admin_16 : "🚫 Hindi makapag-skip sa partikular na track.\n\nTingnan ang pila: /queue"
+admin_17 : "{0}.. ⏳ Maghintay"
+admin_18 : "❌ Walang nahanap na listahan ng admin\n\nI-reload ang listahan ng admin gamit ang /admincache o /reload"
+admin_19 : "🔑 Kailangan mo ng mga karapatan ng admin na may pahintulot na pamahalaan ang voice chat para gawin ito.\nKung admin ka na, i-reload ang admin cache gamit ang /admincache"
+admin_20 : "✅ Na-reload ang admin cache nang maayos."
+admin_21 : "❌ Walang i-shuffle sa pila"
+admin_22 : "🚫 Hindi ma-shuffle.\n\nTingnan ang pila: /queue"
+admin_23 : "<b>{0} nag-shuffle ng pila</b>\n\nTingnan ang na-shuffle na pila: /queue"
+admin_24 : "<b>Paggamit:</b>\n/loop [enable/disable] o [numero mula 1-10]\n\nHalimbawa: `/loop 5`"
+admin_25 : "🔁 In-enable ni <b>{0}</b> ang loop ng <b>{1}</b> beses. Uulitin ng bot ang kantang tugtog sa voice chat ng <b>{1}</b> beses"
+admin_26 : "⚠️ Para sa loop, gumamit ng numero mula 1-10"
+admin_27 : "🔁 Naka-disable ang loop play"
+admin_28 : "📏 Paggamit:\n/seek o /seekback [oras sa segundo]"
+admin_29 : "🔢 Para sa pag-seek, gumamit ng mga numero sa segundo tulad ng 10-20-30"
+admin_30 : "❌ Pasensya na, hindi ma-seek ang kasalukuyang stream. Maaari mo lang i-skip o i-stop ito."
+admin_31 : "🚫 Hindi ma-seek nang ganoon kalayo. Mag-seek sa mas maikling distansya; tandaan dapat may natirang 10 segundo pagkatapos i-seek.\n\nTumutugtog na mula <b>{0}</b> minuto..."
+admin_32 : "⏳➻ Maghintay... Ni-seek ang stream."
+admin_33 : "✅➻ Na-seek ang stream nang maayos sa {0} minuto"
+admin_34 : "❌➻ Hindi ma-seek ang kasalukuyang stream."
+
+
+# Bot
+
+# Start
+start_1 : "<blockquote><tg-emoji emoji-id=\"6066656509784237873\">✨</tg-emoji> <b>Kumusta! Ako si {0}</b> <tg-emoji emoji-id=\"6068908631720468739\">✅</tg-emoji>\n\n<tg-emoji emoji-id=\"6066698115132434387\">🎤</tg-emoji> HD audio &amp; <tg-emoji emoji-id=\"6066909517717709517\">🎬</tg-emoji> video sa voice chat\n<tg-emoji emoji-id=\"6069034461377341161\">🛡️</tg-emoji> Kumpletong moderation ng grupo, anti-spam, lock &amp; warn\n<tg-emoji emoji-id=\"6066500426377732551\">🎶</tg-emoji> Custom playlist, autoplay, welcome &amp; AFK\n<tg-emoji emoji-id=\"6069025987406864231\">⚡</tg-emoji> Suporta sa YouTube, Spotify, SoundCloud &amp; JioSaavn\n\n<tg-emoji emoji-id=\"6066869149320096120\">⬇️</tg-emoji> Tingnan ang buton na <b>commands</b>.</blockquote>"
+start_2 : "<blockquote><tg-emoji emoji-id=\"6066465456754009142\">🤖</tg-emoji> <b>Salamat sa pagdagdag ng {0}!</b> <tg-emoji emoji-id=\"6066426591594946706\">✔️</tg-emoji>\n\n<tg-emoji emoji-id=\"6066607426897977062\">🎵</tg-emoji> Gamitin ang <code>/play</code> para mag-broadcast ng HD musika at video sa voice chat.\n<tg-emoji emoji-id=\"6068943987891250263\">👤</tg-emoji> <b>Assistant:</b> @{1} (<code>{2}</code>)</blockquote>"
+start_3 : "Ang may-ari ng {0} na si {1} ay sumali sa iyong chat."
+start_4 : "Ang sudo user ng {0} na si {1} ay sumali sa iyong chat."
+start_5 : "🦸 <b>Kailangan ng supergroup</b> 🦸\n\nGawing <b>supergroup</b> ang iyong <b>grupo</b> at idagdag muli ako.\n\n<b>Paano gumawa ng supergroup?</b>\n🥱 Gawing <b>nakikita</b> ang history ng chat ng iyong grupo."
+start_6 : "<b>Naka-blacklist na chat</b>\n\nAng chat na ito ay naidagdag sa blacklist para sa paggamit ng bot. Humingi ng tulong sa sinumang sudo user para ma-whitelist ang iyong chat, <a href='{0}'>listahan</a> ng mga sudo user."
+start_7 : "<blockquote><tg-emoji emoji-id=\"6066465456754009142\">🤖</tg-emoji> <b>Buhay &amp; handa ako!</b> <tg-emoji emoji-id=\"6066426591594946706\">✔️</tg-emoji>\n\n<tg-emoji emoji-id=\"6066884624087262867\">🕘</tg-emoji> <b>Uptime:</b> {0}</blockquote>"
+
+# Help Messages
+help_1 : "<blockquote><tg-emoji emoji-id=\"6066788180596629769\">🖊</tg-emoji> <b>Pumili kung saang kategorya mo kailangan ng tulong.</b>\n\n<tg-emoji emoji-id=\"6066869149320096120\">👇</tg-emoji> Gamitin ang lahat ng utos na may prefix na ito: <code>/</code></blockquote>"
+help_2 : "<tg-emoji emoji-id=\"6066788180596629769\">🖊</tg-emoji> I-click ang buton sa ibaba para makuha ang aking menu ng tulong sa iyong PM."
+
+# Settings Messages
+setting_1 : "⚙️ <b>Mga Setting ng Music Bot</b>\n\n🖇<b>Grupo:</b> {0}\n🔖<b>ID ng Grupo:</b> `{1}`\n\n💡<b>Pumili sa ibaba kung aling function ang gusto mong baguhin o i-edit.</b>"
+setting_3 : "⁉️ Ano ito?\n\n1) Direct: Pinapatakbo ang query diretso. Gamitin ang -v para sa video.\n\n2) Inline: Nagpapakita ng inline mode na mga buton para pumili sa pagitan ng video &amp; audio."
+setting_4 : "⁉️ Ano ito?\n\n👥 Lahat: Sinuman sa grupong ito ay maaaring gumamit ng mga admin command (skip, pause, resume atbp).\n\n🙍 Admin lang: Tanging mga admin at awtorisadong user lamang ang maaaring gumamit ng mga admin command."
+setting_5 : "Walang nahanap na awtorisadong user\n\nMaaari mong payagan ang isang non-admin na gumamit ng aking mga admin command gamit ang /auth; tanggalin gamit ang /unauth."
+setting_9 : "⁉️ Ano ito?\n\nKapag naka-enable, tatanggalin ng bot ang sarili nitong mensahe pagkatapos ng {0} para panatilihing malinis ang iyong chat."
+setting_10 : "⁉️ Ano ito?\n\n1) Grupo: Tumutugtog ng musika kung saan ginawa ang utos.\n\n2) Channel: Tumutugtog ng musika sa piling mong channel. Gamitin ang /channelplay para itakda ang ID ng channel."
+setting_11 : "⁉️ Ano ito?\n\n1) Lahat: Sinuman sa grupong ito ay maaaring mag-enable ng pag-play ng musika.\n\n2) Admin lang: Tanging mga admin lamang ang maaaring mag-enable ng pag-play ng musika sa grupong ito."
+setting_12 : "❌ Walang ID ng channel na nakatakda para sa channel mode. Itakda gamit ang /channelplay."
+setting_13 : "Hindi mababago ang play mode habang may aktibong group call. Itigil muna ang voice chat gamit ang /stop."
+setting_14 : "⁉️ Ano ito?\n\nKapag naka-enable, agad na tatanggalin ng bot ang mga command (/play, /pause, /shuffle, /stop atbp) na isinasagawa nito.\n\nKailangan ng mga karapatan ng admin para mag-delete ng mensahe para maayos itong gumana."
+setting_15 : "Hindi maayos ang peer, siguraduhing naidagdag mo ang bot sa iyong channel at na-promote bilang admin.\n\nItakda muli ang /channelplay.."
+setting_16 : "⁉️ Ano ito?\n\nKapag naka-enable, magbibigay ng suhestyon ang bot..."
+
+# Setting Callbacks
+set_cb_1 : "🎵 Kinukuha ang panel ng kalidad ng audio..."
+set_cb_2 : "📺 Kinukuha ang panel ng kalidad ng video..."
+set_cb_3 : "🔒 Kinukuha ang panel ng awtorisadong user..."
+set_cb_4 : "🎮 Kinukuha ang panel ng play mode..."
+set_cb_5 : "🧹 Kinukuha ang panel ng clean mode..."
+set_cb_6 : "⚙️ Inilalapat ang mga pagbabago."
+set_cb_7 : "🔄 Kinukuha ang listahan ng awtorisadong user... maghintay."
+set_cb_8 : "🔙 Bumabalik.."
+
+
+ustats_1 : "🚫 Walang nahanap na stats ng user."
+ustats_2 : "🎶 Nag-play ka ng <b>{0}</b> tracks, kabuuang <b>{1}</b> beses.\n\nAng iyong pinaka-na-play na <b>{2}</b>:\n\n"
+
+# Global Stats
+gstats_1 : "📊 Kinukuha ang global stats, maaaring tumagal..."
+gstats_2 : "🚫 Walang nahanap na global stats."
+gstats_3 : "📊 Kinukuha ang global top 10 ng bot {0}, maaaring tumagal..."
+gstats_4 : "<b>Kabuuang query sa bot:</b> {0}\n\n{1} nag-play ng <b>{2}</b> tracks, kabuuang <b>{3}</b> beses.\n\n<b>Top {4} tracks:</b>\n"
+gstats_5 : "<b>Top {0} chats para sa {1}:</b>\n\n"
+gstats_6 : "<b>Top {0} users para sa {1}:</b>\n\n"
+gstats_7 : "🎶 Ang grupong ito ay nag-play ng <b>{0}</b> tracks, kabuuang <b>{1}</b> beses.\n\nAng pinaka-na-play na <b>{2}</b> ng grupong ito:\n\n"
+gstats_8 : "📊 Kinukuha ang pangkalahatang stats at impormasyon ng bot.. maaaring tumagal..."
+gstats_9 : "<b>Global top 10 stats ng bot</b>\n\nPumili kung aling global stats mula sa mga server ng bot ang gusto mong makita sa ibaba."
+gstats_10 : "<b>Global stats ng {0}</b>\n\nPumili kung aling global stats mula sa mga server ng bot ang gusto mong makita sa ibaba."
+gstats_11 : "<b>Pangkalahatang stats ng {0}</b>\nPumili kung aling global stats mula sa mga server ng bot ang gusto mong makita sa ibaba.\n\nGamitin ang /gstats para makita ang top tracks, chat, users at higit pa."
+
+# Play
+# Play Callback Messages
+playcb_1: "🚫 Hindi ito sa iyo! Hanapin ang sa iyo."
+playcb_2: "🔄 Kinukuha ang susunod na resulta..."
+
+# Channel Play Messages
+cplay_1: "🎶 Maaaring i-play ang musika mula sa chat na ito [{0}] sa anumang channel o channel na naka-link sa iyong chat.\n\n<b>Para sa naka-link na channel:</b>\n/{1} linked\n\n<b>Para sa ibang channel:</b>\n/{1} [ID ng channel]"
+cplay_2: "🚫 Walang naka-link na channel sa chat na ito."
+cplay_3: "✅ Nakatakda ang channel sa {0}\n\nID ng channel: {1}"
+cplay_4: "❌ Hindi makuha ang channel.\n\nSiguraduhing naidagdag mo ang bot sa iyong channel at na-promote bilang admin.\nBaguhin ang channel gamit ang /channelplay o i-disable ang channel play mode gamit ang /playmode."
+cplay_5: "🚫 Tanging mga channel lang ang sinusuportahan."
+cplay_6: "🔑 Kailangan mong maging <b>may-ari</b> ng channel para ma-link ang channel na [{0}] sa grupong ito.\n<b>May-ari ng channel:</b> @{1}\n\nBilang alternatibo, subukan i-link ang grupo sa channel na iyon at gamitin ang `/channelplay linked`."
+
+# Play Messages
+play_1: "🔎 <b>Hinahanap ang iyong track...</b>\n\n✨ Maghintay — darating na ang musika!"
+play_2: "📺 <b>Channel Play Mode</b>\nPinoproseso ang query... maghintay!\n\n<b>Naka-link na channel:</b> {0}"
+play_3: "❌ Hindi maproseso ang query!"
+play_4: "🔒 <b>Mga admin lang</b>\nSa grupong ito, tanging mga admin at awtorisadong user lamang ang maaaring mag-enable ng pag-play ng musika.\n\nBaguhin ang mode gamit ang /playmode; kung admin ka na, i-reload ang admin cache gamit ang /admincache o /reload."
+play_5: "❌ Hindi maproseso ang audio file.\n\nDapat mas maliit sa 100 MB ang audio file."
+play_6: "⏳ <b>Naabot ang limitasyon ng oras</b>\n\n<b>Pinapahintulutang oras:</b> {0} min\n<b>Natanggap na oras:</b> {1} min"
+play_7: "🚫 Pasensya na! Dahil sa overload ng CPU, limitado ang pinapayagang video calls ng bot. Sobrang daming chat ang gumagamit ng video call ngayon. Lumipat sa audio o subukan ulit mamaya."
+play_8: "❌ Mali ang extension ng video file!\n\n<b>Sinusuportahang format:</b> {0}"
+play_9: "❌ Dapat mas maliit sa 1 GB ang video file."
+play_10: "📋 <b>Tampok na YouTube playlist</b>\n\nPumili kung saang mode mo gustong i-play ang buong YouTube playlist."
+play_11: "<b>Pamagat:</b> {0}\n\n🕕<b>Tagal:</b> {1} min"
+play_12: "🎵 <b>Spotify Playlist</b>\n\nHiniling ni: {0}"
+play_13: "🍏 <b>Apple Playlist</b>\n\nHiniling ni: {0}"
+play_14: "❌ <b>Hindi makumpirma ang URL.</b>\nAkala ng bot, ang URL na ito ay may kaugnayan sa isa sa mga ito: YouTube, Apple Music, Spotify, Resso, at SoundCloud.\n\nPara sa m3u8 o mga remote link, maaari mong gamitin ang /stream."
+play_15: "🔴 <b>Natagpuan ang live stream</b>\n\nNakilala ng sistema ang iyong link bilang live stream. Gusto mo bang i-play ito?"
+play_16: "❌ Hindi makuha ang mga detalye ng track; maaaring age restricted sa YouTube ang track na ito. Subukan ang iba."
+play_17: "🚫 Hindi ma-trigger ang ganitong uri ng Spotify query!\n\nMaaari lang akong mag-play ng Spotify tracks, album, artist at playlist."
+play_18: "🔊 <b>Walang aktibong voice chat</b>\n\nPara magamit ang force play, dapat may aktibong voice chat."
+play_19: "Hindi sa tingin ko ay streamable URL ito. Kung sigurado kang ma-stream ito, gamitin ang /stream https://example.com/file."
+
+
+# Playlist
+playlist_1: "📋 <b>Paggamit:</b> /play [pangalan ng kanta o link ng YouTube o reply sa audio]\n\nKung gusto mong i-play ang mga playlist mula sa mga server ng bot! Pindutin ang buton sa ibaba."
+playlist_2: "🔄 Kinukuha ang iyong playlist... maghintay!"
+playlist_3: "🚫 Wala kang playlist sa server ng bot."
+playlist_4: "📃 Nakuha ang playlist:\n\n"
+playlist_5: "⏳ Tagal- {0} min"
+playlist_6: "📩 Makipag-ugnayan sa akin sa PM para i-delete ang playlist."
+playlist_7: "🎵 Mga track sa playlist: {0}\n\nPindutin ang buton sa ibaba para i-delete ang partikular na track mula sa iyong playlist.\n\nPara i-delete ang buong playlist: pindutin ang buton na del whole playlist."
+playlist_8: "🚫 Umiiiral na\n\nAng track na ito ay nasa iyong playlist."
+playlist_9: "🚫 Pasensya na! Ang iyong playlist ay maaaring magkaroon ng hanggang {0} kanta lang."
+playlist_10: "➕ Idinagdag sa playlist\n\n{0}\nnadagdag sa iyong playlist."
+playlist_11: "✅ Matagumpay na na-delete ang iyong track."
+playlist_12: "❌ Hindi ma-delete ang iyong track."
+playlist_13: "🗑️ Lahat ng iyong playlist ay na-delete mula sa server."
+playlist_14: "⚠️ <b>Sigurado ka bang gusto mong i-delete ang buong playlist mo?</b>\n\nMawawala ang iyong playlist at hindi ito mababawi mamaya."
+playlist_15: "[🎶 Tingnan ang buong playlist]({0})"
+playlist_16: "🔄 Mga playlist sa pila:"
+playlist_17: "📍 Lokasyon sa pila -"
+playlist_18: "<a href='{0}'>🎶 Tingnan ang buong playlist sa pila</a>\n\nHuling lokasyon sa pila: <b>{1}</b>"
+playlist_19: "🚫 Walang playlist ang grupong ito sa mga server ng bot."
+playlist_20: "🎵 Nadagdag ang kanta sa iyong playlist!"
+playlist_21: "⏳ Idinaragdag ang kanta sa iyong playlist...."
+playlist_22: "🔗 Magbigay ng link ng YouTube kanta/playlist o pangalan ng kanta para idagdag sa iyong playlist."
+playlist_23: "🗑️ Lahat ng kanta ay na-delete mula sa iyong playlist."
+playlist_24: "🪄 Na-delete ang kanta mula sa iyong playlist."
+playlist_25: "⏱️ Maghintay\n🗑️ Inide-delete ang iyong playlist...."
+playlist_26: "🚫 Hindi mai-queue ng bot ang mga link ng radio/mix playlist.\n\nMagpadala ng tunay na link ng playlist o kahit pangalan ng kanta."
+
+
+saavn_1: "😞 Pasensya na! Sa oras na ito, hindi ma-play ng bot ang mga URL ng Saavn podcast."
+
+
+# Playmode
+playmode_1: "🎮 Pumili kung saang mode mo gustong i-play ang query sa iyong grupo [{0}]."
+playmode_2: "✅ Matagumpay na binago at na-save ni {0} ang mga setting."
+
+# Instant Play
+instantplay_1: "⚡ <b>Mga setting ng instant play</b>\n\n<b>Chat:</b> {0}\n<b>Estado:</b> {1}\n\nKapag naka-enable, ang mga YouTube track ay i-stream nang agaran nang hindi dina-download.\nKapag naka-disable, dina-download muna ang mga track (mas mabagal)."
+instantplay_2: "✅ Na-update ni {0} ang mga setting ng instant play."
+
+# Stream
+str_1: "🔗 Magbigay ng m3u8 link o index link."
+str_2: "✅ Naipangintindihan ang wastong stream\n\nMaghintay, pinoproseso ang link..."
+str_3: "❌ Hindi ma-stream ang YouTube Live. Walang natagpuang live format."
+
+# TopPlay
+tracks_1: "<b>🔄 Pinoproseso ang Top 10 playlist ng {0}</b>\n\n<b>Hiniling ni:</b> {1}\n\nMakuha ang top 10 tracks gamit ang /gstats."
+tracks_2: "❌ <b>Error</b>\n\nWalang <b>Top 10 playlist ng {0}</b> ang mga server ng bot. Subukan ang ibang playlist."
+
+# TOOLS
+
+# Lyrics
+lyrics_1: "<b>Paggamit:</b>\n\n/lyrics [pangalan ng kanta]"
+lyrics_2: "🔍 Hinahanap ang lyrics ng kanta..."
+lyrics_3: "❌ Hindi mahanap ang lyrics ng kanta 🥲.\n\n<b>Hinahanap:</b> {0}"
+lyrics_4: "Para maiwasan ang pag-spam ng paghahanap ng lyrics, i-click ang buton sa ibaba para makuha ang nahanap na lyrics."
+
+# Ping
+ping_1: "» {0} nagpi-ping..."
+ping_2: "<b>» PONG</b>: `{0}`ms \n\n<b><u>{1} mga stats ng sistema :</u></b>\n\n⏱ Uptime : {2}\n💾 RAM : {3} \n⚡ CPU : {4} \n💿 Disk : {5} \n📡 Py-tgcalls : `{6} ms`"
+
+# Song
+song_1: "🚫 Maaari mo lang i-download ang musika o video mula sa YouTube sa PM. I-start ako sa PM."
+song_2: "<b>Paggamit:</b>\n\n/song [pangalan ng kanta] o [link ng YouTube]"
+song_3: "❌ Natagpuang live link. Hindi ko ma-download ang mga live video ng YouTube."
+song_4: "<b>Pamagat</b>: {0}\n\nPumili kung saang format mo gustong i-download."
+song_5: "❌ Mali ang link ng YouTube."
+song_6: "🔄 Kinukuha ang mga format...\n\nMaghintay..."
+song_7: "❌ Walang natagpuang available na format para sa pag-download ng video. Subukan ang ibang track."
+song_8: "📥 Nagsimula ang pag-download\n\nMaghintay ng ilang segundo..."
+song_9: "❌ Hindi ma-download ang kanta mula sa yt-dl\n\n<b>Dahilan:</b> {0}"
+song_10: "❌ Hindi ma-upload sa mga server ng Telegram."
+song_11: "📤 Nagsimula ang pag-upload\nMaghintay..."
+
+# Tools - Queue
+queue_1: "⏳ » Maghintay..."
+queue_2: "🚫 Walang laman ang listahan ng pila. Walang natagpuang track."
+queue_4: "<b>➕ Idinagdag sa pila sa #{0}</b>\n\n<b>🎵 Pamagat:</b> {1}\n<b>⏱ Tagal:</b> {2}\n<b>👤 Idinagdag ni:</b> {3}"
+queue_5: "🚫 Iisang track lang ang nasa pila; magdagdag ng iba pa para makita ang buong pila."
+
+# All Streaming Lines
+stream_1: "<b>💫 Nagsimula ang stream</b>\n\n<b>🎵 Pamagat:</b> [{0}]({1})\n<b>⏱ Tagal:</b> {2} min\n<b>👤 Ni:</b> {3}"
+stream_2: "<b>🔗 Nagsimula ang stream |</b>\n\n<b>▶ Uri ng stream:</b> Live stream [url]\n<b>👤 Ni:</b> {0}"
+
+V_C_1: "🔄 Kinukuha ang listahan ng mga kalahok...."
+V_C_2: "<b>Pangalan:</b> {0}\n    <b>ID:</b> {1}\n    <b>Username:</b> {2}\n    <b>Nagbabahagi ng video:</b> {3}\n    <b>Nagbabahagi ng screen:</b> {4}\n    <b>Nakataas ang kamay:</b> {5}\n    <b>Naka-mute:</b> {6}\n    <b>Nagsasalita:</b> {7}\n    <b>Umalis sa grupo:</b> {8}"
+V_C_3: "🚫 Walang kalahok sa voice chat."
+V_C_4: "[🔗 Tingnan lahat ng detalye ng mga kalahok sa voice chat dito]({0})"
+V_C_5: "❌ Walang aktibong tawag sa chat na ito."
+
+# misc
+misc_1: "🤖 Walang nakikinig ng kanta sa voice chat, kaya awtomatikong na-clear ng bot ang pila at umalis sa voice chat."
+
+# Inline Buttons
+
+# General Buttons
+CLOSE_BUTTON: "ᴄʟᴏsᴇ"
+CLOSEMENU_BUTTON: "Close"
+BACK_BUTTON: "ʙᴀᴄᴋ"
+UNBAN_BUTTON: "I-unban ang assistant"
+
+# Lyrics
+L_B_1: "Tingnan ang lyrics ngayon"
+
+# Start
+S_B_1 : "ᴄᴏᴍᴍᴀɴᴅs"
+S_B_2 : "sᴇᴛᴛɪɴɢs"
+S_B_3 : "sᴜᴘᴘᴏʀᴛ"
+S_B_4 : "ᴄʜᴀɴɴᴇʟ"
+S_B_5 : "➕ Idagdag ako"
+S_B_6 : "ʀᴇᴘᴏ"
+S_B_7 : "ᴅᴇᴠ"
+S_B_8 : "ᴄᴏᴍᴍᴀɴᴅs"
+
+#PlayMode
+PM_B_1 : "Direktang pag-play"
+PM_B_2 : "Inline option"
+PM_B_3 : "Channel play"
+
+#Play
+P_B_1 : "I-play ang audio"
+P_B_2 : "I-play ang video"
+P_B_3 : "Simulan ang live stream"
+P_B_4 : "I-play ang playlist"
+
+P_B_5 : "I-mute"
+P_B_6 : "I-unmute"
+P_B_7 : "Playlist"
+
+#Playlist
+PL_B_1 : "I-play ang playlist"
+PL_B_2 : "Playlist"
+PL_B_3 : "Cpanel"
+
+# Play Buttons
+PL_B_4 : "Play mode"
+PL_B_5 : "Burahin ang buong playlist"
+PL_B_6 : "I-delete ang playlist"
+PL_B_7 : "Oo, sigurado ako. Burahin"
+PL_B_8 : "I-play ang top 10"
+PL_B_9 : "I-play ang global top 10 tracks"
+PL_B_10 : "I-play ang top 10 tracks ng grupo"
+PL_B_11 : "I-play ang aking top 10 tracks"
+PL_B_12 : "I-play ang playlist ng grupo"
+
+# Settings
+ST_B_1 : "Kalidad ng audio"
+ST_B_2 : "Kalidad ng video"
+ST_B_3 : "Mga awtorisadong user"
+ST_B_4 : "Dashboard"
+ST_B_5 : "Play mode"
+ST_B_6 : "🌐 ʟᴀɴɢᴜᴀɢᴇ"
+ST_B_7 : "Clean mode"
+ST_B_8 : "{0} Mababang kalidad"
+ST_B_9 : "{0} Katamtamang kalidad"
+ST_B_10 : "{0} Mataas na kalidad"
+ST_B_11 : "{0} Kalidad ng studio"
+ST_B_12 : "{0} SD-360p kalidad"
+ST_B_13 : "{0} SD-480p kalidad"
+ST_B_14 : "{0} HD-720p kalidad"
+ST_B_15 : "{0} FHD-1080p kalidad"
+ST_B_16 : "{0} QHD-2k kalidad"
+ST_B_17 : "{0} QHD-4k kalidad"
+ST_B_18 : "I-enable"
+ST_B_19 : "I-disable"
+ST_B_20 : "Mga admin"
+ST_B_21 : "Lahat"
+ST_B_22 : "Listahan ng awtorisadong user"
+ST_B_23 : "Mode ng paghahanap"
+ST_B_24 : "Direkta"
+ST_B_25 : "Inline"
+ST_B_26 : "Mga admin command"
+ST_B_27 : "Grupo"
+ST_B_28 : "Channel"
+ST_B_29 : "Uri ng play"
+ST_B_30 : "Paglilinis ng command"
+ST_B_31 : "Mode ng mungkahi"
+ST_B_32 : "Instant play"
+ST_B_33 : "Instant play"
+
+# Song Buttons
+SG_B_1 : "Buksan sa PM"
+SG_B_2 : "Audio"
+SG_B_3 : "Video"
+
+# Stats
+SA_B_1 : "Top 10 chats"
+SA_B_2 : "Top 10 tracks"
+SA_B_3 : "Top 10 users"
+SA_B_4 : "Top 10 dito"
+SA_B_5 : "Pangkalahatang stats"
+SA_B_6 : "Stats ng user"
+SA_B_7 : "Global top 10 stats"
+SA_B_8 : "Stats ng bot"
+
+
+# Queue
+QU_B_1: "Listahan ng pila"
+QU_B_2: "Na-play ang {1} min mula {0}"
+
+# Sudo Users [ If you are translating this to some other language .. you can leave all these strings in English language]
+
+# Sudo
+sudo_1: "{0} ay sudo user na."
+sudo_2: "✅ <b>{0}</b> naidagdag sa mga sudo user."
+sudo_3: "❌ Hindi bahagi ng sudo ng bot."
+sudo_4: "🚫 Tinanggal mula sa mga sudo user ng bot."
+sudo_5: "🔥 <u><b>May-ari:</b></u>\n"
+sudo_6: "\n🔥 <u><b>mga sudo user:</b></u>\n"
+sudo_7: "🔍 Walang nahanap na sudo user."
+
+# Block
+block_1: "{0} ay na-block na ng bot."
+block_2: "🚫 <b>{0}</b> ay naidagdag sa blocklist ng bot. Hindi na magagamit ng user ang bot.\n\nTingnan ang mga na-block na user: /blockedusers"
+block_3: "🆓 Libre na ang user."
+block_4: "✅ Tinanggal ang user mula sa blocklist. Maaari nang gamitin ng user ang bot."
+block_5: "🔍 Walang nahanap na na-block na user."
+block_6: "⏳ Kinukuha ang listahan ng mga na-block na user... maghintay!"
+block_7: "<b>Mga na-block na user:</b>\n\n"
+
+# Blacklist Chats
+black_1: "<b>Paggamit:</b>\n/blacklistchat [CHAT_ID]"
+black_2: "🚫 Nasa blacklist na ang chat."
+black_3: "✅ Matagumpay na naidagdag ang chat sa blacklist."
+black_4: "<b>Paggamit:</b>\n/whitelistchat [CHAT_ID]"
+black_5: "✅ Nasa whitelist na ang chat."
+black_6: "✅ Matagumpay na naidagdag ang chat sa whitelist."
+black_7: "<b>Mga blacklist na chat:</b>\n\n"
+black_8: "🔍 Walang blacklist na chat."
+
+# Video Limit
+vid_1: "<b>Paggamit:</b>\n/set_video_limit [bilang ng mga chat] o [disable]"
+vid_2: "🔢 Gamitin ang numero para itakda ang limitasyon."
+vid_3: "📊 Nakatakda ang pinakamataas na limitasyon ng video call sa {0} chat."
+vid_4: "🚫 Naka-disable ang mga video call."
+
+# Maintenance
+maint_1: "<b>Paggamit:</b>\n/maintenance [enable|disable]"
+maint_2: "🔧 Naka-enable para sa maintenance."
+maint_3: "🔧 Naka-disable ang maintenance mode."
+maint_4: "🛠️ Nasa maintenance ang bot. Tingnan ang support para sa dahilan."
+maint_5: "Naka-disable na ang maintenance mode."
+maint_6: "Naka-enable na ang maintenance mode."
+
+# Log
+log_1: "<b>Paggamit:</b>\n/logger [enable|disable]"
+log_2: "✅ Naka-enable ang logging."
+log_3: "❌ Naka-disable ang logging."
+
+# Video Mode
+vidmode_1: "<b>Paggamit:</b>\n/videomode [download|m3u8]"
+vidmode_2: "📥 Nakatakda ang video play mode sa downloader. Magda-download na ang bot ng mga track."
+vidmode_3: "🔗 Nakatakda ang video play mode sa m3u8. Maaari nang mag-play ng mga track nang live ang bot."
+
+# Broadcast
+broad_1: "<b>📢 Na-broadcast ang mensahe mula sa bot sa {0} chat na may {1} pin.</b>"
+broad_2: "🔊 Nagsimula ang broadcast ng assistant..."
+broad_3: "<b>Broadcast ng assistant:</b>\n\n"
+broad_4: "🗣️ Si assistant {0} ay nag-broadcast sa {1} chat\n"
+broad_5: "<b>Paggamit</b>:\n/broadcast [mensahe] o [sumagot sa mensahe]"
+broad_6: "❗ Magbigay ng text na i-broadcast."
+broad_7: "<b>📬 Na-broadcast ang mensahe mula sa bot sa {0} user na may {1} pin.</b>"
+
+# Heroku
+heroku_1: "🔑 Siguraduhing na-configure mo nang maayos ang iyong <b>Heroku API Key</b>, ang iyong <b>App Name</b> sa Heroku."
+heroku_2: "📜 Tanging mga log ng Heroku app lang ang maaaring makuha."
+heroku_3: "<b>Paggamit:</b>\n/get_var [Var Name]"
+heroku_4: "🚫 Walang nahanap na ganitong var."
+heroku_5: "❌ Walang .env file na nahanap."
+heroku_6: "<b>Paggamit:</b>\n/del_var [Var Name]"
+heroku_7: "✅ Na-delete ang {0}."
+heroku_8: "<b>Paggamit:</b>\n/set_var [Var Name] [Var Value]"
+heroku_9: "✅ Na-update ang {0} nang maayos."
+heroku_10: "✅ Na-add ang {0} nang maayos."
+heroku_11: "🛠️ Para sa mga Heroku app lang."
+heroku_12: "🔍 Tinitingnan ang paggamit ng Heroku... maghintay!"
+heroku_13: "🔄 Tinitingnan ang mga available na update..."
+heroku_14: "⚠️ Error sa Git command."
+heroku_15: "❌ Mali ang git repository."
+
+# Private Bot Mode
+pbot_1: "<b>Paggamit:</b>\n/authorize [CHAT_ID]"
+pbot_2: "<b>Paggamit:</b>\n/unauthorize [CHAT_ID]"
+pbot_3: "✅ Idinagdag ang ibinigay na chat sa listahan ng awtorisado."
+pbot_4: "✅ Tinanggal ang ibinigay na chat mula sa listahan ng awtorisado."
+pbot_5: "🔒 Nasa listahan ng awtorisado na ang chat."
+pbot_6: "🚫 Walang ganoong chat sa listahan ng awtorisado."
+pbot_7: "❌ Hindi makumpirma ang chat_id.\n\nSiguraduhing numero ito at nasa tamang format. Huwag gumamit ng username o link ng chat."
+pbot_8: "⏳ Maghintay... Kinukuha ang mga awtorisadong chat..."
+pbot_9: "<b>Nakuhang chat:</b>\n\n"
+pbot_10: "🤖 Pribadong chat"
+pbot_11: "🔍 Walang nahanap na awtorisadong chat."
+pbot_12: "🚫 Naka-disable ang private bot mode.\n\nPara magamit ang iyong bot bilang pribadong bot, itakda ang <b>PRIVATE_BOT_MODE</b> = <b>TRUE</b>"
+pbot_13: "\n<b>Mga hindi awtorisadong chat:</b>\n\n"
+
+# Global Ban Messages
+gban_1: "🚫 Gusto mong ma-gban ang sarili? Baliw!"
+gban_2: "🙄 Gusto mong ma-gban ako?"
+gban_3: "🤨 Gusto mong ma-gban ang dating kasintahan ko?"
+gban_4: "{0} ay <b>gban</b> na ng bot."
+gban_5: "<b>🌍 Golanang ban sa proseso sa database ng bot ng Nyxa team</b>\n\n<b>{0} ay nagiging gban</b>\n\n<b>Tinatayang oras</b>: {1}."
+gban_6: "<b>✅ Matagumpay na na-gban sa database ng bot</b>\n\n<b>{0}</b> na-ban mula sa <b>{1}</b> chat\n<b>gban ng Nyxa team</b>"
+gban_7: "{0} ay hindi <b>gban</b>, paano ko siya i-unban?"
+gban_8: "<b>🔓 {0} ay ina-unban</b>\n\nTinatayang oras: {1}."
+gban_9: "<b>✅ Matagumpay na na-unban sa database ng bot</b>\n\n<b>{0}</b> na-unban sa <b>{1}</b> chat\n<b>unban ng Nyxa team</b>"
+gban_10: "🚫 Walang gban."
+gban_11: "⏳ Kinukuha ang listahan ng mga gban na user..."

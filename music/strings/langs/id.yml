@@ -1,0 +1,458 @@
+name : 🇮🇩 Indonesia
+
+# General Strings
+general_1 : "🔄 Balas pesan pengguna atau berikan username/user_id."
+general_2 : "❌ Error! Penggunaan perintah salah."
+general_3 : "⚠️ Terjadi <b>exception</b> saat memproses.\n\nTipe exception: {0}"
+general_4 : "👤 Kamu adalah admin anonim di grup ini!\nKembali ke akun pengguna untuk izin admin."
+general_5 : "🔑 Kamu harus admin dengan izin <b>mengelola voice chat</b>."
+general_6 : "📺 Bot tidak sedang streaming di voice chat."
+
+# Classes - Telegram.py
+tg_1 : "⚠️ Bot sedang <b>kewalahan</b> unduhan sekarang.\n\n<b>Coba lagi nanti:</b> {0} (__perkiraan waktu__)"
+tg_2 : "❌ Gagal mengunduh media dari Telegram."
+
+# Core - Call.py
+call_1 : "🤖 Bot harus menjadi <b>admin</b> untuk mengundang akun assistant ke channel kamu."
+call_2 : "🚫 Akun assistant dibanned di grup atau channel kamu.\nBuka banned dan coba putar lagi.\n\n<b>Assistant:</b> @{0}\n<b>ID assistant:</b> {1}"
+call_3 : "❗ Exception saat mengundang akun assistant.\n\n<b>Alasan</b>: {0}"
+call_4 : "🔗 Bot butuh izin <b>undang lewat tautan</b> untuk mengundang assistant."
+call_5 : "⏳ Assistant akan masuk dalam 5 detik, tunggu..."
+call_6 : "✅ Assistant {0} sudah masuk.\n\nMusik dimulai."
+call_7 : "❌ <b>Gagal mengganti stream</b>\nGunakan /skip lagi."
+call_8 : "📥 Mengunduh lagu berikutnya dari playlist..."
+call_9 : "📉 Assistant berada di terlalu banyak chat, tidak bisa masuk ke sini.\nHubungi <a href='{0}'>grup dukungan</a>."
+call_10: "⏳ Assistant sedang FloodWait untuk masuk/keluar, tunggu {0} detik."
+call_11: "❌ Akun assistant sudah tidak ada di voice chat ini — pemutaran berhenti. Gunakan /play untuk memulai ulang."
+
+# PLUGINS - Auth.py
+auth_1 : "🔒 Kamu hanya boleh punya 20 pengguna terotorisasi di grup (aul)."
+auth_2 : "✅ Ditambahkan ke daftar pengguna terotorisasi grup."
+auth_3 : "⚠️ Sudah ada di daftar."
+auth_4 : "❌ Dihapus dari daftar pengguna terotorisasi grup ini."
+auth_5 : "🚫 Penerima bukan pengguna terotorisasi."
+auth_6 : "🔄 Memuat daftar... tunggu!"
+auth_7 : "<b>Pengguna terotorisasi[aul]:</b>\n\n"
+auth_8 : "• Ditambahkan oleh:-"
+
+# PLUGINS - Admins
+admin_1 : "🎶➻ Musik sudah dijeda!"
+admin_2 : "🎶➻ Musik dijeda oleh {}!"
+admin_3 : "🎶➻ Musik sudah dilanjutkan."
+admin_4 : "🎶➻ Musik dilanjutkan oleh {}"
+admin_5 : "🔇➻ Musik sudah dimute"
+admin_6 : "🔇➻ Musik dimute oleh {}!"
+admin_7 : "🔊➻ Musik sudah di-unmute"
+admin_8 : "🔊➻ Musik di-unmute oleh {}!"
+admin_9 : "⏹️➻ Musik dihentikan oleh {}!"
+admin_10: "⏭️➻ Musik dilewati oleh {}! Tidak ada lagi lagu dalam antrian"
+admin_11 : "❌ Gagal mengganti ke <b>{0}</b>\n\nGunakan /skip lagi."
+admin_12 : "🚫 Tidak bisa lompat ke lagu tertentu saat loop aktif. Matikan loop dengan `/loop disable`."
+admin_13 : "🔢 Gunakan angka untuk lagu tertentu, seperti 1, 2 atau 4."
+admin_14 : "⚠️ Butuh minimal 2 lagu dalam antrian untuk lompat ke nomor. Cek /queue"
+admin_15 : "❗ Lagu dalam antrian tidak cukup untuk nilai itu. Pilih antara 1 dan {0}"
+admin_16 : "🚫 Gagal lompat ke lagu tertentu.\n\nCek antrian dengan /queue"
+admin_17 : "{0}.. ⏳ Tunggu"
+admin_18 : "❌ Daftar admin tidak ditemukan\n\nMuat ulang dengan /admincache atau /reload"
+admin_19 : "🔑 Kamu harus admin dengan izin mengelola voice chat.\nJika sudah admin, muat ulang cache dengan /admincache"
+admin_20 : "✅ Cache admin dimuat ulang dengan sukses."
+admin_21 : "❌ Tidak ada yang bisa diacak dalam antrian"
+admin_22 : "🚫 Gagal mengacak antrian.\n\nCek antrian: /queue"
+admin_23 : "<b>Antrian diacak oleh {0}</b>\n\nCek antrian: /queue"
+admin_24 : "<b>Penggunaan:</b>\n/loop [enable/disable] atau [angka antara 1-10]\n\nContoh: `/loop 5`"
+admin_25 : "🔁 Loop diaktifkan oleh <b>{0}</b> sebanyak <b>{1}</b> kali. Bot akan mengulang musik saat ini <b>{1}</b> kali di voice chat."
+admin_26 : "⚠️ Gunakan angka antara 1 dan 10 untuk loop"
+admin_27 : "🔁 Loop dimatikan"
+admin_28 : "📏 Penggunaan:\n/seek atau /seekback [jumlah detik]"
+admin_29 : "🔢 Gunakan detik seperti 10-20-30 untuk maju/mundur"
+admin_30 : "❌ Tidak bisa memajukan stream yang sedang berjalan. Kamu hanya bisa melewati atau menghentikannya."
+admin_31 : "🚫 Saya tidak bisa maju sejauh itu. Majukan lebih sedikit, ingat ada 10 detik tersisa.\n\nMemutar dari <b>{0}</b> menit..."
+admin_32 : "⏳➻ Tunggu... Memajukan stream."
+admin_33 : "✅➻ Stream dimajukan ke {0} Menit dengan sukses"
+admin_34 : "❌➻ Gagal memajukan stream."
+
+# Bot
+
+# Start
+start_1 : "<blockquote><tg-emoji emoji-id=\"6066656509784237873\">✨</tg-emoji> <b>ʜᴀɪ! ᴀᴋᴜ {0}</b> <tg-emoji emoji-id=\"6068908631720468739\">✅</tg-emoji>\n\n<tg-emoji emoji-id=\"6066698115132434387\">🎤</tg-emoji> sᴛʀᴇᴀᴍ ᴀᴜᴅɪᴏ ʜᴅ &amp; <tg-emoji emoji-id=\"6066909517717709517\">🎬</tg-emoji> ᴠɪᴅᴇᴏ ʜᴅ ᴅɪ ᴠᴏɪᴄᴇ ᴄʜᴀᴛ\n<tg-emoji emoji-id=\"6069034461377341161\">🛡️</tg-emoji> ᴍᴀɴᴀᴊᴇᴍᴇɴ ɢʀᴜᴘ, ᴀɴᴛɪ-sᴘᴀᴍ, ʙʟᴏᴋɪʀ &amp; ᴘᴇʀɪɴɢᴀᴛᴀɴ\n<tg-emoji emoji-id=\"6066500426377732551\">🎶</tg-emoji> ᴘʟᴀʏʟɪsᴛ ᴋᴜsᴛᴏᴍ, ᴘᴜᴛᴀʀ ᴏᴛᴏᴍᴀᴛɪs, sᴀᴍʙᴜᴛᴀɴ &amp; ᴀꜰᴋ\n<tg-emoji emoji-id=\"6069025987406864231\">⚡</tg-emoji> ʏᴏᴜᴛᴜʙᴇ, sᴘᴏᴛɪꜰʏ, sᴏᴜɴᴅᴄʟᴏᴜᴅ &amp; ᴊɪᴏsᴀᴀᴠɴ\n\n<tg-emoji emoji-id=\"6066869149320096120\">⬇️</tg-emoji> ᴛᴜɴᴛᴜɴ <b>ᴘᴇʀɪɴᴛᴀʜ</b> ᴅɪ ʙᴀᴡᴀʜ ᴜɴᴛᴜᴋ ᴍᴇɴᴊᴇʟᴀᴊᴀʜɪ.</blockquote>"
+start_2 : "<blockquote><tg-emoji emoji-id=\"6066465456754009142\">🤖</tg-emoji> <b>ᴛᴇʀɪᴍᴀ ᴋᴀsɪʜ ᴛᴇʟᴀʜ ᴍᴇɴᴀᴍʙᴀʜ {0}!</b> <tg-emoji emoji-id=\"6066426591594946706\">✔️</tg-emoji>\n\n<tg-emoji emoji-id=\"6066607426897977062\">🎵</tg-emoji> ɢᴜɴᴀᴋᴀɴ <code>/play</code> ᴜɴᴛᴜᴋ sᴛʀᴇᴀᴍ ᴍᴜsɪᴋ &amp; ᴠɪᴅᴇᴏ ʜᴅ ᴅɪ ᴠᴏɪᴄᴇ ᴄʜᴀᴛ.\n<tg-emoji emoji-id=\"6068943987891250263\">👤</tg-emoji> <b>ᴀssɪsᴛᴇɴ :</b> @{1} (<code>{2}</code>)</blockquote>"
+start_3 : "Pemilik {0}, {1} baru saja masuk ke chat kamu."
+start_4 : "Pengguna sudo dari {0}, {1} baru saja masuk ke chat kamu."
+start_5 : "🦸 <b>Supergrup diperlukan</b> 🦸\n\nUbah <b>grup</b> kamu menjadi <b>supergrup</b> lalu tambahkan saya lagi.\n\n<b>Cara melakukannya?</b>\n🥱 Buat riwayat chat grup <b>terlihat</b> sekali."
+start_6 : "<b>Chat diblokir</b>\n\nChat ini diblokir dari bot. Minta pengguna sudo membuka blokirnya, sudo <a href='{0}'>daftar</a>."
+start_7 : "<blockquote><tg-emoji emoji-id=\"6066465456754009142\">🤖</tg-emoji> <b>ᴀᴋᴜ ʜɪᴅᴜᴘ &amp; sɪᴀᴘ!</b> <tg-emoji emoji-id=\"6066426591594946706\">✔️</tg-emoji>\n\n<tg-emoji emoji-id=\"6066884624087262867\">🕘</tg-emoji> <b>ᴜᴘᴛɪᴍᴇ :</b> {0}</blockquote>"
+
+# Help Messages
+help_1 : "<blockquote><tg-emoji emoji-id=\"6066788180596629769\">🖊</tg-emoji> <b>ᴘɪʟɪʜ ᴋᴀᴛᴇɢᴏʀɪ ʏᴀɴɢ ᴋᴀᴍᴜ ʙᴜᴛᴜʜ ᴋᴀɴ.</b>\n\n<tg-emoji emoji-id=\"6066869149320096120\">👇</tg-emoji> sᴇᴍᴜᴀ ᴘᴇʀɪɴᴛᴀʜ ʙᴇʀᴀᴡᴀʟᴀɴ : <code>/</code></blockquote>"
+help_2 : "<tg-emoji emoji-id=\"6066788180596629769\">🖊</tg-emoji> ᴋᴇᴛᴜᴋ ᴛᴏᴍʙᴏʟ ᴅɪ ʙᴀᴡᴀʜ ᴜɴᴛᴜᴋ ᴍᴇɴᴇʀɪᴍᴀ ᴍᴇɴᴜ ʙᴀɴᴛᴜᴀɴ sᴀʏᴀ ᴅɪ ᴘᴍ."
+
+# Settings Messages
+setting_1 : "⚙️ <b>Pengaturan Music Bot</b>\n\n🖇<b>Grup:</b> {0}\n🔖<b>ID grup:</b> `{1}`\n\n💡<b>Pilih fitur yang ingin diubah di bawah.</b>"
+setting_3 : "⁉️ Apa ini?\n\n1) Direct: Putar hasil pencarian langsung. Gunakan -v untuk video.\n\n2) Inline: Tampilkan tombol untuk memilih video atau audio."
+setting_4 : "⁉️ Apa ini?\n\n👥 Semua: Siapa pun bisa pakai perintah admin (skip, pause, resume dll).\n\n🙍 Hanya Admin: Hanya admin dan pengguna terotorisasi yang bisa."
+setting_5 : "Tidak ada pengguna terotorisasi\n\nDengan /auth kamu bisa memberi izin pengguna memakai perintah admin, dengan /unauth mencabutnya."
+setting_9 : "⁉️ Apa ini?\n\nAktif: bot menghapus pesannya sendiri setelah {0} agar chat tetap bersih."
+setting_10 : "⁉️ Apa ini?\n\n1) Grup: Putar musik di grup tempat perintah diberikan.\n\n2) Channel: Putar musik di channel yang dipilih. Atur id channel dengan /channelplay."
+setting_11 : "⁉️ Apa ini?\n\n1) Semua: Siapa pun bisa memutar musik di sini.\n\n2) Hanya Admin: Hanya admin yang bisa memutar musik."
+setting_12 : "❌ Belum ada id channel untuk mode channel. Atur dengan /channelplay."
+setting_13 : "Tidak bisa mengganti mode saat panggilan aktif. Hentikan voice chat dulu dengan /stop."
+setting_14 : "⁉️ Apa ini?\n\nAktif: bot langsung menghapus perintah yang dijalankan (/play, /pause, /shuffle, /stop dll).\n\nBot butuh izin menghapus pesan."
+setting_15 : "Gagal resolve peer. Pastikan bot ada di channel dan dipromosikan sebagai admin.\n\nCoba lagi /channelplay."
+setting_16 : "⁉️ Apa ini?\n\nAktif: bot akan menyarankan kamu..."
+
+# Setting Callbacks
+set_cb_1 : "🎵 Memuat panel kualitas audio..."
+set_cb_2 : "📺 Memuat panel kualitas video..."
+set_cb_3 : "🔒 Memuat panel pengguna terotorisasi..."
+set_cb_4 : "🎮 Memuat panel mode permainan..."
+set_cb_5 : "🧹 Memuat panel mode bersih..."
+set_cb_6 : "⚙️ Menerapkan perubahan."
+set_cb_7 : "🔄 Memuat daftar... tunggu."
+set_cb_8 : "🔙 Kembali..."
+
+ustats_1 : "🚫 Belum ada statistik pengguna."
+ustats_2 : "🎶 Kamu telah memutar <b>{0}</b> lagu, <b>{1}</b> kali total.\n\nTop <b>{2}</b> diputar:\n\n"
+
+# Global Stats
+gstats_1 : "📊 Statistik global, bisa butuh sedikit waktu..."
+gstats_2 : "🚫 Belum ada statistik global."
+gstats_3 : "📊 Top 10 {0} global bot, bisa butuh sedikit waktu..."
+gstats_4 : "<b>Total kueri di bot:</b> {0}\n\n{1} telah memutar <b>{2}</b> lagu, <b>{3}</b> kali.\n\n<b>Top {4} lagu:</b>\n"
+gstats_5 : "<b>Top {0} chat di {1}:</b>\n\n"
+gstats_6 : "<b>Top {0} pengguna di {1}:</b>\n\n"
+gstats_7 : "🎶 Grup ini telah memutar <b>{0}</b> lagu, <b>{1}</b> kali.\n\nTop {2} diputar di grup:\n\n"
+gstats_8 : "📊 Statistik umum bot... bisa butuh sedikit waktu..."
+gstats_9 : "<b>Statistik top 10 global</b>\n\nPilih tombol untuk statistik global dari server bot."
+gstats_10 : "<b>Statistik global {0}</b>\n\nPilih tombol untuk statistik global dari server bot."
+gstats_11 : "<b>Statistik umum {0}</b>\nPilih tombol di bawah.\n\nGunakan /gstats untuk top lagu, chat, pengguna."
+
+# Play
+# Play Callback Messages
+playcb_1: "🚫 Bukan milikmu! Cari milikmu."
+playcb_2: "🔄 Hasil berikutnya..."
+
+# Channel Play Messages
+cplay_1: "🎶 Kamu bisa memutar di channel dari chat ini [{0}] ke channel mana pun atau channel tertaut.\n\n<b>Untuk channel tertaut:</b>\n/{1} linked\n\n<b>Untuk channel lain:</b>\n/{1} [ID channel]"
+cplay_2: "🚫 Chat ini tidak punya channel tertaut."
+cplay_3: "✅ Channel diatur ke {0}\n\nID channel: {1}"
+cplay_4: "❌ Gagal mendapatkan channel.\n\nPastikan bot ditambahkan dan dipromosikan sebagai admin.\nGanti channel dengan /channelplay atau nonaktifkan mode channel dengan /playmode."
+cplay_5: "🚫 Hanya channel yang didukung."
+cplay_6: "🔑 Kamu harus <b>pemilik</b> channel [{0}] untuk menautkannya ke grup ini.\n<b>Pemilik channel:</b> @{1}\n\nAtau tautkan grup ke channel dan coba lagi dengan `/channelplay linked`."
+
+# Play Messages
+play_1: "🔎 <b>Mencari lagu kamu...</b>\n\n✨ Bertahan, musik sebentar lagi!"
+play_2: "📺 <b>Mode baca channel</b>\nMemproses permintaan... tunggu!\n\n<b>Channel tertaut:</b> {0}"
+play_3: "❌ Gagal memproses permintaan!"
+play_4: "🔒 <b>Hanya admin</b>\nHanya admin dan pengguna terotorisasi yang bisa memutar di sini.\n\nGanti mode dengan /playmode ; jika kamu admin, muat ulang cache dengan /admincache atau /reload."
+play_5: "❌ Gagal memproses file audio.\n\nFile harus kurang dari 100 MB."
+play_6: "⏳ <b>Durasi maksimum terlampaui</b>\n\n<b>Durasi diizinkan:</b> {0} menit\n<b>Durasi diterima:</b> {1} menit"
+play_7: "🚫 Maaf! Bot membatasi panggilan video karena beban CPU. Coba nanti atau pakai audio."
+play_8: "❌ Ekstensi video tidak valid!\n\n<b>Format didukung:</b> {0}"
+play_9: "❌ File video harus kurang dari 1 GB."
+play_10: "📋 <b>Playlist YouTube</b>\n\nPilih mode untuk memutar seluruh playlist YouTube."
+play_11: "<b>Judul:</b> {0}\n\n🕕<b>Durasi:</b> {1} menit"
+play_12: "🎵 <b>Playlist Spotify</b>\n\nDiminta oleh: {0}"
+play_13: "🍏 <b>Playlist Apple</b>\n\nDiminta oleh: {0}"
+play_14: "❌ <b>Gagal memverifikasi URL.</b>\nBot tidak mengenali URL. Platform: YouTube, Apple Music, Spotify, Resso, SoundCloud.\n\nGunakan /stream untuk tautan m3u8."
+play_15: "🔴 <b>Live streaming terdeteksi</b>\n\nLagu kamu adalah live. Mau memutarnya langsung?"
+play_16: "❌ Gagal mengambil detail; mungkin lagunya age-restricted di YouTube. Coba lain."
+play_17: "🚫 Permintaan Spotify ini tidak bisa diputar!\n\nSaya hanya memutar lagu, album, artis, dan playlist Spotify."
+play_18: "🔊 <b>Tidak ada voice chat aktif</b>\n\nUntuk memaksa pemutaran, diperlukan voice chat aktif."
+play_19: "Saya rasa ini bukan URL yang bisa di-stream. Jika bisa, gunakan /stream https://contoh.com/file."
+
+# Playlist
+playlist_1: "📋 <b>Penggunaan:</b> /play [nama musik atau tautan YouTube atau balas ke audio]\n\nUntuk memutar playlist server bot, ketuk tombol di bawah."
+playlist_2: "🔄 Memuat playlist... tunggu!"
+playlist_3: "🚫 Tidak ada playlist di server bot."
+playlist_4: "📃 Playlist diambil:\n\n"
+playlist_5: "⏳ Durasi- {0} Menit"
+playlist_6: "📩 Pesan saya di PM untuk menghapus playlist."
+playlist_7: "🎵 Lagu di playlist: {0}\n\nKetuk tombol untuk menghapus satu lagu.\n\nUntuk menghapus semuanya: tombol hapus seluruh playlist."
+playlist_8: "🚫 Sudah ada\n\nLagu ini sudah ada di playlist kamu."
+playlist_9: "🚫 Maaf! Kamu hanya bisa punya {0} musik dalam satu playlist."
+playlist_10: "➕ Ditambahkan ke playlist\n\n{0}\nDitambahkan ke playlist kamu."
+playlist_11: "✅ Lagu berhasil dihapus."
+playlist_12: "❌ Gagal menghapus lagu."
+playlist_13: "🗑️ Seluruh playlist kamu dihapus dari server."
+playlist_14: "⚠️ <b>Yakin ingin menghapus seluruh playlist?</b>\n\nKamu akan kehilangan playlist dan ini tidak bisa dibatalkan."
+playlist_15: "[🎶 Lihat playlist lengkap]({0})"
+playlist_16: "🔄 Playlist dalam antrian:"
+playlist_17: "📍 Posisi antrian -"
+playlist_18: "<a href='{0}'>🎶 Lihat antrian lengkap</a>\n\nPosisi antrian terakhir: <b>{1}</b>"
+playlist_19: "🚫 Grup ini tidak punya playlist di server."
+playlist_20: "🎵 Lagu telah ditambahkan ke playlist kamu!"
+playlist_21: "⏳ Menambahkan lagu ke playlist..."
+playlist_22: "🔗 Berikan tautan YouTube (lagu/playlist) atau nama untuk ditambahkan."
+playlist_23: "🗑️ Semua lagu telah dihapus dari playlist kamu."
+playlist_24: "🪄 Lagu telah dihapus dari playlist kamu."
+playlist_25: "⏱️ Tunggu\n🗑️ Menghapus playlist..."
+playlist_26: "🚫 Tautan Radio/Mix tidak bisa masuk antrian.\n\nKirim tautan playlist sungguhan atau cukup nama lagu."
+
+saavn_1: "😞 Maaf! Bot tidak bisa memutar tautan podcast Saavn untuk sementara."
+
+# Playmode
+playmode_1: "🎮 Pilih mode pemutaran permintaan di grup kamu [{0}]."
+playmode_2: "✅ Pengaturan diubah dan disimpan oleh {0}."
+
+# Instant Play
+instantplay_1: "⚡ <b>Instant Play</b>\n\n<b>Chat:</b> {0}\n<b>Status:</b> {1}\n\nAktif: lagu YouTube diputar langsung tanpa unduhan.\nNonaktif: unduh dulu (lebih lambat)."
+instantplay_2: "✅ Pengaturan Instant Play diperbarui oleh {0}."
+
+# Stream
+str_1: "🔗 Berikan tautan m3u8 atau tautan indeks."
+str_2: "✅ Stream terverifikasi\n\nMemproses tautan..."
+str_3: "❌ Tidak bisa memutar live YouTube. Tidak ada format live ditemukan."
+
+# TopPlay
+tracks_1: "<b>🔄 Memproses playlist top 10 {0}</b>\n\n<b>Diminta oleh:</b> {1}\n\nLihat top 10 dengan /gstats."
+tracks_2: "❌ <b>Error</b>\n\nTidak ada <b>playlist top 10 {0}</b> di server. Coba playlist lain."
+
+# Lyrics
+lyrics_1: "<b>PENGGUNAAN:</b>\n\n/lyrics [nama lagu]"
+lyrics_2: "🔍 mencari lirik..."
+lyrics_3: "❌ Gagal mengambil lirik 🥲.\n\n<b>Dicari:</b> {0}"
+lyrics_4: "Ketuk tombol di bawah untuk mendapatkan lirik dan menghindari spam."
+
+# Ping
+ping_1: "» {0} melakukan ping..."
+ping_2: "<b>» PONG</b>: `{0}`ms \n\n<b><u>Statistik sistem {1}:</u></b>\n\n⏱ Uptime : {2}\n💾 RAM : {3} \n⚡ CPU : {4} \n💿 Disk : {5} \n📡 Py-tgcalls : `{6} ms`"
+
+# Song
+song_1: "🚫 Kamu hanya bisa mengunduh musik/video dari YouTube di pribadi. Pesan saya di chat pribadi."
+song_2: "<b>PENGGUNAAN:</b>\n\n/song [nama] atau [tautan YouTube]"
+song_3: "❌ Tautan live terdeteksi. Saya tidak bisa mengunduh live YouTube."
+song_4: "<b>JUDUL</b>: {0}\n\nPilih jenis unduhan."
+song_5: "❌ Tautan YouTube tidak valid."
+song_6: "🔄 Mengambil format...\n\nTunggu..."
+song_7: "❌ Gagal mengambil format. Coba lagu lain."
+song_8: "📥 Unduhan dimulai\n\nBertahan beberapa detik..."
+song_9: "❌ Unduhan via yt-dl gagal\n\n<b>Alasan:</b> {0}"
+song_10: "❌ Gagal mengunggah ke Telegram."
+song_11: "📤 Unggahan dimulai\nBertahan..."
+
+# Tools - Queue
+queue_1: "⏳ » Tunggu..."
+queue_2: "🚫 Antrian kosong. Tidak ada lagu."
+queue_4: "<b>➕ Ditambahkan ke antrian pada posisi #{0}</b>\n\n<b>🎵 Judul:</b> {1}\n<b>⏱ Durasi:</b> {2}\n<b>👤 Ditambahkan oleh:</b> {3}"
+queue_5: "🚫 Hanya satu lagu dalam antrian; tambahkan lagu lain untuk melihat antrian penuh."
+
+# All Streaming Lines
+stream_1: "<b>💫 Streaming dimulai</b>\n\n<b>🎵 Judul:</b> [{0}]({1})\n<b>⏱ Durasi:</b> {2} menit\n<b>👤 Oleh:</b> {3}"
+stream_2: "<b>🔗 Streaming dimulai |</b>\n\n<b>▶ Tipe:</b> live stream [url]\n<b>👤 Oleh:</b> {0}"
+
+V_C_1: "🔄 Mengambil daftar peserta..."
+V_C_2: "<b>Nama:</b> {0}\n    <b>ID:</b> {1}\n    <b>Username:</b> {2}\n    <b>Berbagi video:</b> {3}\n    <b>Berbagi layar:</b> {4}\n    <b>Angkat tangan:</b> {5}\n    <b>Dimute:</b> {6}\n    <b>Berbicara:</b> {7}\n    <b>Keluar dari grup:</b> {8}"
+V_C_3: "🚫 Tidak ada peserta di voice chat."
+V_C_4: "[🔗 Detail semua peserta voice chat]({0})"
+V_C_5: "❌ Tidak ada panggilan aktif di chat ini."
+
+# misc
+misc_1: "🤖 Bot mengosongkan antrian dan keluar dari voice chat karena tidak ada yang mendengarkan."
+
+# Inline Buttons
+# General Buttons
+CLOSE_BUTTON: "ᴛᴜᴛᴜᴘ"
+CLOSEMENU_BUTTON: "Tutup"
+BACK_BUTTON: "ᴋᴇᴍʙᴀʟɪ"
+UNBAN_BUTTON: "Buka banned assistant"
+
+# Lyrics
+L_B_1: "Lihat lirik"
+
+# Start
+S_B_1 : "ᴘᴇʀɪɴᴛᴀʜ"
+S_B_2 : "ᴘᴇɴɢᴀᴛᴜʀᴀɴ"
+S_B_3 : "ᴅᴜᴋᴜɴɢᴀɴ"
+S_B_4 : "ᴄʜᴀɴɴᴇʟ"
+S_B_5 : "➕ Tambahkan saya"
+S_B_6 : "ʀᴇᴘᴏ"
+S_B_7 : "ᴅᴇᴠ"
+S_B_8 : "ᴘᴇʀɪɴᴛᴀʜ"
+
+#PlayMode
+PM_B_1 : "Langsung"
+PM_B_2 : "Inlinemarkup"
+PM_B_3 : "Channelplay"
+
+#Play
+P_B_1 : "Putar audio"
+P_B_2 : "Putar video"
+P_B_3 : "Mulai livestream"
+P_B_4 : "Putar playlist"
+P_B_5 : "Mute"
+P_B_6 : "Unmute"
+P_B_7 : "Playlist"
+
+#Playlist
+PL_B_1 : "Putar playlist"
+PL_B_2 : "Playlist"
+PL_B_3 : "Cpanel"
+PL_B_4 : "Mode pemutaran"
+PL_B_5 : "Hapus seluruh playlist"
+PL_B_6 : "Hapus playlist"
+PL_B_7 : "Ya, hapus semua"
+PL_B_8 : "Putar Top 10"
+PL_B_9 : "Putar Top 10 global"
+PL_B_10 : "Putar Top 10 grup"
+PL_B_11 : "Putar Top 10 kamu"
+PL_B_12 : "Putar playlist grup"
+
+# Settings
+ST_B_1 : "Kualitas audio"
+ST_B_2 : "Kualitas video"
+ST_B_3 : "Pengguna terotorisasi"
+ST_B_4 : "Dasbor"
+ST_B_5 : "Mode pemutaran"
+ST_B_6 : "ʙᴀʜᴀsᴀ"
+ST_B_7 : "Mode bersih"
+ST_B_8 : "{0} Kualitas rendah"
+ST_B_9 : "{0} Kualitas sedang"
+ST_B_10 : "{0} Kualitas tinggi"
+ST_B_11 : "{0} Kualitas studio"
+ST_B_12 : "{0} Kualitas SD-360p"
+ST_B_13 : "{0} Kualitas SD-480p"
+ST_B_14 : "{0} Kualitas HD-720p"
+ST_B_15 : "{0} Kualitas FHD-1080p"
+ST_B_16 : "{0} Kualitas QHD-2k"
+ST_B_17 : "{0} Kualitas QHD-4k"
+ST_B_18 : "Aktif"
+ST_B_19 : "Nonaktif"
+ST_B_20 : "Admin"
+ST_B_21 : "Semua"
+ST_B_22 : "Daftar terotorisasi"
+ST_B_23 : "Mode pencarian"
+ST_B_24 : "Langsung"
+ST_B_25 : "Inline"
+ST_B_26 : "Perintah admin"
+ST_B_27 : "Grup"
+ST_B_28 : "Channel"
+ST_B_29 : "Tipe pemutaran"
+ST_B_30 : "Command Clean"
+ST_B_31 : "Mode saran"
+ST_B_32 : "Instant Play"
+ST_B_33 : "Instant Play"
+
+# Song Buttons
+SG_B_1 : "Buka di pribadi"
+SG_B_2 : "Audio"
+SG_B_3 : "Video"
+
+# Stats
+SA_B_1 : "Top 10 Chat"
+SA_B_2 : "Top 10 Lagu"
+SA_B_3 : "Top 10 Pengguna"
+SA_B_4 : "Top 10 Di sini"
+SA_B_5 : "Statistik umum"
+SA_B_6 : "Statistik pengguna"
+SA_B_7 : "Top 10 global"
+SA_B_8 : "Statistik bot"
+
+# Queue
+QU_B_1: "Antrian"
+QU_B_2: "{0} diputar dalam {1} menit"
+
+# Sudo Users
+sudo_1: "{0} sudah menjadi pengguna sudo."
+sudo_2: "✅ <b>{0}</b> ditambahkan ke pengguna sudo."
+sudo_3: "❌ Bukan bagian dari sudo bot."
+sudo_4: "🚫 Dihapus dari sudo bot."
+sudo_5: "🔥 <u><b>pemilik:</b></u>\n"
+sudo_6: "\n🔥 <u><b>sudoer:</b></u>\n"
+sudo_7: "🔍 Tidak ada pengguna sudo."
+
+# Block
+block_1: "{0} sudah diblokir oleh bot."
+block_2: "🚫 <b>{0}</b> ditambahkan ke daftar blokir bot. Dia tidak bisa menggunakan bot lagi.\n\nDaftar blokir: /blockedusers"
+block_3: "🆓 Pengguna sudah bebas."
+block_4: "✅ Pengguna dihapus dari daftar blokir. Dia bisa menggunakan bot."
+block_5: "🔍 Tidak ada pengguna yang diblokir."
+block_6: "⏳ Memuat daftar... tunggu!"
+block_7: "<b>Pengguna diblokir:</b>\n\n"
+
+# Blacklist Chats
+black_1: "<b>Penggunaan:</b>\n/blacklistchat [CHAT_ID]"
+black_2: "🚫 Chat sudah diblokir."
+black_3: "✅ Chat berhasil diblokir."
+black_4: "<b>Penggunaan:</b>\n/whitelistchat [CHAT_ID]"
+black_5: "✅ Chat sudah di whitelist."
+black_6: "✅ Chat ditambahkan ke whitelist."
+black_7: "<b>Chat diblokir:</b>\n\n"
+black_8: "🔍 Tidak ada chat diblokir."
+
+# Video Limit
+vid_1: "<b>Penggunaan:</b>\n/set_video_limit [jumlah chat] atau [disable]"
+vid_2: "🔢 Gunakan angka untuk mengatur batas."
+vid_3: "📊 Batas panggilan video diatur ke {0} chat."
+vid_4: "🚫 Panggilan video dimatikan."
+
+# Maintenance
+maint_1: "<b>Penggunaan:</b>\n/maintenance [enable|disable]"
+maint_2: "🔧 Pemeliharaan diaktifkan."
+maint_3: "🔧 Pemeliharaan dimatikan."
+maint_4: "🛠️ Bot sedang pemeliharaan. Kunjungi grup dukungan untuk alasannya."
+maint_5: "Pemeliharaan sudah dimatikan."
+maint_6: "Pemeliharaan sudah diaktifkan."
+
+# Log
+log_1: "<b>Penggunaan:</b>\n/logger [enable|disable]"
+log_2: "✅ Logging diaktifkan."
+log_3: "❌ Logging dimatikan."
+
+# Video Mode
+vidmode_1: "<b>Penggunaan:</b>\n/videomode [download|m3u8]"
+vidmode_2: "📥 Mode video diatur ke downloader. Bot mengunduh lagu."
+vidmode_3: "🔗 Mode video diatur ke m3u8. Bot akan memutar lagu secara live."
+
+# Broadcast
+broad_1: "<b>📢 Pesan dikirim ke {0} chat dengan {1} pin dari bot.</b>"
+broad_2: "🔊 Broadcast assistant dimulai..."
+broad_3: "<b>Broadcast assistant:</b>\n\n"
+broad_4: "🗣️ Assistant {0} ke {1} chat\n"
+broad_5: "<b>Penggunaan</b>:\n/broadcast [PESAN] atau [balas ke pesan]"
+broad_6: "❗ Berikan teks untuk di-broadcast."
+broad_7: "<b>📬 Pesan dikirim ke {0} pengguna dengan {1} pin dari bot.</b>"
+
+# Heroku
+heroku_1: "🔑 Pastikan <b>Heroku API Key</b> dan <b>App Name</b> kamu diatur dengan benar."
+heroku_2: "📜 Kamu hanya bisa mendapatkan log aplikasi Heroku."
+heroku_3: "<b>Penggunaan:</b>\n/get_var [Var Name]"
+heroku_4: "🚫 Tidak ada variabel ditemukan."
+heroku_5: "❌ .env tidak ditemukan."
+heroku_6: "<b>Penggunaan:</b>\n/del_var [Var Name]"
+heroku_7: "✅ {0} dihapus."
+heroku_8: "<b>Penggunaan:</b>\n/set_var [Var Name] [Var Value]"
+heroku_9: "✅ {0} telah diperbarui."
+heroku_10: "✅ {0} telah ditambahkan."
+heroku_11: "🛠️ Hanya untuk aplikasi Heroku."
+heroku_12: "🔍 Memeriksa penggunaan Heroku... tunggu!"
+heroku_13: "🔄 Memeriksa pembaruan tersedia..."
+heroku_14: "⚠️ Error perintah git."
+heroku_15: "❌ Repository git tidak valid."
+
+# Private Bot Mode
+pbot_1: "<b>Penggunaan:</b>\n/authorize [CHAT_ID]"
+pbot_2: "<b>Penggunaan:</b>\n/unauthorize [CHAT_ID]"
+pbot_3: "✅ Chat ditambahkan ke daftar terotorisasi."
+pbot_4: "✅ Chat dihapus dari daftar terotorisasi."
+pbot_5: "🔒 Chat sudah di daftar terotorisasi."
+pbot_6: "🚫 Tidak ada chat di daftar terotorisasi."
+pbot_7: "❌ Verifikasi chat_id gagal.\n\nPastikan angkanya. Jangan pakai username atau tautan."
+pbot_8: "⏳ Tunggu... Memuat chat terotorisasi..."
+pbot_9: "<b>Chat diambil:</b>\n\n"
+pbot_10: "🤖 Chat pribadi"
+pbot_11: "🔍 Tidak ada chat terotorisasi."
+pbot_12: "🚫 Mode private bot dimatikan.\n\nUntuk memakai bot sebagai private bot atur <b>PRIVATE_BOT_MODE</b> = <b>TRUE</b>"
+pbot_13: "\n<b>Chat tidak diambil:</b>\n\n"
+
+# Global Ban Messages
+gban_1: "🚫 Kamu tidak bisa gban dirimu sendiri!"
+gban_2: "🙄 Mau saya ban diri saya?"
+gban_3: "🤨 Mau gban mantan saya?"
+gban_4: "{0} sudah <b>digban</b> oleh bot."
+gban_5: "<b>🌍 Global ban berjalan di database Nyxa</b>\n\n<b>Gban pada {0}</b>\n\n<b>Perkiraan waktu</b>: {1}."
+gban_6: "<b>✅ Berhasil gban di database</b>\n\nDiban <b>{0}</b> dari <b>{1}</b> chat\n<b>Gbanned by team Nyxa</b>"
+gban_7: "{0} tidak <b>digban</b>, bagaimana cara unban?"
+gban_8: "<b>🔓 Unban {0}</b>\n\nPerkiraan waktu: {1}."
+gban_9: "<b>✅ Berhasil unban di database</b>\n\nDi-unban <b>{0}</b> di <b>{1}</b> chat\n<b>Unbanned by team Nyxa</b>"
+gban_10: "🚫 Tidak ada yang digban."
+gban_11: "⏳ Memuat daftar digban..."

@@ -1,0 +1,472 @@
+name : 🇲🇾 Bahasa Melayu
+
+# General Strings
+general_1 : "🔄 Balas mesej pengguna atau berikan username/user_id."
+general_2 : "❌ Ralat! Arahan telah digunakan dengan salah."
+general_3 : "⚠️ <b>Ralat</b> berlaku semasa memproses permintaan anda.\n\nJenis ralat: {0}"
+general_4 : "👤 Anda ialah admin tanpa nama dalam kumpulan ini!\nKembali ke akaun anda untuk mendapatkan hak admin."
+general_5 : "🔑 Anda memerlukan hak admin dengan kebenaran mengurus sembang video untuk melakukan tindakan ini."
+general_6 : "📺 Bot tidak menstrim dalam sembang video."
+
+# Classes - Telegram.py
+tg_1 : "⚠️ Bot kini <b>terlebih beban</b> dengan muat turun.\n\n<b>Cuba:</b> {0} (__anggaran masa__)"
+tg_2 : "❌ Gagal memuat turun media dari Telegram."
+
+# Core - Call.py
+call_1 : "🤖 Bot memerlukan hak <b>admin</b> untuk menambah akaun pembantu ke saluran anda."
+call_2 : "🚫 Akaun pembantu telah disekat dalam kumpulan atau saluran anda.\nNyahsekatnya dan mainkan lagu sekali lagi\n\n<b>Username pembantu:</b> @{0}\n<b>ID pembantu:</b> {1}"
+call_3 : "❗ Ralat semasa menambah akaun pembantu.\n\n<b>Sebab</b>: {0}"
+call_4 : "🔗 Bot memerlukan kebenaran <b>menjemput pengguna melalui pautan</b> untuk menjemput pembantu."
+call_5 : "⏳ Pembantu akan menyertai dalam masa 5 saat, sila tunggu..."
+call_6 : "✅ Pembantu {0} telah berjaya menyertai.\n\nMuzik sedang bermula."
+call_7 : "❌ <b>Gagal menukar strim</b>\nGuna /skip sekali lagi."
+call_8 : "📥 Memuat turun trek seterusnya dalam senarai main...."
+call_9 : "📉 Pembantu telah menyertai terlalu banyak sembang, jadi tidak boleh menyertai di sini\nHubungi <a href='{0}'>kumpulan sokongan</a> untuk membetulkannya dan laporkan isu ini."
+call_10: "⏳ Pembantu berada dalam FloodWait untuk menyertai/keluar, tunggu {0} saat."
+call_11: "❌ Pembantu tidak lagi dalam sembang suara ini — main semula telah dihentikan. Guna /play untuk mula semula."
+
+# PLUGINS - Auth.py
+auth_1 : "🔒 Senarai pengguna yang dibenarkan kumpulan anda (aul) boleh mempunyai maksimum 20 pengguna."
+auth_2 : "✅ Ditambah ke senarai pengguna yang dibenarkan kumpulan anda."
+auth_3 : "⚠️ Sudah berada dalam senarai pengguna yang dibenarkan."
+auth_4 : "❌ Dibuang dari senarai pengguna yang dibenarkan kumpulan ini."
+auth_5 : "🚫 Pengguna sasaran bukan pengguna yang dibenarkan."
+auth_6 : "🔄 Mengambil pengguna yang dibenarkan... sila tunggu!"
+auth_7 : "<b>Senarai Pengguna Dibenarkan[aul]:</b>\n\n"
+auth_8 : "• Ditambah:-"
+
+# PLUGINS - Admins
+admin_1 : "🎶➻ Muzik sudah dijeda!"
+admin_2 : "🎶➻ Muzik dijeda {}!"
+admin_3 : "🎶➻ Muzik sudah disambung."
+admin_4 : "🎶➻ Muzik disambung {}"
+admin_5 : "🔇➻ Muzik sudah dibisukan"
+admin_6 : "🔇➻ Muzik dibisukan {}!"
+admin_7 : "🔊➻ Muzik sudah dinyahbisukan"
+admin_8 : "🔊➻ Muzik dinyahbisukan {}!"
+admin_9 : "⏹️➻ Muzik dihentikan {}!"
+admin_10: "⏭️➻ Muzik dilangkau {}! Tiada lagi muzik dalam giliran"
+admin_11 : "❌ Ralat semasa menukar ke <b>{0}</b>\n\nGuna /skip sekali lagi."
+admin_12 : "🚫 Tidak boleh melangkau ke trek tertentu kerana mod ulangan dihidupkan. Matikan mod ulangan dahulu dengan `/loop disable` untuk menggunakan ciri ini."
+admin_13 : "🔢 Untuk trek tertentu, gunakan nombor seperti 1, 2 atau 4."
+admin_14 : "⚠️ Giliran memerlukan sekurang-kurangnya 2 trek untuk melangkau ke nombor tertentu. Semak giliran dengan /queue"
+admin_15 : "❗ Giliran tidak mempunyai trek yang cukup untuk nilai yang anda berikan. Pilih nombor antara 1 dan {0}"
+admin_16 : "🚫 Gagal melangkau ke trek tertentu.\n\nSemak giliran: /queue"
+admin_17 : "{0}.. ⏳ Sila tunggu"
+admin_18 : "❌ Senarai admin tidak dijumpai\n\nMuat semula senarai admin dengan /admincache atau /reload"
+admin_19 : "🔑 Anda memerlukan hak admin dengan kebenaran mengurus sembang suara untuk melakukan ini.\nJika anda sudah menjadi admin, muat semula cache admin dengan /admincache"
+admin_20 : "✅ Cache admin berjaya dimuat semula."
+admin_21 : "❌ Tiada apa yang boleh dikocok dalam giliran"
+admin_22 : "🚫 Gagal mengocok.\n\nSemak giliran: /queue"
+admin_23 : "<b>{0} telah mengocok giliran</b>\n\nSemak giliran yang dikocok: /queue"
+admin_24 : "<b>Penggunaan:</b>\n/loop [enable/disable] atau [nombor antara 1-10]\n\nContoh: `/loop 5`"
+admin_25 : "🔁 <b>{0}</b> telah menghidupkan ulangan <b>{1}</b> kali. Bot akan mengulang muzik yang dimainkan dalam sembang suara sebanyak <b>{1}</b> kali"
+admin_26 : "⚠️ Untuk ulangan, gunakan nombor antara 1-10"
+admin_27 : "🔁 Mod ulangan dimatikan"
+admin_28 : "📏 Penggunaan:\n/seek atau /seekback [masa dalam saat]"
+admin_29 : "🔢 Untuk mencari, gunakan nombor dalam saat seperti 10-20-30"
+admin_30 : "❌ Maaf, tidak boleh mencari strim semasa. Anda hanya boleh melangkau atau menghentikannya."
+admin_31 : "🚫 Tidak boleh mencari sejauh itu. Cari pada jarak yang lebih kecil; ingat mesti tinggal 10 saat selepas mencari.\n\nDimainkan sejak <b>{0}</b> minit..."
+admin_32 : "⏳➻ Sila tunggu... Mencari strim."
+admin_33 : "✅➻ Strim berjaya dicari ke {0} minit"
+admin_34 : "❌➻ Gagal mencari strim semasa."
+
+
+# Bot
+
+# Start
+start_1 : "<blockquote><tg-emoji emoji-id=\"6066656509784237873\">✨</tg-emoji> <b>Hai! Saya {0}</b> <tg-emoji emoji-id=\"6068908631720468739\">✅</tg-emoji>\n\n<tg-emoji emoji-id=\"6066698115132434387\">🎤</tg-emoji> HD audio &amp; <tg-emoji emoji-id=\"6066909517717709517\">🎬</tg-emoji> video di sembang suara\n<tg-emoji emoji-id=\"6069034461377341161\">🛡️</tg-emoji> Pengurusan kumpulan penuh, anti-spam, kunci &amp; amaran\n<tg-emoji emoji-id=\"6066500426377732551\">🎶</tg-emoji> Senarai main tersuai, auto-main, alu-aluan &amp; AFK\n<tg-emoji emoji-id=\"6069025987406864231\">⚡</tg-emoji> Sokongan YouTube, Spotify, SoundCloud &amp; JioSaavn\n\n<tg-emoji emoji-id=\"6066869149320096120\">⬇️</tg-emoji> Lihat butang <b>commands</b>.</blockquote>"
+start_2 : "<blockquote><tg-emoji emoji-id=\"6066465456754009142\">🤖</tg-emoji> <b>Terima kasih kerana menambah {0}!</b> <tg-emoji emoji-id=\"6066426591594946706\">✔️</tg-emoji>\n\n<tg-emoji emoji-id=\"6066607426897977062\">🎵</tg-emoji> Guna <code>/play</code> untuk menstrim muzik HD dan video di sembang suara.\n<tg-emoji emoji-id=\"6068943987891250263\">👤</tg-emoji> <b>Pembantu:</b> @{1} (<code>{2}</code>)</blockquote>"
+start_3 : "Pemilik {0}, {1}, telah menyertai sembang anda."
+start_4 : "Pengguna sudo {0}, {1}, telah menyertai sembang anda."
+start_5 : "🦸 <b>Supergroup diperlukan</b> 🦸\n\nTukar <b>kumpulan</b> anda kepada <b>supergroup</b> dan tambah saya semula.\n\n<b>Cara membuat supergroup?</b>\n🥱 Tukar sejarah sembang kumpulan anda kepada <b>boleh dilihat</b>."
+start_6 : "<b>Sembang disenaraihitamkan</b>\n\nSembang ini telah ditambah ke senarai hitam untuk penggunaan bot. Minta mana-mana pengguna sudo untuk menyenaraiputihkan sembang anda, <a href='{0}'>senarai</a> pengguna sudo."
+start_7 : "<blockquote><tg-emoji emoji-id=\"6066465456754009142\">🤖</tg-emoji> <b>Saya hidup &amp; sedia!</b> <tg-emoji emoji-id=\"6066426591594946706\">✔️</tg-emoji>\n\n<tg-emoji emoji-id=\"6066884624087262867\">🕘</tg-emoji> <b>Masa operasi:</b> {0}</blockquote>"
+
+# Help Messages
+help_1 : "<blockquote><tg-emoji emoji-id=\"6066788180596629769\">🖊</tg-emoji> <b>Pilih kategori bantuan yang anda perlukan.</b>\n\n<tg-emoji emoji-id=\"6066869149320096120\">👇</tg-emoji> Guna semua arahan dengan awalan ini: <code>/</code></blockquote>"
+help_2 : "<tg-emoji emoji-id=\"6066788180596629769\">🖊</tg-emoji> Klik butang di bawah untuk mendapatkan menu bantuan saya dalam PM anda."
+
+# Settings Messages
+setting_1 : "⚙️ <b>Tetapan Bot Muzik</b>\n\n🖇<b>Kumpulan:</b> {0}\n🔖<b>ID Kumpulan:</b> `{1}`\n\n💡<b>Pilih di bawah fungsi yang ingin anda ubah atau edit.</b>"
+setting_3 : "⁉️ Apa ini?\n\n1) Direct: Menjalankan pertanyaan terus. Guna -v untuk video.\n\n2) Inline: Menunjukkan butang mod inline untuk memilih antara video &amp; audio."
+setting_4 : "⁉️ Apa ini?\n\n👥 Semua: Sesiapa dalam kumpulan ini boleh menggunakan arahan admin (skip, pause, resume dsb).\n\n🙍 Admin sahaja: Hanya admin dan pengguna yang dibenarkan boleh menggunakan arahan admin."
+setting_5 : "Tiada pengguna dibenarkan ditemui\n\nAnda boleh membenarkan bukan admin menggunakan arahan admin saya dengan /auth; buang dengan /unauth."
+setting_9 : "⁉️ Apa ini?\n\nApabila dihidupkan, bot akan memadamkan mesejnya sendiri selepas {0} untuk memastikan sembang anda bersih."
+setting_10 : "⁉️ Apa ini?\n\n1) Kumpulan: Memainkan muzik di tempat arahan diberikan.\n\n2) Saluran: Memainkan muzik di saluran pilihan anda. Guna /channelplay untuk menetapkan ID saluran."
+setting_11 : "⁉️ Apa ini?\n\n1) Semua: Sesiapa dalam kumpulan ini boleh menghidupkan main muzik.\n\n2) Admin sahaja: Hanya admin boleh menghidupkan main muzik dalam kumpulan ini."
+setting_12 : "❌ Tiada ID saluran ditetapkan untuk mod saluran. Tetapkan dengan /channelplay."
+setting_13 : "Mod main tidak boleh diubah semasa panggilan kumpulan aktif. Hentikan sembang suara dahulu dengan /stop."
+setting_14 : "⁉️ Apa ini?\n\nApabila dihidupkan, bot akan segera memadamkan arahan (/play, /pause, /shuffle, /stop dsb) yang dilaksanakannya.\n\nMemerlukan hak admin memadam mesej untuk berfungsi dengan betul."
+setting_15 : "Gagal menyelesaikan rakan sebaya, pastikan anda telah menambah bot ke saluran anda dan menaikkannya ke admin.\n\nTetapkan /channelplay sekali lagi.."
+setting_16 : "⁉️ Apa ini?\n\nApabila dihidupkan, bot akan mencadangkan anda..."
+
+# Setting Callbacks
+set_cb_1 : "🎵 Mengambil panel kualiti audio..."
+set_cb_2 : "📺 Mengambil panel kualiti video..."
+set_cb_3 : "🔒 Mengambil panel pengguna dibenarkan..."
+set_cb_4 : "🎮 Mengambil panel mod main..."
+set_cb_5 : "🧹 Mengambil panel mod bersih..."
+set_cb_6 : "⚙️ Menggunakan perubahan."
+set_cb_7 : "🔄 Mengambil senarai pengguna dibenarkan... sila tunggu."
+set_cb_8 : "🔙 Kembali.."
+
+
+ustats_1 : "🚫 Tiada statistik pengguna ditemui."
+ustats_2 : "🎶 Anda telah memainkan <b>{0}</b> trek, jumlah <b>{1}</b> kali.\n\nPaling banyak dimainkan anda <b>{2}</b>:\n\n"
+
+# Global Stats
+gstats_1 : "📊 Mengambil statistik global, mungkin mengambil masa..."
+gstats_2 : "🚫 Tiada statistik global ditemui."
+gstats_3 : "📊 Mengambil top 10 global bot {0}, mungkin mengambil masa..."
+gstats_4 : "<b>Jumlah pertanyaan pada bot:</b> {0}\n\n{1} telah memainkan <b>{2}</b> trek, jumlah <b>{3}</b> kali.\n\n<b>Top {4} trek:</b>\n"
+gstats_5 : "<b>Top {0} sembang untuk {1}:</b>\n\n"
+gstats_6 : "<b>Top {0} pengguna untuk {1}:</b>\n\n"
+gstats_7 : "🎶 Kumpulan ini telah memainkan <b>{0}</b> trek, jumlah <b>{1}</b> kali.\n\nTrek paling banyak dimainkan <b>{2}</b> kumpulan ini:\n\n"
+gstats_8 : "📊 Mengambil statistik umum dan maklumat bot.. mungkin mengambil masa..."
+gstats_9 : "<b>Statistik top 10 global bot</b>\n\nPilih statistik global daripada pelayan bot yang anda ingin lihat di bawah."
+gstats_10 : "<b>Statistik global untuk {0}</b>\n\nPilih statistik global daripada pelayan bot yang anda ingin lihat di bawah."
+gstats_11 : "<b>Statistik umum untuk {0}</b>\nPilih statistik global daripada pelayan bot yang anda ingin lihat di bawah.\n\nGuna /gstats untuk melihat trek teratas, sembang, pengguna dan banyak lagi."
+
+# Play
+# Play Callback Messages
+playcb_1: "🚫 Ini bukan untuk anda! Cari milik anda."
+playcb_2: "🔄 Mengambil keputusan seterusnya..."
+
+# Channel Play Messages
+cplay_1: "🎶 Muzik boleh dimainkan dari sembang ini [{0}] ke mana-mana saluran atau saluran yang dipautkan ke sembang anda.\n\n<b>Untuk saluran yang dipautkan:</b>\n/{1} linked\n\n<b>Untuk saluran lain:</b>\n/{1} [ID saluran]"
+cplay_2: "🚫 Tiada saluran dipautkan ke sembang ini."
+cplay_3: "✅ Saluran ditetapkan ke {0}\n\nID saluran: {1}"
+cplay_4: "❌ Gagal mendapatkan saluran.\n\nPastikan anda telah menambah bot ke saluran anda dan menaikkannya ke admin.\nTukar saluran dengan /channelplay atau matikan mod main saluran dengan /playmode."
+cplay_5: "🚫 Hanya saluran disokong."
+cplay_6: "🔑 Anda perlu menjadi <b>pemilik</b> saluran untuk memautkan saluran [{0}] ke kumpulan ini.\n<b>Pemilik saluran:</b> @{1}\n\nSebagai alternatif, cuba pautkan kumpulan ke saluran itu dan guna `/channelplay linked`."
+
+# Play Messages
+play_1: "🔎 <b>Mencari trek anda...</b>\n\n✨ Sila tunggu — muzik akan tiba!"
+play_2: "📺 <b>Mod Main Saluran</b>\nMemproses pertanyaan... sila tunggu!\n\n<b>Saluran yang dipautkan:</b> {0}"
+play_3: "❌ Gagal memproses pertanyaan!"
+play_4: "🔒 <b>Admin sahaja</b>\nDalam kumpulan ini, hanya admin dan pengguna dibenarkan boleh menghidupkan main muzik.\n\nTukar mod dengan /playmode; jika anda sudah menjadi admin, muat semula cache admin dengan /admincache atau /reload."
+play_5: "❌ Gagal memproses fail audio.\n\nFail audio mesti kurang daripada 100 MB."
+play_6: "⏳ <b>Had masa dilepasi</b>\n\n<b>Masa dibenarkan:</b> {0} min\n<b>Masa diterima:</b> {1} min"
+play_7: "🚫 Maaf! Disebabkan beban CPU berlebihan, bot mengehadkan panggilan video yang dibenarkan. Terlalu banyak sembang sedang menggunakan panggilan video sekarang. Tukar ke audio atau cuba lagi nanti."
+play_8: "❌ Sambungan fail video tidak sah!\n\n<b>Format disokong:</b> {0}"
+play_9: "❌ Fail video mesti kurang daripada 1 GB."
+play_10: "📋 <b>Ciri Senarai Main YouTube</b>\n\nPilih mod yang anda ingin mainkan senarai main YouTube penuh."
+play_11: "<b>Tajuk:</b> {0}\n\n🕕<b>Tempoh:</b> {1} min"
+play_12: "🎵 <b>Senarai Main Spotify</b>\n\nDiminta oleh: {0}"
+play_13: "🍏 <b>Senarai Main Apple</b>\n\nDiminta oleh: {0}"
+play_14: "❌ <b>URL tidak dapat disahkan.</b>\nBot beranggapan URL ini berkaitan dengan salah satu: YouTube, Apple Music, Spotify, Resso, dan SoundCloud.\n\nUntuk m3u8 atau pautan jauh, anda boleh guna /stream."
+play_15: "🔴 <b>Strim langsung ditemui</b>\n\nSistem mengenal pasti pautan anda sebagai strim langsung. Mahu memainkannya?"
+play_16: "❌ Gagal mendapatkan butiran trek; trek ini mungkin dihadkan umur di YouTube. Cuba yang lain."
+play_17: "🚫 Tidak dapat mencetuskan pertanyaan Spotify seperti itu!\n\nSaya hanya boleh memainkan trek Spotify, album, artis, dan senarai main."
+play_18: "🔊 <b>Tiada sembang suara aktif</b>\n\nUntuk menggunakan paksa main, mesti ada sembang suara aktif."
+play_19: "Saya tidak fikir ini ialah URL yang boleh distrim. Jika anda percaya ia boleh distrim, guna /stream https://example.com/file."
+
+
+# Playlist
+playlist_1: "📋 <b>Penggunaan:</b> /play [nama lagu atau pautan YouTube atau balas ke audio]\n\nJika anda ingin memainkan senarai main daripada pelayan bot! Tekan butang di bawah."
+playlist_2: "🔄 Mengambil senarai main anda... sila tunggu!"
+playlist_3: "🚫 Anda tiada senarai main di pelayan bot."
+playlist_4: "📃 Senarai main diambil:\n\n"
+playlist_5: "⏳ Tempoh- {0} min"
+playlist_6: "📩 Hubungi saya di PM untuk memadam senarai main."
+playlist_7: "🎵 Trek dalam senarai main: {0}\n\nTekan butang di bawah untuk memadam trek tertentu daripada senarai main anda.\n\nUntuk memadam seluruh senarai main: tekan butang del whole playlist."
+playlist_8: "🚫 Sudah wujud\n\nTrek ini berada dalam senarai main anda."
+playlist_9: "🚫 Maaf! Senarai main anda boleh mempunyai maksimum {0} lagu."
+playlist_10: "➕ Ditambah ke senarai main\n\n{0}\ntelah ditambah ke senarai main anda."
+playlist_11: "✅ Trek anda berjaya dipadam."
+playlist_12: "❌ Gagal memadam trek anda."
+playlist_13: "🗑️ Semua senarai main anda telah dipadam daripada pelayan."
+playlist_14: "⚠️ <b>Anda pasti mahu memadam seluruh senarai main anda?</b>\n\nSenarai main anda akan hilang dan tidak boleh dipulihkan kemudian."
+playlist_15: "[🎶 Lihat senarai main penuh]({0})"
+playlist_16: "🔄 Senarai main dalam giliran:"
+playlist_17: "📍 Kedudukan dalam giliran -"
+playlist_18: "<a href='{0}'>🎶 Lihat senarai main penuh dalam giliran</a>\n\nKedudukan giliran terakhir: <b>{1}</b>"
+playlist_19: "🚫 Kumpulan ini tiada senarai main di pelayan bot."
+playlist_20: "🎵 Lagu ditambah ke senarai main anda!"
+playlist_21: "⏳ Lagu sedang ditambah ke senarai main anda...."
+playlist_22: "🔗 Berikan URL lagu/senarai main YouTube atau nama lagu untuk ditambah ke senarai main anda."
+playlist_23: "🗑️ Semua lagu telah dipadam daripada senarai main anda."
+playlist_24: "🪄 Lagu telah dipadam daripada senarai main anda."
+playlist_25: "⏱️ Sila tunggu\n🗑️ Senarai main anda sedang dipadam...."
+playlist_26: "🚫 Bot tidak boleh menggilirkan pautan senarai main radio/mix.\n\nHantar pautan senarai main sebenar atau sekurang-kurangnya nama lagu."
+
+
+saavn_1: "😞 Maaf! Pada masa ini bot tidak dapat memainkan URL podcast Saavn."
+
+
+# Playmode
+playmode_1: "🎮 Pilih mod yang anda ingin mainkan pertanyaan dalam kumpulan anda [{0}]."
+playmode_2: "✅ {0} berjaya menukar dan menyimpan tetapan."
+
+# Instant Play
+instantplay_1: "⚡ <b>Tetapan Main Segera</b>\n\n<b>Sembang:</b> {0}\n<b>Status:</b> {1}\n\nApabila dihidupkan, trek YouTube akan distrim serta-merta tanpa dimuat turun.\nApabila dimatikan, trek akan dimuat turun dahulu (lebih perlahan)."
+instantplay_2: "✅ {0} telah mengemas kini tetapan main segera."
+
+# Stream
+str_1: "🔗 Berikan pautan m3u8 atau pautan index."
+str_2: "✅ Strim sah disahkan\n\nSila tunggu, pautan sedang diproses..."
+str_3: "❌ Tidak dapat menstrim YouTube Live. Tiada format langsung ditemui."
+
+# TopPlay
+tracks_1: "<b>🔄 Senarai main Top 10 {0} sedang diproses</b>\n\n<b>Diminta oleh:</b> {1}\n\nDapatkan trek 10 teratas dengan /gstats."
+tracks_2: "❌ <b>Ralat</b>\n\nPelayan bot tidak mempunyai <b>senarai main Top 10 {0}</b>. Cuba senarai main lain."
+
+# TOOLS
+
+# Lyrics
+lyrics_1: "<b>Penggunaan:</b>\n\n/lyrics [nama lagu]"
+lyrics_2: "🔍 Mencari lirik lagu..."
+lyrics_3: "❌ Gagal mencari lirik lagu 🥲.\n\n<b>Tidak ditemui:</b> {0}"
+lyrics_4: "Untuk mengelakkan spam carian lirik lagu, klik butang di bawah untuk mendapatkan lirik lagu yang ditemui."
+
+# Ping
+ping_1: "» {0} sedang ping..."
+ping_2: "<b>» PONG</b>: `{0}`ms \n\n<b><u>{1} statistik sistem :</u></b>\n\n⏱ Masa operasi : {2}\n💾 RAM : {3} \n⚡ CPU : {4} \n💿 Cakera : {5} \n📡 Py-tgcalls : `{6} ms`"
+
+# Song
+song_1: "🚫 Anda hanya boleh memuat turun muzik atau video dari YouTube di PM. Mulakan saya di PM."
+song_2: "<b>Penggunaan:</b>\n\n/song [nama lagu] atau [pautan YouTube]"
+song_3: "❌ Pautan langsung ditemui. Saya tidak boleh memuat turun video langsung YouTube."
+song_4: "<b>Tajuk</b>: {0}\n\nPilih format yang anda ingin muat turun."
+song_5: "❌ Pautan YouTube tidak sah."
+song_6: "🔄 Mengambil format...\n\nSila tunggu..."
+song_7: "❌ Tiada format tersedia ditemui untuk muat turun video. Cuba trek lain."
+song_8: "📥 Muat turun dimulakan\n\nSila tunggu beberapa saat..."
+song_9: "❌ Gagal memuat turun lagu daripada yt-dl\n\n<b>Sebab:</b> {0}"
+song_10: "❌ Gagal memuat naik ke pelayan Telegram."
+song_11: "📤 Muat naik dimulakan\nSila tunggu..."
+
+# Tools - Queue
+queue_1: "⏳ » Sila tunggu..."
+queue_2: "🚫 Senarai giliran kosong. Tiada trek ditemui."
+queue_4: "<b>➕ Ditambah ke giliran di kedudukan #{0}</b>\n\n<b>🎵 Tajuk:</b> {1}\n<b>⏱ Tempoh:</b> {2}\n<b>👤 Ditambah oleh:</b> {3}"
+queue_5: "🚫 Hanya satu trek dalam giliran; tambah lebih banyak untuk melihat seluruh giliran."
+
+# All Streaming Lines
+stream_1: "<b>💫 Strim dimulakan</b>\n\n<b>🎵 Tajuk:</b> [{0}]({1})\n<b>⏱ Tempoh:</b> {2} min\n<b>👤 Oleh:</b> {3}"
+stream_2: "<b>🔗 Strim dimulakan |</b>\n\n<b>▶ Jenis strim:</b> Strim langsung [url]\n<b>👤 Oleh:</b> {0}"
+
+V_C_1: "🔄 Mengambil senarai peserta...."
+V_C_2: "<b>Nama:</b> {0}\n    <b>ID:</b> {1}\n    <b>Nama pengguna:</b> {2}\n    <b>Perkongsian video:</b> {3}\n    <b>Perkongsian skrin:</b> {4}\n    <b>Tangan diangkat:</b> {5}\n    <b>Dibisukan:</b> {6}\n    <b>Sedang bercakap:</b> {7}\n    <b>Meninggalkan kumpulan:</b> {8}"
+V_C_3: "🚫 Tiada peserta dalam sembang suara."
+V_C_4: "[🔗 Lihat semua butiran peserta sembang suara di sini]({0})"
+V_C_5: "❌ Tiada panggilan aktif dalam sembang ini."
+
+# misc
+misc_1: "🤖 Tiada sesiapa mendengar lagu di sembang suara, jadi bot telah mengosongkan giliran secara automatik dan meninggalkan sembang suara."
+
+# Inline Buttons
+
+# General Buttons
+CLOSE_BUTTON: "ᴄʟᴏsᴇ"
+CLOSEMENU_BUTTON: "Close"
+BACK_BUTTON: "ʙᴀᴄᴋ"
+UNBAN_BUTTON: "Nyahsekat pembantu"
+
+# Lyrics
+L_B_1: "Lihat lirik sekarang"
+
+# Start
+S_B_1 : "ᴄᴏᴍᴍᴀɴᴅs"
+S_B_2 : "sᴇᴛᴛɪɴɢs"
+S_B_3 : "sᴜᴘᴘᴏʀᴛ"
+S_B_4 : "ᴄʜᴀɴɴᴇʟ"
+S_B_5 : "➕ Tambah saya"
+S_B_6 : "ʀᴇᴘᴏ"
+S_B_7 : "ᴅᴇᴠ"
+S_B_8 : "ᴄᴏᴍᴍᴀɴᴅs"
+
+#PlayMode
+PM_B_1 : "Main terus"
+PM_B_2 : "Pilihan inline"
+PM_B_3 : "Main Saluran"
+
+#Play
+P_B_1 : "Main audio"
+P_B_2 : "Main video"
+P_B_3 : "Mulakan strim langsung"
+P_B_4 : "Main senarai main"
+
+P_B_5 : "Bisukan"
+P_B_6 : "Nyahbisukan"
+P_B_7 : "Senarai Main"
+
+#Playlist
+PL_B_1 : "Main senarai main"
+PL_B_2 : "Senarai Main"
+PL_B_3 : "Cpanel"
+
+# Play Buttons
+PL_B_4 : "Mod main"
+PL_B_5 : "Padam seluruh senarai main"
+PL_B_6 : "Padam senarai main"
+PL_B_7 : "Ya, saya pasti. Padam"
+PL_B_8 : "Main top 10"
+PL_B_9 : "Main trek 10 teratas global"
+PL_B_10 : "Main trek 10 teratas kumpulan"
+PL_B_11 : "Main trek 10 teratas saya"
+PL_B_12 : "Main senarai main kumpulan"
+
+# Settings
+ST_B_1 : "Kualiti audio"
+ST_B_2 : "Kualiti video"
+ST_B_3 : "Pengguna dibenarkan"
+ST_B_4 : "Papan pemuka"
+ST_B_5 : "Mod main"
+ST_B_6 : "🌐 ʟᴀɴɢᴜᴀɢᴇ"
+ST_B_7 : "Mod bersih"
+ST_B_8 : "{0} Kualiti rendah"
+ST_B_9 : "{0} Kualiti sederhana"
+ST_B_10 : "{0} Kualiti tinggi"
+ST_B_11 : "{0} Kualiti studio"
+ST_B_12 : "{0} SD-360p kualiti"
+ST_B_13 : "{0} SD-480p kualiti"
+ST_B_14 : "{0} HD-720p kualiti"
+ST_B_15 : "{0} FHD-1080p kualiti"
+ST_B_16 : "{0} QHD-2k kualiti"
+ST_B_17 : "{0} QHD-4k kualiti"
+ST_B_18 : "Hidupkan"
+ST_B_19 : "Matikan"
+ST_B_20 : "Admin"
+ST_B_21 : "Semua"
+ST_B_22 : "Senarai pengguna dibenarkan"
+ST_B_23 : "Mod carian"
+ST_B_24 : "Direct"
+ST_B_25 : "Inline"
+ST_B_26 : "Arahan admin"
+ST_B_27 : "Kumpulan"
+ST_B_28 : "Saluran"
+ST_B_29 : "Jenis main"
+ST_B_30 : "Pembersihan arahan"
+ST_B_31 : "Mod cadangan"
+ST_B_32 : "Main segera"
+ST_B_33 : "Main segera"
+
+# Song Buttons
+SG_B_1 : "Buka di PM"
+SG_B_2 : "Audio"
+SG_B_3 : "Video"
+
+# Stats
+SA_B_1 : "10 sembang teratas"
+SA_B_2 : "10 trek teratas"
+SA_B_3 : "10 pengguna teratas"
+SA_B_4 : "10 teratas di sini"
+SA_B_5 : "Statistik am"
+SA_B_6 : "Statistik pengguna"
+SA_B_7 : "Statistik top 10 global"
+SA_B_8 : "Statistik bot"
+
+
+# Queue
+QU_B_1: "Senarai giliran"
+QU_B_2: "Dimainkan {1} min daripada {0}"
+
+# Sudo Users [ If you are translating this to some other language .. you can leave all these strings in English language]
+
+# Sudo
+sudo_1: "{0} sudah menjadi pengguna sudo."
+sudo_2: "✅ <b>{0}</b> ditambah ke pengguna sudo."
+sudo_3: "❌ Bukan sebahagian daripada sudo bot."
+sudo_4: "🚫 Dibuang daripada pengguna sudo bot."
+sudo_5: "🔥 <u><b>Pemilik:</b></u>\n"
+sudo_6: "\n🔥 <u><b>pengguna sudo:</b></u>\n"
+sudo_7: "🔍 Tiada pengguna sudo ditemui."
+
+# Block
+block_1: "{0} sudah disekat oleh bot."
+block_2: "🚫 <b>{0}</b> telah ditambah ke senarai sekatan bot. Pengguna tidak boleh lagi menggunakan bot.\n\nLihat pengguna disekat: /blockedusers"
+block_3: "🆓 Pengguna sudah bebas."
+block_4: "✅ Pengguna telah dibuang daripada senarai sekatan. Pengguna kini boleh menggunakan bot."
+block_5: "🔍 Tiada pengguna disekat ditemui."
+block_6: "⏳ Mengambil senarai pengguna disekat... sila tunggu!"
+block_7: "<b>Pengguna disekat:</b>\n\n"
+
+# Blacklist Chats
+black_1: "<b>Penggunaan:</b>\n/blacklistchat [CHAT_ID]"
+black_2: "🚫 Sembang sudah disenaraihitamkan."
+black_3: "✅ Sembang berjaya disenaraihitamkan."
+black_4: "<b>Penggunaan:</b>\n/whitelistchat [CHAT_ID]"
+black_5: "✅ Sembang sudah disenaraiputihkan."
+black_6: "✅ Sembang berjaya disenaraiputihkan."
+black_7: "<b>Sembang disenaraihitamkan:</b>\n\n"
+black_8: "🔍 Tiada sembang disenaraihitamkan."
+
+# Video Limit
+vid_1: "<b>Penggunaan:</b>\n/set_video_limit [bilangan sembang] atau [disable]"
+vid_2: "🔢 Guna nombor untuk menetapkan had."
+vid_3: "📊 Had maksimum panggilan video ditetapkan kepada {0} sembang."
+vid_4: "🚫 Panggilan video telah dimatikan."
+
+# Maintenance
+maint_1: "<b>Penggunaan:</b>\n/maintenance [enable|disable]"
+maint_2: "🔧 Dihidupkan untuk penyelenggaraan."
+maint_3: "🔧 Mod penyelenggaraan dimatikan."
+maint_4: "🛠️ Bot sedang diselenggara. Semak sokongan untuk sebabnya."
+maint_5: "Mod penyelenggaraan sudah dimatikan."
+maint_6: "Mod penyelenggaraan sudah dihidupkan."
+
+# Log
+log_1: "<b>Penggunaan:</b>\n/logger [enable|disable]"
+log_2: "✅ Log dihidupkan."
+log_3: "❌ Log dimatikan."
+
+# Video Mode
+vidmode_1: "<b>Penggunaan:</b>\n/videomode [download|m3u8]"
+vidmode_2: "📥 Mod main video ditetapkan kepada pemuat turun. Bot kini akan memuat turun trek."
+vidmode_3: "🔗 Mod main video ditetapkan kepada m3u8. Bot kini boleh memainkan trek secara langsung."
+
+# Broadcast
+broad_1: "<b>📢 Mesej disiarkan daripada bot ke {0} sembang dengan {1} pin.</b>"
+broad_2: "🔊 Disiarkan pembantu dimulakan..."
+broad_3: "<b>Disiaran pembantu:</b>\n\n"
+broad_4: "🗣️ Pembantu {0} menyiarkan ke {1} sembang\n"
+broad_5: "<b>Penggunaan</b>:\n/broadcast [mesej] atau [balas kepada mesej]"
+broad_6: "❗ Berikan teks untuk disiarkan."
+broad_7: "<b>📬 Mesej disiarkan daripada bot ke {0} pengguna dengan {1} pin.</b>"
+
+# Heroku
+heroku_1: "🔑 Pastikan anda mengkonfigurasi <b>Heroku API Key</b> anda, <b>App Name</b> anda di Heroku dengan betul."
+heroku_2: "📜 Hanya log aplikasi Heroku boleh diambil."
+heroku_3: "<b>Penggunaan:</b>\n/get_var [Var Name]"
+heroku_4: "🚫 Tiada var seperti itu ditemui."
+heroku_5: "❌ Fail .env tidak ditemui."
+heroku_6: "<b>Penggunaan:</b>\n/del_var [Var Name]"
+heroku_7: "✅ {0} dipadam."
+heroku_8: "<b>Penggunaan:</b>\n/set_var [Var Name] [Var Value]"
+heroku_9: "✅ {0} berjaya dikemas kini."
+heroku_10: "✅ {0} berjaya ditambah."
+heroku_11: "🛠️ Hanya untuk aplikasi Heroku."
+heroku_12: "🔍 Memeriksa penggunaan Heroku... sila tunggu!"
+heroku_13: "🔄 Memeriksa kemas kini tersedia..."
+heroku_14: "⚠️ Ralat arahan Git."
+heroku_15: "❌ Repositori git tidak sah."
+
+# Private Bot Mode
+pbot_1: "<b>Penggunaan:</b>\n/authorize [CHAT_ID]"
+pbot_2: "<b>Penggunaan:</b>\n/unauthorize [CHAT_ID]"
+pbot_3: "✅ Sembang yang diberikan ditambah ke senarai dibenarkan."
+pbot_4: "✅ Sembang yang diberikan dibuang daripada senarai dibenarkan."
+pbot_5: "🔒 Sembang sudah berada dalam senarai dibenarkan."
+pbot_6: "🚫 Tiada sembang seperti itu dalam senarai dibenarkan."
+pbot_7: "❌ Gagal mengesahkan chat_id.\n\nPastikan ia nombor dan dalam format yang betul. Jangan gunakan username atau pautan sembang."
+pbot_8: "⏳ Sila tunggu... Mengambil sembang yang dibenarkan..."
+pbot_9: "<b>Sembang diambil:</b>\n\n"
+pbot_10: "🤖 Sembang peribadi"
+pbot_11: "🔍 Tiada sembang yang dibenarkan ditemui."
+pbot_12: "🚫 Mod bot peribadi dimatikan.\n\nUntuk menggunakan bot anda sebagai bot peribadi, tetapkan <b>PRIVATE_BOT_MODE</b> = <b>TRUE</b>"
+pbot_13: "\n<b>Sembang tidak dibenarkan:</b>\n\n"
+
+# Global Ban Messages
+gban_1: "🚫 Mahu di-gban sendiri? Bodoh!"
+gban_2: "🙄 Mahu saya di-gban?"
+gban_3: "🤨 Mahu bekas saya di-gban?"
+gban_4: "{0} sudah <b>gban</b> oleh bot."
+gban_5: "<b>🌍 Sekatan global sedang dijalankan dalam pangkalan data bot oleh pasukan Nyxa</b>\n\n<b>{0} sedang di-gban</b>\n\n<b>Anggaran masa</b>: {1}."
+gban_6: "<b>✅ Berjaya di-gban dalam pangkalan data bot</b>\n\n<b>{0}</b> disekat daripada <b>{1}</b> sembang\n<b>gban oleh pasukan Nyxa</b>"
+gban_7: "{0} bukan <b>gban</b>, bagaimana saya membuka sekatan?"
+gban_8: "<b>🔓 {0} sedang dinyahsekat</b>\n\nAnggaran masa: {1}."
+gban_9: "<b>✅ Berjaya dinyahsekat dalam pangkalan data bot</b>\n\n<b>{0}</b> dinyahsekat dalam <b>{1}</b> sembang\n<b>nyahsekatan oleh pasukan Nyxa</b>"
+gban_10: "🚫 Tiada gban."
+gban_11: "⏳ Mengambil senarai pengguna di-gban..."
