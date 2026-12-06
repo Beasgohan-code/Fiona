@@ -68,6 +68,16 @@ class StartMediaTests(unittest.TestCase):
         self.assertNotIn("Open character collection", start_source)
         self.assertNotIn("?start=waifu", start_source)
 
+    def test_english_start_text_and_button_labels_are_readable(self):
+        strings = EN_STRINGS.read_text(encoding="utf-8")
+        start_line = next(line for line in strings.splitlines() if line.startswith("start_1 "))
+        self.assertIn("<b>Hi! I'm {0}</b>", start_line)
+        self.assertIn("Play HD audio", start_line)
+        self.assertIn("Tap <b>Commands</b> below", start_line)
+        self.assertIn('S_B_3 : "Support"', strings)
+        self.assertIn('S_B_4 : "Updates"', strings)
+        self.assertIn('S_B_8 : "Commands"', strings)
+
     def test_private_start_restores_the_compact_classic_four_button_layout(self):
         panel, calls, rows = load_private_start_panel()
         strings = {
