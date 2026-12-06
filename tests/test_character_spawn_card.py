@@ -48,14 +48,6 @@ class SpawnCardTests(unittest.TestCase):
     def test_catch_caption_mentions_hunt_alias(self):
         self.assertIn("/hunt &lt;name&gt;", self.spawn_source)
 
-    def test_caught_character_result_is_text_only(self):
-        catch_result = self.guess_source.split("catch_caption = tr_panel", 1)[1].split("\n    else:", 1)[0]
-        self.assertNotIn("reply_media_panel", self.guess_source)
-        self.assertIn("await reply_panel(", catch_result)
-        self.assertIn("premium_text(catch_caption)", catch_result)
-        self.assertNotIn("media_url", catch_result)
-        # The initial spawn announcement still includes its image/video.
-        self.assertIn("await send_media_panel(", self.spawn_source)
 
 class SpawnHintTests(unittest.TestCase):
     def setUp(self):

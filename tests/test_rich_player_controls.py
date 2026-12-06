@@ -52,7 +52,7 @@ class RichPlayerControlTests(unittest.TestCase):
     def setUpClass(cls):
         cls.builders = _load_player_row_builders()
 
-    def test_player_keeps_transport_and_discovery_actions_with_lyrics(self):
+    def test_legacy_player_buttons_are_kept_and_only_reordered(self):
         rows = self.builders["_rows"](123, "trackABC", 72, 240)
         self.assertEqual(rows.count("<row>"), 5)
 
@@ -67,13 +67,12 @@ class RichPlayerControlTests(unittest.TestCase):
         self.assertEqual(positions, sorted(positions))
         self.assertEqual(rows.count('icon-only="1"'), 4)
 
-        # Keep the original secondary actions and expose the current track's lyrics.
+        # Keep the original secondary actions and labels; no new buttons added.
         for callback in (
             'data="add_playlist trackABC"',
             'data="AutoplayToggle|123"',
             'data="PanelMarkup trackABC|123"',
             'data="GetSuggestions|123"',
-            'data="NowLyrics|123"',
             'data="close"',
         ):
             with self.subTest(callback=callback):
@@ -81,7 +80,6 @@ class RichPlayerControlTests(unittest.TestCase):
         self.assertLess(rows.index('data="PanelMarkup'), rows.index('data="GetSuggestions'))
         self.assertIn(">ᴘʟᴀʏʟɪsᴛ</button>", rows)
         self.assertIn(">ᴍᴇɴᴜ</button>", rows)
-        self.assertIn(">ʟʏʀɪᴄs</button>", rows)
         self.assertNotIn("Save track", rows)
         self.assertNotIn("Queue", rows)
 
