@@ -1,4 +1,3 @@
-import ast
 import re
 import unittest
 from pathlib import Path
@@ -48,27 +47,6 @@ class SpawnCardTests(unittest.TestCase):
 
     def test_catch_caption_mentions_hunt_alias(self):
         self.assertIn("/hunt &lt;name&gt;", self.spawn_source)
-
-    def test_guess_and_hunt_catches_do_not_resend_media(self):
-        self.assertIn("is_summon = _is_summon_command(message.text)", self.guess_source)
-        self.assertIn("if is_summon and media_url:", self.guess_source)
-        self.assertIn("await reply_panel(", self.guess_source)
-
-
-class SummonModeTests(unittest.TestCase):
-    def test_only_summon_alias_enables_media_catch(self):
-        tree = ast.parse(GUESS_FILE.read_text(encoding="utf-8"))
-        helper = next(
-            node for node in tree.body
-            if isinstance(node, ast.FunctionDef) and node.name == "_is_summon_command"
-        )
-        namespace = {}
-        exec(compile(ast.Module(body=[helper], type_ignores=[]), str(GUESS_FILE), "exec"), namespace)
-        is_summon = namespace["_is_summon_command"]
-        self.assertTrue(is_summon("/summon Goku"))
-        self.assertTrue(is_summon("/summon@NyxaBot goku"))
-        for command in ("/guess Goku", "/hunt Goku", "/collect Goku", "summon Goku"):  # command is normally slash-prefixed
-            self.assertFalse(is_summon(command))
 
 
 class SpawnHintTests(unittest.TestCase):

@@ -48,7 +48,6 @@ _autoplay_prefetch_tasks: Dict[int, asyncio.Task] = {}
 
 _NON_YT_IDS = ("telegram", "soundcloud", "index_")
 _YT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
-_AUTOPLAY_QUEUE_BY = "🔄 ᴀᴜᴛᴏᴘʟᴀʏ (sᴜɢɢᴇsᴛᴇᴅ)"
 
 
 # --------------------------------------------------------------------------- #
@@ -473,17 +472,6 @@ def _pick_best(cands: List[dict], ctx: _Ctx) -> Optional[dict]:
     return random.choice(top)
 
 
-def _suggestion_matches_context(cand: dict, ctx: _Ctx) -> bool:
-    """Keep non-Mix suggestions anchored to a token from the current title."""
-    if not ctx.sig[0] or cand.get("source") == "mix":
-        return True
-    sig = cand.get("sig")
-    if not sig:
-        sig = _signature(cand.get("title", ""))
-        cand["sig"] = sig
-    return bool(ctx.sig[0] & sig[0])
-
-
 def _pick_top_k(cands: List[dict], ctx: _Ctx, k: int = 5) -> List[dict]:
     valid: List[dict] = []
     for cand in cands:
@@ -769,8 +757,7 @@ async def get_relative_suggestions(
         )
         pool = _merge([pool] + list(batches))
         LOGGER.info("[autoplay] chat=%s | discovery pool after smart search: %d candidates", chat_id, len(pool))
-        related_pool = [candidate for candidate in pool if _suggestion_matches_context(candidate, ctx)]
-        picks = _pick_top_k(related_pool, ctx, k=count)
+        picks = _pick_top_k(pool, ctx, k=count)
         if len(picks) >= count:
             return [_format_candidate_dict(c) for c in picks[:count]]
 
@@ -779,9 +766,17 @@ async def get_relative_suggestions(
     random.shuffle(fallback)
     batches = await asyncio.gather(*[_search(q, source="fallback") for q in fallback[:2]])
     pool = _merge([pool] + list(batches))
-    related_pool = [candidate for candidate in pool if _suggestion_matches_context(candidate, ctx)]
-    picks = _pick_top_k(related_pool, ctx, k=count)
-    # Never pad a short list with candidates that the standard filters rejected.
+    picks = _pick_top_k(pool, ctx, k=count)
+    if len(picks) < count:
+        picked_ids = {c["vidid"] for c in picks}
+        if current_vidid:
+            picked_ids.add(current_vidid)
+        for cand in pool:
+            if cand["vidid"] not in picked_ids and cand.get("duration_sec", 0) >= 30:
+                picks.append(cand)
+                picked_ids.add(cand["vidid"])
+                if len(picks) >= count:
+                    break
     return [_format_candidate_dict(c) for c in picks[:count]]
 
 
@@ -859,7 +854,7 @@ async def _queue_autoplay_suggestion(chat_id: int, source_track: dict, suggested
         f"vid_{suggested['vidid']}",
         suggested["title"],
         suggested["duration_min"],
-        _AUTOPLAY_QUEUE_BY,
+        "🔄 ᴀᴜᴛᴏᴘʟᴀʏ (sᴜɢɢᴇsᴛᴇᴅ)",
         suggested["vidid"],
         source_track.get("user_id", 0),
         source_track.get("streamtype", "audio"),
@@ -931,28 +926,6 @@ def cancel_autoplay_prefetch(chat_id: int) -> None:
     task = _autoplay_prefetch_tasks.pop(uid, None)
     if task is not None and not task.done():
         task.cancel()
-
-
-def remove_queued_autoplay_suggestions(chat_id: int) -> int:
-    """Remove bot-prefetched tracks but preserve the current and manual queue."""
-    try:
-        uid = int(chat_id)
-    except (TypeError, ValueError):
-        return 0
-    queue = db.get(uid)
-    if not isinstance(queue, list) or len(queue) < 2:
-        return 0
-
-    kept = [queue[0]]
-    kept.extend(
-        track for track in queue[1:]
-        if not isinstance(track, dict)
-        or str(track.get("by") or "") != _AUTOPLAY_QUEUE_BY
-    )
-    removed = len(queue) - len(kept)
-    if removed:
-        queue[:] = kept
-    return removed
 
 
 async def enqueue_autoplay_if_enabled(chat_id: int, popped: Optional[dict]) -> bool:
