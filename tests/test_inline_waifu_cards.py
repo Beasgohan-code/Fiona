@@ -7,6 +7,7 @@ silently broke before.
 """
 import ast
 import json
+import re
 import unittest
 from pathlib import Path
 
@@ -36,12 +37,83 @@ class WaifuRouteTests(unittest.TestCase):
 
     def test_collection_and_see_queries_pass_through(self):
         self.assertEqual(self.route("collection.123"), "collection.123")
+        self.assertEqual(self.route("COLLECTION.123.AMV"), "COLLECTION.123.AMV")
         self.assertEqual(self.route("see.bleach.2"), "see.bleach.2")
 
     def test_unprefixed_queries_are_not_ours(self):
         self.assertIsNone(self.route("rangiku"))
         self.assertIsNone(self.route(""))
         self.assertIsNone(self.route("WAIFU"))  # prefix without trailing space
+
+
+class CollectionQuerySyntaxTests(unittest.TestCase):
+    def setUp(self):
+        source = (WAIFU / "modules" / "inlinequery.py").read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        regex_assignment = next(
+            node for node in tree.body
+            if isinstance(node, ast.Assign)
+            and any(isinstance(target, ast.Name) and target.id == "_COLLECTION_QUERY_RE" for target in node.targets)
+        )
+        namespace = {"re": re}
+        exec(compile(ast.Module(body=[regex_assignment], type_ignores=[]), "inlinequery.py", "exec"), namespace)
+        for name in (
+            "_parse_collection_query",
+            "_collection_toggle_query",
+            "_inline_media_field",
+            "_filter_inline_media",
+            "_matches_collection_search",
+        ):
+            _load_fn(WAIFU / "modules" / "inlinequery.py", name, namespace)
+        self.parse = namespace["_parse_collection_query"]
+        self.toggle = namespace["_collection_toggle_query"]
+        self.filter_media = namespace["_filter_inline_media"]
+        self.matches_search = namespace["_matches_collection_search"]
+
+    def test_image_and_amv_modes_parse_case_insensitively(self):
+        self.assertEqual(
+            self.parse("collection.6265999542"),
+            {"user_id": "6265999542", "media_mode": "photo", "search": ""},
+        )
+        self.assertEqual(
+            self.parse("COLLECTION.6265999542.amv Bleach"),
+            {"user_id": "6265999542", "media_mode": "video", "search": "Bleach"},
+        )
+        self.assertIsNone(self.parse("collection.not-a-user"))
+
+    def test_media_toggle_preserves_search_and_returns_to_default_query(self):
+        photos = self.parse("collection.42 bleach")
+        videos = self.parse("collection.42.AMV bleach")
+        self.assertEqual(self.toggle(photos), "collection.42.AMV bleach")
+        self.assertEqual(self.toggle(videos), "collection.42 bleach")
+
+    def test_collection_modes_show_the_requested_media_even_when_both_exist(self):
+        characters = [
+            {"id": "both", "img_url": "photo", "vid_url": "video"},
+            {"id": "photo", "img_url": "photo"},
+            {"id": "video", "vid_url": "video"},
+            {"id": "none"},
+        ]
+        photos = self.filter_media(characters, "collection.42")
+        videos = self.filter_media(characters, "collection.42.AMV")
+        self.assertEqual([char["id"] for char in photos], ["both", "photo"])
+        self.assertEqual([char["id"] for char in videos], ["both", "video"])
+
+    def test_collection_search_includes_aliases(self):
+        self.assertTrue(
+            self.matches_search(
+                {"name": "Son Goku", "anime": "Dragon Ball", "aliases": ["Kakarot"]},
+                "kakarot",
+            )
+        )
+        self.assertFalse(self.matches_search({"name": "Sakura", "anime": "Naruto"}, "goku"))
+
+    def test_both_renderers_choose_media_using_the_parsed_mode(self):
+        source = (WAIFU / "modules" / "inlinequery.py").read_text(encoding="utf-8")
+        self.assertGreaterEqual(source.count('if media_field == "vid_url" and character.get("vid_url")'), 2)
+        self.assertGreaterEqual(source.count('elif media_field == "img_url" and character.get("img_url")'), 2)
+        self.assertIn("_collectors_markup(char_id, collection_query)", source)
+        self.assertIn("_ptb_collectors_markup(char_id, collection_query)", source)
 
 
 class OffsetAndPaginationTests(unittest.TestCase):

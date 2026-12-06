@@ -143,9 +143,13 @@ async def _autoplay_panel(client, message: Message, _):
             schedule_autoplay_prefetch(chat_id)
         elif arg in ("off", "disable", "disabled", "no", "false", "0"):
             await autoplay_off(chat_id)
-            from AoiMusic.utils.autoplay import cancel_autoplay_prefetch
+            from AoiMusic.utils.autoplay import (
+                cancel_autoplay_prefetch,
+                remove_queued_autoplay_suggestions,
+            )
 
             cancel_autoplay_prefetch(chat_id)
+            remove_queued_autoplay_suggestions(chat_id)
 
     enabled = await is_autoplay(chat_id)
     html, kb = _build_autoplay_view(chat_id, enabled)
@@ -169,9 +173,13 @@ async def autoplay_toggle_cb(client, CallbackQuery: CallbackQuery, _):
             schedule_autoplay_prefetch(chat_id)
         else:
             await autoplay_off(chat_id)
-            from AoiMusic.utils.autoplay import cancel_autoplay_prefetch
+            from AoiMusic.utils.autoplay import (
+                cancel_autoplay_prefetch,
+                remove_queued_autoplay_suggestions,
+            )
 
             cancel_autoplay_prefetch(chat_id)
+            remove_queued_autoplay_suggestions(chat_id)
     except Exception as exc:
         LOGGER(__name__).warning("autoplay_toggle_cb failed for %s: %s", chat_id, exc)
         try:
@@ -237,18 +245,18 @@ async def get_suggestions_cb(client, CallbackQuery: CallbackQuery, _):
     current = playing[0]
     vidid = str(current.get("vidid") or "")
     title = str(current.get("title") or "")
+    target_chat = CallbackQuery.message.chat.id if CallbackQuery.message else chat_id
     try:
         suggestions = await get_relative_suggestions(chat_id, title, vidid, count=5)
     except Exception as exc:
         LOGGER(__name__).warning("get_relative_suggestions failed: %s", exc)
-        try:
-            return await CallbackQuery.answer(
-                "⚠️ Could not fetch suggestions right now — try again in a moment.",
-                show_alert=True,
-            )
-        except Exception:
-            return
-    target_chat = CallbackQuery.message.chat.id if CallbackQuery.message else chat_id
+        return await send_rich(
+            target_chat,
+            f"<blockquote>{pe('WARNING')} <b>Could not fetch suggestions right now. Please try again.</b></blockquote>",
+            reply_markup=InlineKeyboardMarkup(
+                [[pbtn(text="ᴄʟᴏsᴇ", emoji="CLOSE", style="DANGER", callback_data="close")]]
+            ),
+        )
 
     if not suggestions:
         await send_rich(

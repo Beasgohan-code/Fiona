@@ -52,18 +52,45 @@ def _collectors_button(char_id: str) -> InlineKeyboardButton:
         )
 
 
-def _collectors_markup(char_id: str):
-    """Find-collectors inline button over MTProto (premium icon + style)."""
+def _ptb_collectors_markup(char_id: str, collection_query=None):
+    """Build inline actions for the PTB fallback path."""
+    buttons = []
+    if collection_query:
+        is_video = collection_query["media_mode"] == "video"
+        buttons.append(
+            InlineKeyboardButton(
+                "🖼 Photos" if is_video else "🎥 AMV",
+                switch_inline_query_current_chat=_collection_toggle_query(collection_query),
+            )
+        )
+    buttons.append(_collectors_button(char_id))
+    return InlineKeyboardMarkup([buttons])
+
+
+def _collectors_markup(char_id: str, collection_query=None):
+    """Build collection-mode and Find-collectors actions over MTProto."""
     from pyrogram.types import InlineKeyboardMarkup as _KMarkup
 
-    return _KMarkup([[
+    buttons = []
+    if collection_query:
+        is_video = collection_query["media_mode"] == "video"
+        buttons.append(
+            premium_button(
+                "Photos" if is_video else "AMV",
+                emoji="IMAGE_PHOTO" if is_video else "VIDEO_ON",
+                style="PRIMARY",
+                switch_inline_query_current_chat=_collection_toggle_query(collection_query),
+            )
+        )
+    buttons.append(
         premium_button(
             "Find collectors",
             emoji="USERS_GROUP",
             style="PRIMARY",
             callback_data=f"whohaveit_{char_id}",
         )
-    ]])
+    )
+    return _KMarkup([buttons])
 
 
 def _waifu_route(stripped: str):
@@ -78,6 +105,70 @@ def _waifu_route(stripped: str):
     return None
 
 
+_COLLECTION_QUERY_RE = re.compile(
+    r"collection\.(?P<user_id>\d+)"
+    r"(?:\.(?P<mode>amv|videos?|photos?|images?))?"
+    r"(?:\s+(?P<search>.*))?",
+    re.IGNORECASE,
+)
+
+
+def _parse_collection_query(raw_query: str):
+    """Parse collection.<user_id>[.AMV] [search terms] inline queries."""
+    match = _COLLECTION_QUERY_RE.fullmatch(str(raw_query or "").strip())
+    if not match:
+        return None
+    mode = (match.group("mode") or "").casefold()
+    return {
+        "user_id": match.group("user_id"),
+        "media_mode": "video" if mode in {"amv", "video", "videos"} else "photo",
+        "search": (match.group("search") or "").strip(),
+    }
+
+
+def _collection_toggle_query(collection_query):
+    """Build the opposite media-mode query while keeping any search terms."""
+    query = f"collection.{collection_query['user_id']}"
+    if collection_query["media_mode"] != "video":
+        query += ".AMV"
+    search = collection_query.get("search", "").strip()
+    return f"{query} {search}" if search else query
+
+
+def _inline_media_field(query: str, collection_query=None) -> str:
+    """Select one media kind consistently for filtering, rendering and toggles."""
+    parsed = collection_query or _parse_collection_query(query)
+    if parsed:
+        return "vid_url" if parsed["media_mode"] == "video" else "img_url"
+    return "vid_url" if ".amv" in str(query or "").casefold() else "img_url"
+
+
+def _filter_inline_media(characters, query: str, collection_query=None):
+    media_field = _inline_media_field(query, collection_query)
+    return [
+        character for character in characters
+        if isinstance(character, dict) and character.get(media_field)
+    ]
+
+
+def _matches_collection_search(character, search: str) -> bool:
+    """Match collection searches against names, anime titles and aliases."""
+    needle = str(search or "").strip().casefold()
+    if not needle:
+        return True
+    aliases = character.get("aliases") or []
+    if isinstance(aliases, str):
+        aliases = [aliases]
+    elif not isinstance(aliases, (list, tuple, set)):
+        aliases = []
+    searchable_values = [character.get("name"), character.get("anime"), *aliases]
+    return any(
+        needle in str(value).casefold()
+        for value in searchable_values
+        if value is not None
+    )
+
+
 def _parse_inline_offset(raw) -> int:
     try:
         return int(raw) if raw else 0
@@ -88,19 +179,23 @@ def _parse_inline_offset(raw) -> int:
 async def _resolve_waifu_query(stripped_query: str):
     """Shared collection/search resolution for both inline render paths.
 
-    Returns (all_characters, user, see_page)."""
+    Returns (all_characters, user, see_page). Collection syntax accepts
+    ``collection.<user_id>`` for image cards and ``collection.<user_id>.AMV``
+    for video cards, with optional name/anime/alias search terms after a space.
+    """
     # /sips See button: show only the 10 matching characters from the selected page.
     see_match = re.match(r"^see\.(.+)\.(\d+)$", stripped_query, re.IGNORECASE)
     see_page = int(see_match.group(2)) if see_match else None
     query = see_match.group(1).strip() if see_match else stripped_query
 
     user = None
-    if query.startswith("collection."):
-        user_id, *search_terms = (
-            query.split(" ")[0].split(".")[1],
-            " ".join(query.split(" ")[1:]),
-        )
-        if user_id.isdigit():
+    is_collection_query = query.casefold().startswith("collection.")
+    collection_query = _parse_collection_query(query)
+    if is_collection_query:
+        if not collection_query:
+            all_characters = []
+        else:
+            user_id = collection_query["user_id"]
             # Always read the latest collection and /hmode setting.
             # This avoids stale inline results after a user changes their filter.
             user = await user_collection.find_one({"id": int(user_id)})
@@ -119,36 +214,27 @@ async def _resolve_waifu_query(stripped_query: str):
                         char for char in all_characters
                         if char.get("rarity") == filter_rarity
                     ]
-                if search_terms and " ".join(search_terms).strip():
-                    regex = re.compile(re.escape(" ".join(search_terms).strip()), re.IGNORECASE)
+                if collection_query["search"]:
                     all_characters = [
-                        char
-                        for char in all_characters
-                        if regex.search(char.get("name", ""))
-                        or regex.search(char.get("anime", ""))
+                        char for char in all_characters
+                        if _matches_collection_search(char, collection_query["search"])
                     ]
             else:
                 all_characters = []
-        else:
-            all_characters = []
+    elif query:
+        all_characters = await search_characters(query)
     else:
-        if query:
-            all_characters = await search_characters(query)
-        else:
-            all_characters = (
-                all_characters_cache.get("all_characters")
-                or await get_all_characters()
-            )
-            all_characters_cache["all_characters"] = all_characters
+        all_characters = (
+            all_characters_cache.get("all_characters")
+            or await get_all_characters()
+        )
+        all_characters_cache["all_characters"] = all_characters
 
-    if ".AMV" in query:
-        all_characters = [char for char in all_characters if "vid_url" in char]
-    else:
-        all_characters = [char for char in all_characters if "img_url" in char]
+    all_characters = _filter_inline_media(all_characters, query, collection_query)
 
     # Keep pinned characters first, in the user's chosen pin order.
     # Rarity filtering above runs first, so pins of other rarities stay hidden.
-    if user and query.startswith("collection."):
+    if user and collection_query:
         pinned_ids = [
             str(cid) for cid in (user.get("pinned_characters") or [])
         ]
@@ -161,7 +247,6 @@ async def _resolve_waifu_query(stripped_query: str):
         )
 
     return all_characters, user, see_page
-
 
 def _paginate_waifu(all_characters, see_page, offset):
     if see_page is not None:
@@ -237,13 +322,15 @@ async def answer_waifu_inline(client, inline_query, stripped_query: str) -> bool
     offset = _parse_inline_offset(getattr(inline_query, "offset", ""))
     all_characters, user, see_page = await _resolve_waifu_query(stripped_query)
     characters, next_offset = _paginate_waifu(all_characters, see_page, offset)
+    collection_query = _parse_collection_query(stripped_query)
+    media_field = _inline_media_field(stripped_query, collection_query)
 
     results = []
     for character, caption, char_id in _waifu_card_payloads(characters, user):
         result_id = f"{character.get('id', 'unknown')}_{time.time_ns()}"
         description = _waifu_description(character)
-        reply_markup = _collectors_markup(char_id)
-        if "vid_url" in character:
+        reply_markup = _collectors_markup(char_id, collection_query)
+        if media_field == "vid_url" and character.get("vid_url"):
             results.append(
                 _KVideo(
                     video_url=character["vid_url"],
@@ -261,7 +348,7 @@ async def answer_waifu_inline(client, inline_query, stripped_query: str) -> bool
                     reply_markup=reply_markup,
                 )
             )
-        elif "img_url" in character:
+        elif media_field == "img_url" and character.get("img_url"):
             results.append(
                 _KPhoto(
                     photo_url=character["img_url"],
@@ -292,6 +379,8 @@ async def inlinequery(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 
     all_characters, user, see_page = await _resolve_waifu_query(stripped_query)
     characters, next_offset = _paginate_waifu(all_characters, see_page, offset)
+    collection_query = _parse_collection_query(stripped_query)
+    media_field = _inline_media_field(stripped_query, collection_query)
 
     results = []
 
@@ -299,7 +388,7 @@ async def inlinequery(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         result_id = f"{character.get('id', 'unknown')}_{time.time_ns()}"
         description = _waifu_description(character)
 
-        if "vid_url" in character:
+        if media_field == "vid_url" and character.get("vid_url"):
             results.append(
                 InlineQueryResultVideo(
                     id=result_id,
@@ -314,10 +403,10 @@ async def inlinequery(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                     description=description,
                     caption=caption,
                     parse_mode="HTML",
-                    reply_markup=InlineKeyboardMarkup([[_collectors_button(char_id)]]),
+                    reply_markup=_ptb_collectors_markup(char_id, collection_query),
                 )
             )
-        elif "img_url" in character:
+        elif media_field == "img_url" and character.get("img_url"):
             results.append(
                 InlineQueryResultPhoto(
                     id=result_id,
@@ -327,7 +416,7 @@ async def inlinequery(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                     description=description,
                     caption=caption,
                     parse_mode="HTML",
-                    reply_markup=InlineKeyboardMarkup([[_collectors_button(char_id)]]),
+                    reply_markup=_ptb_collectors_markup(char_id, collection_query),
                 )
             )
 
