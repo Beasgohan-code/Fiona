@@ -408,7 +408,10 @@ class MergedCommandTests(unittest.TestCase):
     def test_owner_command_is_private_and_owner_id_gated(self):
         owner = (WAIFU / "modules/owner.py").read_text(encoding="utf-8")
         self.assertIn('filters.command(["owner", "panel"]) & filters.private', owner)
-        self.assertIn("message.from_user.id != OWNER_ID", owner)
+        self.assertIn("def _is_private_owner_message", owner)
+        self.assertIn("if not _is_private_owner_message(message)", owner)
+        self.assertIn("int(user.id) == uid", owner)
+        self.assertIn("int(chat.id) == uid", owner)
         self.assertNotIn('("owner",', (ROOT / "unified_commands.py").read_text(encoding="utf-8"))
         merged = (ROOT / "merged.py").read_text(encoding="utf-8")
         self.assertIn('("owner", "Open owner tools")', merged)

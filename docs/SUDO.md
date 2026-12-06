@@ -16,6 +16,21 @@ one in the music package). They do not share state. This page explains both.
 | `SUDO` env var (static, comma-separated IDs) | **Not** a power bypass. Only gates `/list`, `/groups`, `/findani` and the owner+sudo broadcast `/waifubcast` / `/waifubroadcast`. |
 | `sudo_users` Mongo collection | The real sudo system. `require_power('<power>')` checks each user's `powers` map after the owner bypass. |
 
+### Owner control center
+
+- Run **`/owner`** (or `/panel`) in the owner's private chat for the live
+  dashboard, quick premium/economy flows, diagnostics, audit view, and danger
+  actions. `OWNER_ID` must be configured; every callback is rechecked against
+  both the owner ID and the private source chat. Dashboard stats are cached for
+  15 seconds; **Refresh stats** forces a fresh read, while slow DB probes time
+  out quickly and leave the affected metric unavailable rather than blocking
+  the panel.
+- Multi-step flows expire after 10 minutes without activity. Mutations and
+  danger actions require a one-use confirmation that expires after 90 seconds.
+- The audit view is an in-memory, last-12-actions log and resets on restart.
+  The panel uses the Telegram owner ID as its gate; no separate panel password
+  is configured.
+
 ### Managing sudo users
 
 All four commands require the `VIP` power (or `OWNER_ID`):

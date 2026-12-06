@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import html
 import logging
+import os
 import sys
 import time
 from datetime import datetime, timedelta
@@ -51,6 +52,7 @@ from aoiwaifu.unit.rich_ui import (
     rich_table,
 )
 from aoiwaifu.unit import premium_tiers, store_db
+from aoiwaifu.unit.owner_panel_state import ExpiringOwnerFlows, OwnerPanelConfirmations
 
 logger = logging.getLogger(__name__)
 
@@ -60,7 +62,52 @@ _PANEL_STARTED = time.time()
 # In-memory state: audit ring buffer + pending quick-flow sessions
 # ---------------------------------------------------------------------------
 _AUDIT: list[str] = []
-_QUICK_STATE: dict[int, dict] = {}
+_QUICK_STATE = ExpiringOwnerFlows(ttl_seconds=10 * 60)
+_RISK_CONFIRMATIONS = OwnerPanelConfirmations(ttl_seconds=90)
+_FLOW_CONFIRMATIONS = OwnerPanelConfirmations(ttl_seconds=90)
+_LIVE_STATS_CACHE_TTL = 15.0
+_LIVE_STATS_PROBE_TIMEOUT = 2.5
+_LIVE_STATS_CACHE: tuple[float, list[tuple[str, str]]] | None = None
+_LIVE_STATS_LOCK = asyncio.Lock()
+_LIVE_STATS_GENERATION = 0
+
+
+def _owner_id() -> int:
+    try:
+        return int(OWNER_ID or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _is_private_chat(chat) -> bool:
+    chat_type = getattr(chat, "type", "")
+    normalized = str(getattr(chat_type, "value", chat_type)).lower()
+    return normalized == "private" or normalized.endswith(".private")
+
+
+def _is_private_owner_message(message: Message) -> bool:
+    user = getattr(message, "from_user", None)
+    chat = getattr(message, "chat", None)
+    uid = _owner_id()
+    if uid <= 0 or user is None or chat is None:
+        return False
+    try:
+        return int(user.id) == uid and int(chat.id) == uid and _is_private_chat(chat)
+    except (TypeError, ValueError):
+        return False
+
+
+def _is_private_owner_callback(query: CallbackQuery) -> bool:
+    user = getattr(query, "from_user", None)
+    message = getattr(query, "message", None)
+    chat = getattr(message, "chat", None)
+    uid = _owner_id()
+    if uid <= 0 or user is None or chat is None:
+        return False
+    try:
+        return int(user.id) == uid and int(chat.id) == uid and _is_private_chat(chat)
+    except (TypeError, ValueError):
+        return False
 
 
 def _audit(line: str) -> None:
@@ -80,47 +127,64 @@ def _uptime() -> str:
     return f"{h}h {m}m {s}s"
 
 
-async def _live_stats() -> list[tuple[str, str]]:
-    # Probed concurrently and bounded — a dead database must not stall the
-    # panel (previously up to ~8 sequential 10s Mongo waits).
-    async def _probe(awaitable, fmt=str, default="—", timeout=8.0):
-        try:
-            value = await asyncio.wait_for(awaitable, timeout)
-        except Exception:
-            return default
-        try:
-            return fmt(value)
-        except Exception:
-            return default
+async def _live_stats(*, force_refresh: bool = False) -> list[tuple[str, str]]:
+    """Return a short-lived cached snapshot, coalescing concurrent refreshes."""
+    global _LIVE_STATS_CACHE, _LIVE_STATS_GENERATION
 
-    user_count, group_count, catalog_count, premium_count, maintenance, logger_state, backup_last = await asyncio.gather(
-        _probe(user_collection.count_documents({})),
-        _probe(group_user_totals_collection.distinct("group_id"), lambda d: f"{len(d or []):,}"),
-        _probe(catalog_collection.count_documents({})),
-        _probe(
-            premium_users_collection.count_documents(
-                {"expires_at": {"$gt": datetime.utcnow(), "$type": "date"}}
-            )
-        ),
-        _probe(_maintenance_state(), lambda v: v or "<code>unknown</code>", "<code>unknown</code>"),
-        _probe(_logger_state(), lambda v: v or "<code>unknown</code>", "<code>unknown</code>"),
-        _probe(
-            _last_backup(),
-            lambda v: v.strftime("%d %b %Y") if v else "<code>never</code>",
-            "<code>never</code>",
-        ),
-    )
-    rows = [
-        ("👥 Collectors", f"<code>{user_count}</code>"),
-        ("🌐 Active groups", f"<code>{group_count}</code>"),
-        ("🎴 Catalog characters", f"<code>{catalog_count}</code>"),
-        ("👑 Active premium", f"<code>{premium_count}</code>"),
-        ("🛠 Maintenance", maintenance),
-        ("📝 Logger", logger_state),
-        ("💾 Last backup", backup_last),
-        ("⏱ Panel uptime", f"<code>{_uptime()}</code>"),
-    ]
-    return rows
+    request_generation = _LIVE_STATS_GENERATION
+    cached = _LIVE_STATS_CACHE
+    now = time.monotonic()
+    if cached and now - cached[0] < _LIVE_STATS_CACHE_TTL and not force_refresh:
+        return list(cached[1])
+
+    async with _LIVE_STATS_LOCK:
+        now = time.monotonic()
+        cached = _LIVE_STATS_CACHE
+        cache_is_fresh = cached and now - cached[0] < _LIVE_STATS_CACHE_TTL
+        # A caller that waited behind an in-flight forced refresh reuses its result.
+        if cache_is_fresh and (not force_refresh or _LIVE_STATS_GENERATION > request_generation):
+            return list(cached[1])
+
+        async def _probe(awaitable, fmt=str, default="—"):
+            try:
+                value = await asyncio.wait_for(awaitable, _LIVE_STATS_PROBE_TIMEOUT)
+            except Exception:
+                return default
+            try:
+                return fmt(value)
+            except Exception:
+                return default
+
+        user_count, group_count, catalog_count, premium_count, maintenance, logger_state, backup_last = await asyncio.gather(
+            _probe(user_collection.count_documents({})),
+            _probe(group_user_totals_collection.distinct("group_id"), lambda d: f"{len(d or []):,}"),
+            _probe(catalog_collection.count_documents({})),
+            _probe(
+                premium_users_collection.count_documents(
+                    {"expires_at": {"$gt": datetime.utcnow(), "$type": "date"}}
+                )
+            ),
+            _probe(_maintenance_state(), lambda v: v or "<code>unknown</code>", "<code>unknown</code>"),
+            _probe(_logger_state(), lambda v: v or "<code>unknown</code>", "<code>unknown</code>"),
+            _probe(
+                _last_backup(),
+                lambda v: v.strftime("%d %b %Y") if v else "<code>never</code>",
+                "<code>never</code>",
+            ),
+        )
+        rows = [
+            ("👥 Collectors", f"<code>{user_count}</code>"),
+            ("🌐 Active groups", f"<code>{group_count}</code>"),
+            ("🎴 Catalog characters", f"<code>{catalog_count}</code>"),
+            ("👑 Active premium", f"<code>{premium_count}</code>"),
+            ("🛠 Maintenance", maintenance),
+            ("📝 Logger", logger_state),
+            ("💾 Last backup", backup_last),
+            ("⏱ Panel uptime", f"<code>{_uptime()}</code>"),
+        ]
+        _LIVE_STATS_CACHE = (time.monotonic(), rows)
+        _LIVE_STATS_GENERATION += 1
+        return list(rows)
 
 
 async def _maintenance_state() -> str | None:
@@ -482,7 +546,7 @@ def _back_markup(page: str) -> InlineKeyboardMarkup:
 
 
 def _home_markup() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup([
+    rows = [
         [
             premium_button("Characters", emoji="IMAGE_PHOTO", style="PRIMARY", callback_data="ownerpanel:characters"),
             premium_button("Economy", emoji="WALLET", style="PRIMARY", callback_data="ownerpanel:economy"),
@@ -503,7 +567,8 @@ def _home_markup() -> InlineKeyboardMarkup:
             premium_button("🧾 Audit log", emoji="DOCUMENT_RULES", style="PRIMARY", callback_data="ownerpanel:audit"),
             premium_button("🔄 Refresh stats", emoji="REFRESH", style="SUCCESS", callback_data="oact:refresh"),
         ],
-    ])
+    ]
+    return InlineKeyboardMarkup(rows)
 
 
 def _page_markup() -> InlineKeyboardMarkup:
@@ -514,9 +579,10 @@ def _home_text(owner_name, rows):
     return rich_card(
         "Nyxa owner control",
         f"<b>Welcome back, {owner_name}</b> 👋\n"
-        "<i>Live overview of the whole bot — every section below.</i>\n\n"
+        f"<i>Quick snapshot · cached up to {_LIVE_STATS_CACHE_TTL:g}s · Refresh forces a live read.</i>\n\n"
         + rich_table(("METRIC", "NOW"), rows)
-        + "\n\n<b>What's where</b>\n"
+        + "\n\n🔐 <b>Access:</b> configured Telegram owner ID · private chat\n"
+        + "\n<b>What's where</b>\n"
           "<blockquote>🟢 <code>green</code> = do/execute · 🔵 <code>blue</code> = view/navigate · 🔴 <code>red</code> = destructive (always two-tap)\n"
           "<i>Risky actions are confirm-gated and written to the 🧾 audit log.</i></blockquote>",
         "👑",
@@ -537,32 +603,64 @@ async def _edit(callback_query: CallbackQuery, text: str, markup: InlineKeyboard
 # Entry points
 # ==========================================================================
 
+
+async def _require_private_owner_callback(callback_query: CallbackQuery) -> bool:
+    """Reject panel callbacks unless both actor and source chat are the owner DM."""
+    if _is_private_owner_callback(callback_query):
+        return True
+    await callback_query.answer("This owner panel is private.", show_alert=True)
+    return False
+
+
 @app.on_message(filters.command(["owner", "panel"]) & filters.private)
 async def owner_overview(client: Client, message: Message):
     """Show a private live overview to the configured owner."""
-    if not message.from_user or not OWNER_ID or message.from_user.id != OWNER_ID:
+    if not _is_private_owner_message(message):
         return
-
-    lang = await get_effective_lang(message)
+    uid = _owner_id()
+    _QUICK_STATE.pop(uid, None)
+    _RISK_CONFIRMATIONS.clear(uid)
+    _FLOW_CONFIRMATIONS.clear(uid)
     owner_name = html.escape(OWNER_USERNAME or message.from_user.first_name or "Owner")
-    rows = await _live_stats()
-    await reply_panel(
+    loading = premium_text(_home_text(owner_name, [("Dashboard", "<code>Loading…</code>")]))
+    panel_message = await reply_panel(
         message,
-        premium_text(tr(_home_text(owner_name, rows), lang)),
-        reply_markup=_home_markup(),
+        loading,
         parse_mode=enums.ParseMode.HTML,
         disable_web_page_preview=True,
     )
+    try:
+        lang = await get_effective_lang(message)
+    except Exception:
+        lang = "en"
+    rows = await _live_stats()
+    final_text = premium_text(tr(_home_text(owner_name, rows), lang))
+    edited = bool(panel_message) and await edit_panel(
+        panel_message,
+        final_text,
+        reply_markup=_home_markup(),
+    )
+    if not edited:
+        await reply_panel(
+            message,
+            final_text,
+            reply_markup=_home_markup(),
+            parse_mode=enums.ParseMode.HTML,
+            disable_web_page_preview=True,
+        )
 
 
 @app.on_callback_query(filters.regex(r"^ownerpanel:(home|characters|economy|premium|spawning|safety|music|system|danger|audit)$"))
 async def owner_panel_page(client: Client, callback_query: CallbackQuery):
     """Navigate owner-panel sections without exposing admin notes to other users."""
-    if not callback_query.from_user or not OWNER_ID or callback_query.from_user.id != OWNER_ID:
-        await callback_query.answer("This owner panel is private.", show_alert=True)
+    if not await _require_private_owner_callback(callback_query):
         return
 
     page = callback_query.matches[0].group(1)
+    owner_id = int(callback_query.from_user.id)
+    _QUICK_STATE.pop(owner_id, None)
+    _RISK_CONFIRMATIONS.clear(owner_id)
+    _FLOW_CONFIRMATIONS.clear(owner_id)
     await callback_query.answer()
     if page == "home":
         owner_name = html.escape(OWNER_USERNAME or callback_query.from_user.first_name or "Owner")
@@ -593,12 +691,11 @@ async def owner_panel_page(client: Client, callback_query: CallbackQuery):
 
 @app.on_callback_query(filters.regex(r"^oact:refresh$"))
 async def owner_refresh(client: Client, callback_query: CallbackQuery):
-    if not callback_query.from_user or not OWNER_ID or callback_query.from_user.id != OWNER_ID:
-        await callback_query.answer("This owner panel is private.", show_alert=True)
+    if not await _require_private_owner_callback(callback_query):
         return
+    await callback_query.answer("Refreshing stats…")
     owner_name = html.escape(OWNER_USERNAME or callback_query.from_user.first_name or "Owner")
-    rows = await _live_stats()
-    await callback_query.answer("Stats refreshed")
+    rows = await _live_stats(force_refresh=True)
     await _edit(callback_query, _home_text(owner_name, rows), _home_markup())
 
 
@@ -630,36 +727,44 @@ def _confirm_card(key: str) -> str:
     title, detail = _RISK_CONFIRM[key]
     return rich_card(
         "Confirm action",
-        f"⚠️ <b>{_esc(title)}</b>\n\n{detail}\n\nTap <b>Confirm</b> to execute — this is written to the audit log.",
+        f"⚠️ <b>{_esc(title)}</b>\n\n{detail}\n\n"
+        "Tap <b>Confirm</b> to execute — this is written to the audit log.\n"
+        f"<i>This confirmation expires in {_RISK_CONFIRMATIONS.ttl_seconds} seconds and works once.</i>",
         "⚡",
     )
 
 
-def _confirm_markup(key: str) -> InlineKeyboardMarkup:
+def _confirm_markup(key: str, token: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([[
-        premium_button("Confirm", emoji="CHECK_CIRCLE", style="DANGER", callback_data=f"oriskgo:{key}"),
-        premium_button("Cancel", emoji="CROSS_BADGE", callback_data="oriskcancel", style="PRIMARY"),
+        premium_button("Confirm", emoji="CHECK_CIRCLE", style="DANGER", callback_data=f"oriskgo:{key}:{token}"),
+        premium_button("Cancel", emoji="CROSS_BADGE", callback_data=f"oriskcancel:{key}:{token}", style="PRIMARY"),
     ]])
 
 
 @app.on_callback_query(filters.regex(r"^orisk:(maint_toggle|logger_toggle|backup_now|restart_process)$"))
 async def owner_risk_prompt(client: Client, callback_query: CallbackQuery):
-    if not callback_query.from_user or not OWNER_ID or callback_query.from_user.id != OWNER_ID:
-        await callback_query.answer("This owner panel is private.", show_alert=True)
+    if not await _require_private_owner_callback(callback_query):
         return
     key = callback_query.matches[0].group(1)
-    await callback_query.answer()
-    await _edit(callback_query, _confirm_card(key), _confirm_markup(key))
+    owner_id = int(callback_query.from_user.id)
+    _QUICK_STATE.pop(owner_id, None)
+    _FLOW_CONFIRMATIONS.clear(owner_id)
+    pending = _RISK_CONFIRMATIONS.issue(owner_id, key)
+    await callback_query.answer(f"Confirm within {_RISK_CONFIRMATIONS.ttl_seconds}s")
+    await _edit(callback_query, _confirm_card(key), _confirm_markup(key, pending.token))
 
 
-@app.on_callback_query(filters.regex(r"^oriskcancel$"))
+@app.on_callback_query(filters.regex(r"^oriskcancel:(maint_toggle|logger_toggle|backup_now|restart_process):([A-Za-z0-9_-]+)$"))
 async def owner_risk_cancel(client: Client, callback_query: CallbackQuery):
-    if not callback_query.from_user or not OWNER_ID or callback_query.from_user.id != OWNER_ID:
-        await callback_query.answer("This owner panel is private.", show_alert=True)
+    if not await _require_private_owner_callback(callback_query):
+        return
+    key, token = callback_query.matches[0].groups()
+    status = _RISK_CONFIRMATIONS.consume(int(callback_query.from_user.id), key, token)
+    if status != "accepted":
+        await callback_query.answer("That confirmation expired or was replaced.", show_alert=True)
         return
     await callback_query.answer("Cancelled")
-    text = _page_text("danger")
-    await _edit(callback_query, text, _danger_markup())
+    await _edit(callback_query, _page_text("danger"), _danger_markup())
 
 
 async def _toggle_maintenance() -> str:
@@ -692,7 +797,6 @@ async def _backup_now() -> str:
 
 
 async def _restart_now() -> str:
-    import os
     import shutil
 
     for folder in ("downloads", "raw_files", "cache"):
@@ -701,8 +805,31 @@ async def _restart_now() -> str:
         except Exception:
             pass
     name = str(os.getenv("SERVICE_NAME", "") or "").strip()
-    if name and shutil.which("systemctl"):
-        os.system(f"sudo -n systemctl restart {name}")
+    systemctl = shutil.which("systemctl")
+    sudo = shutil.which("sudo")
+    if name and systemctl and sudo:
+        proc = await asyncio.create_subprocess_exec(
+            sudo,
+            "-n",
+            systemctl,
+            "restart",
+            "--",
+            name,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        try:
+            stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=30)
+        except TimeoutError as exc:
+            try:
+                proc.kill()
+            except ProcessLookupError:
+                pass
+            await proc.communicate()
+            raise RuntimeError("systemd restart timed out") from exc
+        if proc.returncode:
+            detail = (stderr or stdout or b"").decode("utf-8", "replace").strip()
+            raise RuntimeError(f"systemd restart failed (exit {proc.returncode}): {detail[:180] or 'no details'}")
         return "systemd restart issued"
     os.execvpe(sys.executable, [sys.executable] + sys.argv, os.environ)
     return "re-exec issued"  # unreachable after execvpe
@@ -716,24 +843,36 @@ _RISK_ACTIONS = {
 }
 
 
-@app.on_callback_query(filters.regex(r"^oriskgo:(maint_toggle|logger_toggle|backup_now|restart_process)$"))
+@app.on_callback_query(filters.regex(r"^oriskgo:(maint_toggle|logger_toggle|backup_now|restart_process):([A-Za-z0-9_-]+)$"))
 async def owner_risk_confirm(client: Client, callback_query: CallbackQuery):
-    if not callback_query.from_user or not OWNER_ID or callback_query.from_user.id != OWNER_ID:
-        await callback_query.answer("This owner panel is private.", show_alert=True)
+    if not await _require_private_owner_callback(callback_query):
         return
-    key = callback_query.matches[0].group(1)
+    key, token = callback_query.matches[0].groups()
+    status = _RISK_CONFIRMATIONS.consume(int(callback_query.from_user.id), key, token)
+    if status != "accepted":
+        notice = "Confirmation expired. Start the action again." if status == "expired" else "This confirmation is no longer active. Start again from Danger zone."
+        await callback_query.answer(notice, show_alert=True)
+        return
     label, action = _RISK_ACTIONS[key]
     await callback_query.answer("Executing…")
 
     if key == "restart_process":
         # Flush the UI before the process goes down.
         await _edit(callback_query, rich_card("Restarting", "♻️ Wipe + re-exec in progress…", "♻"), InlineKeyboardMarkup([]))
-        _audit("RESTART issued via panel")
         await asyncio.sleep(0.5)
         try:
-            await _restart_now()
+            result = await _restart_now()
         except Exception as exc:
             logger.critical("panel restart failed: %s", exc)
+            _audit(f"RESTART failed: {_esc(exc)}")
+            await _edit(
+                callback_query,
+                rich_card("Restart failed", f"<code>{_esc(str(exc)[:220])}</code>\n\n<i>Failure recorded in the audit log.</i>", "⚠️"),
+                _danger_markup(),
+            )
+            return
+        _audit(f"RESTART issued via panel · {result}")
+        await _edit(callback_query, rich_card("Restart issued", f"♻️ {_esc(result)}", "♻"), _danger_markup())
         return
 
     try:
@@ -755,8 +894,7 @@ async def owner_risk_confirm(client: Client, callback_query: CallbackQuery):
 
 @app.on_callback_query(filters.regex(r"^oview:(premiumstats|runtime|backups)$"))
 async def owner_view_page(client: Client, callback_query: CallbackQuery):
-    if not callback_query.from_user or not OWNER_ID or callback_query.from_user.id != OWNER_ID:
-        await callback_query.answer("This panel is private.", show_alert=True)
+    if not await _require_private_owner_callback(callback_query):
         return
     which = callback_query.matches[0].group(1)
     await callback_query.answer()
@@ -796,21 +934,26 @@ async def owner_view_page(client: Client, callback_query: CallbackQuery):
 # Economy quick actions: inspect / adjust coins / adjust stars (button flow)
 # ==========================================================================
 
-def _flow_confirm_markup(danger: bool) -> InlineKeyboardMarkup:
+def _flow_confirm_markup(danger: bool, action: str, token: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([[
         premium_button(
             "Confirm",
             emoji="CHECK_CIRCLE",
             style="DANGER" if danger else "SUCCESS",
-            callback_data="oflow:yes",
+            callback_data=f"oflow:yes:{action}:{token}",
         ),
-        premium_button("Cancel", emoji="CROSS_BADGE", style="PRIMARY", callback_data="oflow:no"),
+        premium_button(
+            "Cancel",
+            emoji="CROSS_BADGE",
+            style="PRIMARY",
+            callback_data=f"oflow:no:{action}:{token}",
+        ),
     ]])
 
 
 def _amount_prompt_markup() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([[
-        premium_button("Cancel", emoji="CROSS_BADGE", style="PRIMARY", callback_data="oflow:no"),
+        premium_button("Cancel", emoji="CROSS_BADGE", style="PRIMARY", callback_data="oflow:abort"),
     ]])
 
 
@@ -838,65 +981,98 @@ def _inspect_card(user_id: int, name: str, doc: dict | None, until, tier) -> str
 
 @app.on_callback_query(filters.regex(r"^oflow:(inspect|coins|stars)$"))
 async def owner_flow_start(client: Client, callback_query: CallbackQuery):
-    if not callback_query.from_user or not OWNER_ID or callback_query.from_user.id != OWNER_ID:
-        await callback_query.answer("This panel is private.", show_alert=True)
+    if not await _require_private_owner_callback(callback_query):
         return
     action = callback_query.matches[0].group(1)
     owner_id = int(callback_query.from_user.id)
-    _QUICK_STATE[owner_id] = {"action": {"inspect": "inspect", "coins": "adjust_coins", "stars": "adjust_stars"}[action], "stage": "target"}
+    _RISK_CONFIRMATIONS.clear(owner_id)
+    _FLOW_CONFIRMATIONS.clear(owner_id)
+    _QUICK_STATE.set(owner_id, {"action": {"inspect": "inspect", "coins": "adjust_coins", "stars": "adjust_stars"}[action], "stage": "target"})
     await callback_query.answer()
     await _ask_target(callback_query)
 
 
-@app.on_callback_query(filters.regex(r"^oflow:(yes|no)$"))
-async def owner_flow_confirm(client: Client, callback_query: CallbackQuery):
-    if not callback_query.from_user or not OWNER_ID or callback_query.from_user.id != OWNER_ID:
-        await callback_query.answer("This panel is private.", show_alert=True)
+@app.on_callback_query(filters.regex(r"^oflow:abort$"))
+async def owner_flow_abort(client: Client, callback_query: CallbackQuery):
+    if not await _require_private_owner_callback(callback_query):
         return
     owner_id = int(callback_query.from_user.id)
-    state = _QUICK_STATE.get(owner_id) or {}
-    decision = callback_query.matches[0].group(1)
-    action = state.get("action")
+    _QUICK_STATE.pop(owner_id, None)
+    _RISK_CONFIRMATIONS.clear(owner_id)
+    _FLOW_CONFIRMATIONS.clear(owner_id)
+    await callback_query.answer("Cancelled")
+    await _edit(callback_query, _page_text("economy"), _economy_markup())
+
+
+@app.on_callback_query(filters.regex(r"^oflow:(yes|no):(grant|revoke|adjust_coins|adjust_stars):([A-Za-z0-9_-]+)$"))
+async def owner_flow_confirm(client: Client, callback_query: CallbackQuery):
+    if not await _require_private_owner_callback(callback_query):
+        return
+    decision, action, token = callback_query.matches[0].groups()
+    owner_id = int(callback_query.from_user.id)
+    state = _QUICK_STATE.get(owner_id)
+    if not state or state.get("stage") != "confirm" or state.get("action") != action:
+        await callback_query.answer("Flow expired or replaced — start again from the panel.", show_alert=True)
+        return
+
+    status = _FLOW_CONFIRMATIONS.consume(owner_id, f"flow_{action}", token)
+    if status != "accepted":
+        if status == "expired":
+            _QUICK_STATE.pop(owner_id, None)
+        notice = "Confirmation expired. Start the action again." if status == "expired" else "This confirmation is no longer active."
+        await callback_query.answer(notice, show_alert=True)
+        return
 
     if decision == "no":
         _QUICK_STATE.pop(owner_id, None)
         await callback_query.answer("Cancelled")
-        back = "premium" if action in {"grant", "revoke", "check"} else "economy"
-        text = _page_text(back)
-        markup = _premium_markup() if back == "premium" else _economy_markup()
-        await _edit(callback_query, text, markup)
+        back = "premium" if action in {"grant", "revoke"} else "economy"
+        await _edit(
+            callback_query,
+            _page_text(back),
+            _premium_markup() if back == "premium" else _economy_markup(),
+        )
         return
 
-    if state.get("stage") != "confirm":
-        await callback_query.answer("Flow expired — start again from the panel.", show_alert=True)
-        _QUICK_STATE.pop(owner_id, None)
-        return
     _QUICK_STATE.pop(owner_id, None)
-
+    await callback_query.answer("Applying…")
     uid = int(state["target_id"])
     name = state.get("target_name", f"User {uid}")
     mention = f'<a href="tg://user?id={uid}">{_esc(name)}</a>'
-    await callback_query.answer("Applying…")
+    try:
+        if action == "grant":
+            days = float(state.get("days") or 1)
+            tier = state.get("tier") or premium_tiers.DEFAULT_TIER
+            new_until = await store_db.grant_premium(
+                uid, timedelta(days=days), granted_by=owner_id, tier=tier
+            )
+            active_tier = await store_db.get_premium_tier(uid) or tier
+            result = (
+                f"🎁 <b>{premium_tiers.full_name(active_tier)}</b> granted to {mention}\n"
+                f"⏳ Expires <code>{new_until:%Y-%m-%d %H:%M} UTC</code>"
+            )
+            _audit(f"premium granted: {uid} {active_tier} (+{state.get('dur_label')})")
+        elif action == "revoke":
+            await store_db.revoke_premium(uid)
+            result = f"🚫 Premium revoked for {mention}."
+            _audit(f"premium revoked for {uid}")
+        elif action in {"adjust_coins", "adjust_stars"}:
+            delta = int(state.get("delta") or 0)
+            field = "balance" if action == "adjust_coins" else "tokens"
+            unit = "coins" if action == "adjust_coins" else "stars"
+            ok, detail = await _apply_delta(uid, field, delta)
+            noun = "balance" if unit == "coins" else "wallet"
+            result = f"{'✅' if ok else '⚠️'} {_esc(detail)} {unit} for {mention} — {noun} {'updated' if ok else 'unchanged'}."
+            _audit(f"{unit} {detail} → {uid}" + ("" if ok else " (FAILED)"))
+        else:
+            result = "⚠️ Unknown action."
+    except Exception as exc:
+        logger.warning("owner flow %s failed for %s: %s", action, uid, exc)
+        result = f"⚠️ Action failed: {_esc(exc)}"
+        _audit(f"{action} failed for {uid}: {_esc(exc)}")
 
-    if action == "revoke":
-        await store_db.revoke_premium(uid)
-        result = f"🚫 Premium revoked for {mention}."
-        _audit(f"premium revoked for {uid}")
-    elif action == "adjust_coins":
-        delta = int(state.get("delta") or 0)
-        ok, detail = await _apply_delta(uid, "balance", delta)
-        result = f"{'✅' if ok else '⚠️'} {_esc(detail)} coins for {mention} — balance {'updated' if ok else 'unchanged'}."
-        _audit(f"coins {detail} → {uid}" + ("" if ok else " (FAILED)"))
-    elif action == "adjust_stars":
-        delta = int(state.get("delta") or 0)
-        ok, detail = await _apply_delta(uid, "tokens", delta)
-        result = f"{'✅' if ok else '⚠️'} {_esc(detail)} stars for {mention} — wallet {'updated' if ok else 'unchanged'}."
-        _audit(f"stars {detail} → {uid}" + ("" if ok else " (FAILED)"))
-    else:
-        result = "⚠️ Unknown action."
-
-    back = "premium" if action == "revoke" else "economy"
-    text = rich_card("Done", f"{result}\n\n<i>Logged to audit.</i>", "✅")
+    back = "premium" if action in {"grant", "revoke"} else "economy"
+    text = rich_card("Action result", f"{result}\n\n<i>Logged to audit.</i>", "✅")
     markup = InlineKeyboardMarkup([[
         premium_button("← Back", emoji="BACK_ARROW", style="PRIMARY", callback_data=f"ownerpanel:{back}"),
     ]])
@@ -947,50 +1123,57 @@ def _cancel_markup() -> InlineKeyboardMarkup:
 
 
 async def _ask_target(callback_query: CallbackQuery) -> None:
+    state = _QUICK_STATE.get(int(callback_query.from_user.id)) or {}
+    cancel_markup = _cancel_markup() if state.get("action") in {"grant", "revoke", "check"} else _amount_prompt_markup()
     await _edit(
         callback_query,
         rich_card(
             "Who?",
-            "Send me the target as your <b>next message</b>:\n\n"
+            "Send me the target as your <b>next private message</b>:\n\n"
             "• numeric user ID (<code>123456789</code>)\n"
-            "• or @username (must have used the bot before)",
+            "• or @username (must have used the bot before)\n\n"
+            "<i>This flow expires after 10 minutes of inactivity. Type <code>cancel</code> or tap Cancel to abort.</i>",
             "🎯",
         ),
-        _cancel_markup(),
+        cancel_markup,
     )
 
 
 @app.on_callback_query(filters.regex(r"^oprem:"))
 async def owner_premium_flow(client: Client, callback_query: CallbackQuery):
-    if not callback_query.from_user or not OWNER_ID or callback_query.from_user.id != OWNER_ID:
-        await callback_query.answer("This owner panel is private.", show_alert=True)
+    if not await _require_private_owner_callback(callback_query):
         return
 
     data = (callback_query.data or "").split(":")
     owner_id = int(callback_query.from_user.id)
+    _RISK_CONFIRMATIONS.clear(owner_id)
     if data[1] == "cancel":
         _QUICK_STATE.pop(owner_id, None)
+        _FLOW_CONFIRMATIONS.clear(owner_id)
         await callback_query.answer("Cancelled")
         text = _page_text("premium")
         await _edit(callback_query, text, _premium_markup())
         return
 
     if data[1] == "grant":
-        _QUICK_STATE[owner_id] = {"action": "grant", "stage": "duration"}
+        _FLOW_CONFIRMATIONS.clear(owner_id)
+        _QUICK_STATE.set(owner_id, {"action": "grant", "stage": "duration"})
         await callback_query.answer()
         await _edit(
             callback_query,
-            rich_card("Grant premium — 1/3", "How long should the membership last?", "🎁"),
+            rich_card("Grant premium — 1/3", "How long should the membership last?\n\n<i>This flow expires after 10 minutes of inactivity.</i>", "🎁"),
             _duration_markup(),
         )
         return
     if data[1] == "revoke":
-        _QUICK_STATE[owner_id] = {"action": "revoke", "stage": "target"}
+        _FLOW_CONFIRMATIONS.clear(owner_id)
+        _QUICK_STATE.set(owner_id, {"action": "revoke", "stage": "target"})
         await callback_query.answer()
         await _ask_target(callback_query)
         return
     if data[1] == "check":
-        _QUICK_STATE[owner_id] = {"action": "check", "stage": "target"}
+        _FLOW_CONFIRMATIONS.clear(owner_id)
+        _QUICK_STATE.set(owner_id, {"action": "check", "stage": "target"})
         await callback_query.answer()
         await _ask_target(callback_query)
         return
@@ -1007,7 +1190,7 @@ async def owner_premium_flow(client: Client, callback_query: CallbackQuery):
         await callback_query.answer()
         await _edit(
             callback_query,
-            rich_card("Grant premium — 2/3", "Which tier? (kept if they're already on a higher one)", "👑"),
+            rich_card("Grant premium — 2/3", "Which tier? (kept if they're already on a higher one)\n\n<i>This flow expires after 10 minutes of inactivity.</i>", "👑"),
             _tier_markup(),
         )
         return
@@ -1029,8 +1212,10 @@ async def owner_premium_flow(client: Client, callback_query: CallbackQuery):
 async def _resolve_target(raw: str):
     """(user_id, display_name) from a numeric ID or @username, else (None, None)."""
     text = str(raw or "").strip()
-    if text.lstrip("-").isdigit():
+    if text.isdigit():
         uid = int(text)
+        if uid <= 0:
+            return None, None
         doc = await user_collection.find_one({"id": uid}, {"first_name": 1})
         return uid, ((doc or {}).get("first_name") or f"User {uid}")
     uname = text.lstrip("@")
@@ -1067,9 +1252,9 @@ async def owner_flow_message(client: Client, message: Message):
     while the same commands worked in groups. Anything this flow cannot act
     on must raise ContinuePropagation so dispatch keeps looking; only genuine
     flow input (or its explicit cancel) is consumed."""
-    if not message.from_user or not OWNER_ID or int(message.from_user.id) != int(OWNER_ID):
+    if not _is_private_owner_message(message):
         raise ContinuePropagation
-    owner_id = int(OWNER_ID)
+    owner_id = _owner_id()
     state = _QUICK_STATE.get(owner_id)
     raw = (message.text or "").strip()
     if not state:
@@ -1077,6 +1262,7 @@ async def owner_flow_message(client: Client, message: Message):
 
     if raw.lower() in {"cancel", "/cancel"}:
         _QUICK_STATE.pop(owner_id, None)
+        _FLOW_CONFIRMATIONS.clear(owner_id)
         await reply_panel(message, rich_card("Cancelled", "Quick action aborted.", "✖️"), parse_mode=enums.ParseMode.HTML)
         return
 
@@ -1102,10 +1288,18 @@ async def owner_flow_message(client: Client, message: Message):
 
         if action == "revoke":
             state.update({"stage": "confirm", "target_id": user_id, "target_name": name})
+            pending = _FLOW_CONFIRMATIONS.issue(owner_id, f"flow_{action}")
+            state["confirm_token"] = pending.token
             await reply_panel(
                 message,
-                premium_text(rich_card("Confirm revoke", f"🚫 Revoke premium for {mention} (<code>{int(user_id)}</code>)?\n\nTheir tier is removed immediately; the term is discarded.", "⚡")),
-                reply_markup=_flow_confirm_markup(danger=True),
+                premium_text(rich_card(
+                    "Confirm revoke",
+                    f"🚫 Revoke premium for {mention} (<code>{int(user_id)}</code>)?\n\n"
+                    "Their tier is removed immediately; the term is discarded.\n"
+                    f"<i>This confirmation expires in {_FLOW_CONFIRMATIONS.ttl_seconds} seconds and works once.</i>",
+                    "⚡",
+                )),
+                reply_markup=_flow_confirm_markup(danger=True, action=action, token=pending.token),
                 parse_mode=enums.ParseMode.HTML,
             )
             return
@@ -1128,17 +1322,21 @@ async def owner_flow_message(client: Client, message: Message):
         if action == "grant":
             days = float(state.get("days") or 1)
             tier = state.get("tier") or premium_tiers.DEFAULT_TIER
-            new_until = await store_db.grant_premium(user_id, timedelta(days=days), granted_by=owner_id, tier=tier)
-            active_tier = await store_db.get_premium_tier(user_id) or tier
-            result = (
-                f"🎁 <b>{premium_tiers.full_name(active_tier)}</b> granted to {mention}\n"
-                f"⏳ Expires <code>{new_until:%Y-%m-%d %H:%M} UTC</code>"
-            )
-            _audit(f"premium granted: {user_id} {active_tier} (+{state.get('dur_label')})")
-            _QUICK_STATE.pop(owner_id, None)
+            state.update({"stage": "confirm", "target_id": user_id, "target_name": name})
+            pending = _FLOW_CONFIRMATIONS.issue(owner_id, f"flow_{action}")
+            state["confirm_token"] = pending.token
+            duration = _esc(state.get("dur_label") or f"{days:g} days")
+            tier_name = _esc(premium_tiers.full_name(tier))
             await reply_panel(
                 message,
-                rich_card("Done", f"{result}\n\n<i>Logged to audit.</i>", "✅"),
+                premium_text(rich_card(
+                    "Confirm premium grant",
+                    f"🎁 Grant <b>{tier_name}</b> for <b>{duration}</b> to {mention} (<code>{int(user_id)}</code>)?\n\n"
+                    "Existing higher tiers are preserved.\n"
+                    f"<i>This confirmation expires in {_FLOW_CONFIRMATIONS.ttl_seconds} seconds and works once.</i>",
+                    "⚡",
+                )),
+                reply_markup=_flow_confirm_markup(danger=False, action=action, token=pending.token),
                 parse_mode=enums.ParseMode.HTML,
             )
             return
@@ -1197,6 +1395,8 @@ async def owner_flow_message(client: Client, message: Message):
             return
         state["delta"] = delta
         state["stage"] = "confirm"
+        pending = _FLOW_CONFIRMATIONS.issue(owner_id, f"flow_{action}")
+        state["confirm_token"] = pending.token
         uid = int(state["target_id"])
         name = state.get("target_name", f"User {uid}")
         unit = "coins" if action == "adjust_coins" else "stars"
@@ -1209,10 +1409,11 @@ async def owner_flow_message(client: Client, message: Message):
             premium_text(rich_card(
                 "Confirm adjustment",
                 f"{'💰' if action == 'adjust_coins' else '⭐'} {verb.title()} <b>{sign}</b> {unit} {'to' if delta > 0 else 'from'} {mention}\n\n"
-                "<i>Validated against their balance for removals.</i>",
+                "<i>Validated against their balance for removals. This confirmation expires in "
+                f"{_FLOW_CONFIRMATIONS.ttl_seconds} seconds and works once.</i>",
                 "⚡",
             )),
-            reply_markup=_flow_confirm_markup(danger=danger),
+            reply_markup=_flow_confirm_markup(danger=danger, action=action, token=pending.token),
             parse_mode=enums.ParseMode.HTML,
         )
         return
@@ -1224,3 +1425,6 @@ async def owner_flow_message(client: Client, message: Message):
             parse_mode=enums.ParseMode.HTML,
         )
         return
+
+    # No text input is expected during button-only grant duration/tier steps.
+    raise ContinuePropagation
