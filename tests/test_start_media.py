@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 START_FILE = ROOT / "waifu/aoiwaifu/modules/start.py"
 MUSIC_START_FILE = ROOT / "music/AoiMusic/plugins/bot/start.py"
 EN_STRINGS = ROOT / "music/strings/langs/en.yml"
+START_KEYBOARD_FILE = ROOT / "music/AoiMusic/utils/inline/start.py"
 
 
 def load_media_kind():
@@ -19,6 +20,37 @@ def load_media_kind():
     namespace = {"Path": Path, "urlparse": urlparse}
     exec(compile(ast.Module(body=[helper], type_ignores=[]), str(START_FILE), "exec"), namespace)
     return namespace["_start_media_kind"]
+
+
+def load_private_start_panel():
+    tree = ast.parse(START_KEYBOARD_FILE.read_text(encoding="utf-8"))
+    calls = []
+    keyboard_rows = []
+
+    def make_button(kind, text, **kwargs):
+        calls.append((kind, text, kwargs))
+        return f"<{kind}>{text}</{kind}>"
+
+    def row(*buttons):
+        keyboard_rows.append(buttons)
+        return "<row>" + "".join(buttons) + "</row>"
+
+    namespace = {
+        "Union": __import__("typing").Union,
+        "SUPPORT_CHANNEL": "https://t.me/updates",
+        "SUPPORT_GROUP": "https://t.me/support",
+        "rich_button": lambda text, **kwargs: make_button("callback", text, **kwargs),
+        "rich_url_button": lambda text, url, **kwargs: make_button("url", text, url=url, **kwargs),
+        "rich_user_button": lambda text, user_id, **kwargs: make_button("user", text, user_id=user_id, **kwargs),
+        "rich_button_row": row,
+    }
+    for name in ("_support_rows", "private_panel"):
+        function = next(
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == name
+        )
+        exec(compile(ast.Module(body=[function], type_ignores=[]), str(START_KEYBOARD_FILE), "exec"), namespace)
+    return namespace["private_panel"], calls, keyboard_rows
 
 
 class StartMediaTests(unittest.TestCase):
@@ -35,6 +67,23 @@ class StartMediaTests(unittest.TestCase):
         self.assertNotIn("Summon Me", strings)
         self.assertNotIn("Open character collection", start_source)
         self.assertNotIn("?start=waifu", start_source)
+
+    def test_private_start_restores_the_compact_classic_four_button_layout(self):
+        panel, calls, rows = load_private_start_panel()
+        strings = {
+            "S_B_5": "Add me",
+            "S_B_4": "Updates",
+            "S_B_3": "Support",
+            "S_B_8": "Commands",
+        }
+
+        rendered = panel(strings, "nyxa_bot", OWNER=12345)
+
+        self.assertEqual([text for _kind, text, _kwargs in calls], ["Add me", "Updates", "Support", "Commands"])
+        self.assertEqual([len(row_items) for row_items in rows], [1, 2, 1])
+        self.assertEqual(calls[-1][2]["callback_data"], "settings_back_helper")
+        self.assertNotIn("nyxa:home:", rendered)
+        self.assertNotIn("Music · play & queue", rendered)
 
     def test_failed_remote_media_send_has_local_and_text_fallbacks(self):
         tree = ast.parse(START_FILE.read_text(encoding="utf-8"))
