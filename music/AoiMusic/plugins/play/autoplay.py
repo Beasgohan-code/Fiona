@@ -14,9 +14,12 @@ from config import BANNED_USERS
 from AoiMusic import LOGGER, Platform, app
 from AoiMusic.misc import db
 from AoiMusic.utils.autoplay import (
+    cancel_autoplay_prefetch,
     get_relative_suggestions,
     record_played_track,
     relative_suggestions_cache,
+    remove_queued_autoplay_suggestions,
+    schedule_autoplay_prefetch,
 )
 from AoiMusic.utils.database import (
     autoplay_off,
@@ -72,6 +75,17 @@ def _build_autoplay_view(chat_id: int, enabled: bool) -> Tuple[str, InlineKeyboa
         ]
     )
     return html, kb
+
+
+async def _set_autoplay_state(chat_id: int, enabled: bool) -> None:
+    """Apply the setting and keep its prefetch/queue side effects in sync."""
+    if enabled:
+        await autoplay_on(chat_id)
+        schedule_autoplay_prefetch(chat_id)
+    else:
+        await autoplay_off(chat_id)
+        cancel_autoplay_prefetch(chat_id)
+        remove_queued_autoplay_suggestions(chat_id)
 
 
 async def _resolve_track_details(vidid: str) -> dict:
@@ -137,15 +151,9 @@ async def _autoplay_panel(client, message: Message, _):
     if len(message.command) > 1:
         arg = message.command[1].strip().lower()
         if arg in ("on", "enable", "enabled", "yes", "true", "1"):
-            await autoplay_on(chat_id)
-            from AoiMusic.utils.autoplay import schedule_autoplay_prefetch
-
-            schedule_autoplay_prefetch(chat_id)
+            await _set_autoplay_state(chat_id, True)
         elif arg in ("off", "disable", "disabled", "no", "false", "0"):
-            await autoplay_off(chat_id)
-            from AoiMusic.utils.autoplay import cancel_autoplay_prefetch
-
-            cancel_autoplay_prefetch(chat_id)
+            await _set_autoplay_state(chat_id, False)
 
     enabled = await is_autoplay(chat_id)
     html, kb = _build_autoplay_view(chat_id, enabled)
@@ -162,16 +170,7 @@ async def autoplay_toggle_cb(client, CallbackQuery: CallbackQuery, _):
 
     try:
         new_state = not await is_autoplay(chat_id)
-        if new_state:
-            await autoplay_on(chat_id)
-            from AoiMusic.utils.autoplay import schedule_autoplay_prefetch
-
-            schedule_autoplay_prefetch(chat_id)
-        else:
-            await autoplay_off(chat_id)
-            from AoiMusic.utils.autoplay import cancel_autoplay_prefetch
-
-            cancel_autoplay_prefetch(chat_id)
+        await _set_autoplay_state(chat_id, new_state)
     except Exception as exc:
         LOGGER(__name__).warning("autoplay_toggle_cb failed for %s: %s", chat_id, exc)
         try:
@@ -229,6 +228,7 @@ async def get_suggestions_cb(client, CallbackQuery: CallbackQuery, _):
         except Exception:
             return
 
+    target_chat = CallbackQuery.message.chat.id if CallbackQuery.message else chat_id
     try:
         await CallbackQuery.answer("✨ Finding related songs...")
     except Exception:
@@ -241,14 +241,13 @@ async def get_suggestions_cb(client, CallbackQuery: CallbackQuery, _):
         suggestions = await get_relative_suggestions(chat_id, title, vidid, count=5)
     except Exception as exc:
         LOGGER(__name__).warning("get_relative_suggestions failed: %s", exc)
-        try:
-            return await CallbackQuery.answer(
-                "⚠️ Could not fetch suggestions right now — try again in a moment.",
-                show_alert=True,
-            )
-        except Exception:
-            return
-    target_chat = CallbackQuery.message.chat.id if CallbackQuery.message else chat_id
+        return await send_rich(
+            target_chat,
+            f"<blockquote>{pe('WARNING')} <b>Could not fetch suggestions right now. Please try again.</b></blockquote>",
+            reply_markup=InlineKeyboardMarkup(
+                [[pbtn(text="ᴄʟᴏsᴇ", emoji="CLOSE", style="DANGER", callback_data="close")]]
+            ),
+        )
 
     if not suggestions:
         await send_rich(

@@ -8,16 +8,20 @@ it on where it was off does not affect the chats that had it. Chats that have
 never been told either way use the configured default, which is on.
 """
 
+import html
+import math
 import re
 from datetime import datetime
 from io import BytesIO
+from itertools import islice
 
-from pyrogram import filters
+from pyrogram import enums, filters
 from pyrogram.enums import ChatMemberStatus
 from pyrogram.types import Message
 
 from strings import command
 from AoiMusic import Platform, app, LOGGER
+from AoiMusic.misc import db
 from AoiMusic.utils.database import (
     get_lyrics_lang,
     get_vc_lyrics,
@@ -257,22 +261,44 @@ async def lyrics_lang_cb(client, CallbackQuery):
     return await edit_rich(CallbackQuery.message.chat.id, CallbackQuery.message.id, body)
 
 
-async def _lyrics_text(client, message: Message, query: str):
-    """The timed lines as a message anyone can read.
+def _format_lrc_file(title: str, duration, lines) -> tuple[str, str, int]:
+    """Serialize valid timed lines as a safe, portable LRC file."""
+    clean_title = " ".join(str(title or "Unknown track").split())[:100].replace("]", ")")
+    clean_duration = " ".join(str(duration or "").split())[:16].replace("]", ")")
+    formatted = []
+    for entry in islice(lines or [], 10000):
+        try:
+            when, text = entry
+            seconds = float(when)
+            if seconds < 0 or not math.isfinite(seconds):
+                continue
+            lyric = " ".join(str(text or "").split())[:1000]
+            if not lyric:
+                continue
+            minutes = int(seconds // 60)
+            whole_seconds = int(seconds % 60)
+            hundredths = int((seconds % 1) * 100)
+            formatted.append(f"[{minutes:02d}:{whole_seconds:02d}.{hundredths:02d}]{lyric}")
+        except (TypeError, ValueError, OverflowError):
+            continue
+    contents = f"[ti:{clean_title}]\n[length:{clean_duration}]\n\n" + "\n".join(formatted) + "\n"
+    return clean_title, contents, len(formatted)
 
-    Independent of the voice chat: a lyric can be looked up without anything
-    playing, which is the whole point of asking for one by name.
-    """
+
+async def _lyrics_text(client, message: Message, query: str):
+    """Send the full timed lyrics as an LRC file, independent of playback."""
     if not query.strip():
-        await reply_note(message,
-            "🎵 <b>Usage</b>\n<code>/lyrics kesariya</code>"
-        )
+        await reply_note(message, "🎵 <b>Usage</b>\n<code>/lyrics kesariya</code>")
         return
 
     status = await status_card(message.chat.id, "🎵 <b>Searching lyrics…</b>")
     try:
-        details, vidid = await Platform.youtube.track(query)
-    except Exception:
+        track_result = await Platform.youtube.track(query)
+        details = track_result[0] if isinstance(track_result, tuple) else track_result
+        if not isinstance(details, dict):
+            raise ValueError("track lookup returned no metadata")
+    except Exception as exc:
+        LOGGER(_LOG).warning("lyrics track lookup failed for %r: %s", query[:60], exc)
         return await status.edit_text("❌ Could not find that song.")
 
     seconds = None
@@ -283,53 +309,149 @@ async def _lyrics_text(client, message: Message, query: str):
     except Exception:
         seconds = None
 
-    # The performer comes from the same lookup the title came from, so it is
-    # free. Passing it lets the API disambiguate instead of guessing.
-    _artist = details.get("uploader") or details.get("channel") or None
-    lines = await lyrics_display.fetch(
-        details.get("title") or query, seconds, chat_id=message.chat.id,
-        artist=_artist,
+    track_title = " ".join(str(details.get("title") or query).split())[:100]
+    artist = details.get("uploader") or details.get("channel") or None
+    try:
+        lines = await lyrics_display.fetch(
+            track_title,
+            seconds,
+            chat_id=message.chat.id,
+            artist=artist,
+        )
+    except Exception as exc:
+        LOGGER(_LOG).warning("timed lyrics lookup failed for %r: %s", track_title[:60], exc)
+        lines = []
+
+    title, body_lrc, line_count = _format_lrc_file(
+        track_title,
+        details.get("duration_min"),
+        lines,
     )
-    if not lines:
+    if not line_count:
         return await status.edit_text(
-            "❌ No timed lyrics for <b>{title}</b>.".format(
-                title=(details.get("title") or query)[:40]
-            )
+            f"❌ No timed lyrics for <b>{html.escape(title[:40])}</b>."
         )
 
-    title = (details.get("title") or query)[:60]
-
-    # As a file, with every line. A long song does not fit in a message, and
-    # cutting it at forty lines meant the chorus was often the part that went
-    # missing. The file also keeps the timestamps, so it opens in any player
-    # that follows along.
     safe = re.sub(r'[\\/:*?"<>|]+', "_", title).strip() or "lyrics"
-    lrc = "\n".join(
-        "[{m:02d}:{s:02d}.{h:02d}]{text}".format(
-            m=int(t // 60),
-            s=int(t % 60),
-            h=int((t % 1) * 100),
-            text=text,
-        )
-        for t, text in lines
-    )
-    body_lrc = (
-        f"[ti:{title}]\n"
-        f"[length:{details.get('duration_min') or ''}]\n\n"
-        f"{lrc}\n"
-    )
-
-    buffer = BytesIO()
-    buffer.write(body_lrc.encode("utf-8"))
+    buffer = BytesIO(body_lrc.encode("utf-8"))
     buffer.seek(0)
-
     await status.delete()
+    safe_title = html.escape(title[:60])
     await message.reply_document(
         document=buffer,
         file_name=f"{safe}.lrc",
         caption=(
-            "🎵 <b>{title}</b>\n"
-            "<i>{count} timed lines</i>\n\n"
-            "<i>Play it with</i> <code>/play {title}</code>"
-        ).format(title=title, count=len(lines)),
+            f"🎵 <b>{safe_title}</b>\n"
+            f"<i>{line_count} timed lines</i>\n\n"
+            f"<i>Play it with</i> <code>/play {safe_title}</code>"
+        ),
+        parse_mode=enums.ParseMode.HTML,
     )
+
+
+def _now_playing_lyrics_panel(title: str, lines, limit: int = 18) -> str:
+    """Render a readable, escaped preview that fits in one Telegram message."""
+    safe_title = html.escape(" ".join(str(title or "Unknown track").split())[:60])
+    all_lines = list(lines or [])
+    try:
+        limit = min(18, max(0, int(limit)))
+    except (TypeError, ValueError):
+        limit = 18
+
+    preview = []
+    preview_size = 0
+    for entry in all_lines[:limit]:
+        try:
+            when, text = entry
+            seconds = float(when)
+            if not math.isfinite(seconds) or seconds < 0:
+                continue
+            stamp = f"{int(seconds // 60):02d}:{int(seconds % 60):02d}"
+            line = " ".join(str(text or "").split())[:120]
+            rendered = f"<code>{stamp}</code> {html.escape(line)}"
+            added_size = len(rendered) + (len("<br>") if preview else 0)
+            if preview_size + added_size > 2000:
+                break
+            preview.append(rendered)
+            preview_size += added_size
+        except (TypeError, ValueError, OverflowError):
+            continue
+
+    body = rich_heading(f'{pemoji("🎵")} {safe_title} · Lyrics', level=4)
+    body += "<blockquote>" + "<br>".join(preview) + "</blockquote>"
+    if len(all_lines) > len(preview):
+        body += (
+            f"<p><i>Showing {len(preview)} of {len(all_lines)} timed lines. "
+            f"Use <code>/lyrics {safe_title}</code> for the full file.</i></p>"
+        )
+    else:
+        body += f"<p><i>{len(preview)} timed lines.</i></p>"
+    return body
+
+
+def _same_active_track(original: dict, latest_queue) -> bool:
+    if not latest_queue or not isinstance(latest_queue[0], dict):
+        return False
+    original_id = str(original.get("vidid") or "")
+    latest = latest_queue[0]
+    if original_id:
+        return str(latest.get("vidid") or "") == original_id
+    return str(latest.get("title") or "") == str(original.get("title") or "")
+
+
+@app.on_callback_query(filters.regex(r"^NowLyrics\|-?\d+$"))
+async def now_playing_lyrics(client, CallbackQuery):
+    message = getattr(CallbackQuery, "message", None)
+    if message is None:
+        return await CallbackQuery.answer("Open the player in a chat to view lyrics.", show_alert=True)
+
+    try:
+        chat_id = int(str(CallbackQuery.data).split("|", 1)[1])
+        if int(message.chat.id) != chat_id:
+            return await CallbackQuery.answer("This lyrics button belongs to another chat.", show_alert=True)
+    except (TypeError, ValueError, AttributeError, IndexError):
+        return await CallbackQuery.answer("Could not identify this player.", show_alert=True)
+
+    queue = db.get(chat_id) or []
+    if not queue or not isinstance(queue[0], dict):
+        return await CallbackQuery.answer("No song is playing right now.", show_alert=True)
+    current = dict(queue[0])
+    title = " ".join(str(current.get("title") or "Unknown track").split())[:100]
+
+    duration = None
+    try:
+        from AoiMusic.utils.formatters import time_to_seconds
+
+        parsed_duration = time_to_seconds(current.get("dur") or current.get("duration_min") or "")
+        duration = parsed_duration if parsed_duration and parsed_duration > 0 else None
+    except Exception:
+        pass
+
+    try:
+        await CallbackQuery.answer("🎵 Looking up timed lyrics…")
+    except Exception:
+        pass
+    try:
+        lines = await lyrics_display.fetch(
+            title,
+            duration,
+            chat_id=chat_id,
+            artist=current.get("artist") or current.get("channel"),
+        )
+    except Exception as exc:
+        LOGGER(_LOG).warning("player lyrics lookup failed for %s: %s", chat_id, exc)
+        lines = []
+
+    if not _same_active_track(current, db.get(chat_id) or []):
+        return await send_rich(
+            message.chat.id,
+            "<p>⏭ The song changed while lyrics were loading. Tap <b>Lyrics</b> again for the current track.</p>",
+        )
+    if not lines:
+        safe_title = html.escape(title[:80])
+        return await send_rich(
+            message.chat.id,
+            f"<blockquote>{pemoji('WARNING')} <b>No timed lyrics found for {safe_title}.</b><br>"
+            f"Try <code>/lyrics {safe_title}</code> to search by name.</blockquote>",
+        )
+    return await send_rich(message.chat.id, _now_playing_lyrics_panel(title, lines))

@@ -4,9 +4,9 @@ from aoiwaifu.unit.rich_ui import (
     premium_text,
 )
 from aoiwaifu.unit.aoi_lang import get_user_lang, get_chat_lang, get_effective_lang, set_user_lang, set_chat_lang, has_user_set_lang, t, tr
+import hashlib
 import logging
 import re
-import time
 from collections import Counter
 from cachetools import TTLCache
 
@@ -52,114 +52,194 @@ def _collectors_button(char_id: str) -> InlineKeyboardButton:
         )
 
 
-def _collectors_markup(char_id: str):
-    """Find-collectors inline button over MTProto (premium icon + style)."""
+def _ptb_collectors_markup(char_id: str, collection_query=None):
+    """Build media-mode toggles and collector lookup for the PTB fallback."""
+    buttons = []
+    if collection_query:
+        is_video = collection_query["media_mode"] == "video"
+        buttons.append(
+            InlineKeyboardButton(
+                "🖼 Photos" if is_video else "🎥 AMV",
+                switch_inline_query_current_chat=_collection_toggle_query(collection_query),
+            )
+        )
+    buttons.append(_collectors_button(char_id))
+    return InlineKeyboardMarkup([buttons])
+
+
+def _collectors_markup(char_id: str, collection_query=None):
+    """Build mode toggle and Find-collectors actions over MTProto."""
     from pyrogram.types import InlineKeyboardMarkup as _KMarkup
 
-    return _KMarkup([[
+    buttons = []
+    if collection_query:
+        is_video = collection_query["media_mode"] == "video"
+        buttons.append(
+            premium_button(
+                "Photos" if is_video else "AMV",
+                emoji="IMAGE_PHOTO" if is_video else "VIDEO_ON",
+                style="PRIMARY",
+                switch_inline_query_current_chat=_collection_toggle_query(collection_query),
+            )
+        )
+    buttons.append(
         premium_button(
             "Find collectors",
             emoji="USERS_GROUP",
             style="PRIMARY",
             callback_data=f"whohaveit_{char_id}",
         )
-    ]])
+    )
+    return _KMarkup([buttons])
 
 
 def _waifu_route(stripped: str):
     """Map a raw inline query to its routed collection query, or None."""
-    s = stripped.lower()
-    if s.startswith("waifu "):
+    folded = str(stripped or "").casefold()
+    if folded.startswith("waifu "):
         return stripped[6:].strip()
-    if s.startswith("w "):
+    if folded.startswith("w "):
         return stripped[2:].strip()
-    if s.startswith(("collection.", "see.")):
+    if folded.startswith(("collection.", "see.")):
         return stripped
     return None
 
 
+_COLLECTION_QUERY_RE = re.compile(
+    r"collection\.(?P<user_id>\d+)"
+    r"(?:\.(?P<mode>amv|videos?|photos?|images?))?"
+    r"(?:\s+(?P<search>.*))?",
+    re.IGNORECASE,
+)
+
+
+def _parse_collection_query(raw_query: str):
+    """Parse ``collection.<user_id>[.AMV] [search terms]``."""
+    query = str(raw_query or "").strip()
+    see_match = re.fullmatch(r"see\.(.+)\.(\d+)", query, re.IGNORECASE)
+    if see_match:
+        query = see_match.group(1).strip()
+    match = _COLLECTION_QUERY_RE.fullmatch(query)
+    if not match:
+        return None
+    mode = (match.group("mode") or "").casefold()
+    return {
+        "user_id": match.group("user_id"),
+        "media_mode": "video" if mode in {"amv", "video", "videos"} else "photo",
+        "search": (match.group("search") or "").strip(),
+    }
+
+
+def _collection_toggle_query(collection_query):
+    """Switch between photos and AMVs while keeping the current search."""
+    query = f"collection.{collection_query['user_id']}"
+    if collection_query["media_mode"] != "video":
+        query += ".AMV"
+    search = collection_query.get("search", "").strip()
+    return f"{query} {search}" if search else query
+
+
+def _inline_media_field(query: str, collection_query=None) -> str:
+    parsed = collection_query or _parse_collection_query(query)
+    if parsed:
+        return "vid_url" if parsed["media_mode"] == "video" else "img_url"
+    return "vid_url" if ".amv" in str(query or "").casefold() else "img_url"
+
+
+def _filter_inline_media(characters, query: str, collection_query=None):
+    field = _inline_media_field(query, collection_query)
+    return [
+        character for character in characters
+        if isinstance(character, dict) and character.get(field)
+    ]
+
+
+def _matches_collection_search(character, search: str) -> bool:
+    """Match a collection filter against names, anime titles, and aliases."""
+    needle = str(search or "").strip().casefold()
+    if not needle:
+        return True
+    aliases = character.get("aliases") or []
+    if isinstance(aliases, str):
+        aliases = [aliases]
+    elif not isinstance(aliases, (list, tuple, set)):
+        aliases = []
+    candidates = [character.get("name"), character.get("anime"), *aliases]
+    return any(
+        needle in str(value).casefold()
+        for value in candidates
+        if value is not None
+    )
+
+
+def _inline_result_id(character: dict, index: int) -> str:
+    identity = str(character.get("id") or "unknown")
+    digest = hashlib.sha256(identity.encode("utf-8", "replace")).hexdigest()[:20]
+    return f"waifu_{index}_{digest}"
+
+
 def _parse_inline_offset(raw) -> int:
     try:
-        return int(raw) if raw else 0
+        return min(100000, max(0, int(raw or 0)))
     except (TypeError, ValueError):
         return 0
 
 
 async def _resolve_waifu_query(stripped_query: str):
-    """Shared collection/search resolution for both inline render paths.
-
-    Returns (all_characters, user, see_page)."""
-    # /sips See button: show only the 10 matching characters from the selected page.
-    see_match = re.match(r"^see\.(.+)\.(\d+)$", stripped_query, re.IGNORECASE)
-    see_page = int(see_match.group(2)) if see_match else None
-    query = see_match.group(1).strip() if see_match else stripped_query
-
+    """Resolve a search or collection query into media-ready characters."""
+    raw_query = str(stripped_query or "").strip()
+    see_match = re.fullmatch(r"see\.(.+)\.(\d+)", raw_query, re.IGNORECASE)
+    see_page = max(1, int(see_match.group(2))) if see_match else None
+    query = see_match.group(1).strip() if see_match else raw_query
+    collection_query = _parse_collection_query(query)
     user = None
-    if query.startswith("collection."):
-        user_id, *search_terms = (
-            query.split(" ")[0].split(".")[1],
-            " ".join(query.split(" ")[1:]),
-        )
-        if user_id.isdigit():
-            # Always read the latest collection and /hmode setting.
-            # This avoids stale inline results after a user changes their filter.
-            user = await user_collection.find_one({"id": int(user_id)})
-            if user:
-                user_collection_cache[user_id] = user
-                all_characters = list(
-                    {
-                        str(char["id"]): char
-                        for char in (user.get("characters") or [])
-                        if isinstance(char, dict) and "id" in char
-                    }.values()
-                )
-                filter_rarity = user.get("filter_rarity")
-                if filter_rarity:
-                    all_characters = [
-                        char for char in all_characters
-                        if char.get("rarity") == filter_rarity
-                    ]
-                if search_terms and " ".join(search_terms).strip():
-                    regex = re.compile(re.escape(" ".join(search_terms).strip()), re.IGNORECASE)
-                    all_characters = [
-                        char
-                        for char in all_characters
-                        if regex.search(char.get("name", ""))
-                        or regex.search(char.get("anime", ""))
-                    ]
-            else:
-                all_characters = []
-        else:
+
+    if query.casefold().startswith("collection."):
+        if not collection_query:
+            return [], None, see_page
+        user_id = collection_query["user_id"]
+        user = await user_collection.find_one({"id": int(user_id)})
+        if not user:
             all_characters = []
-    else:
-        if query:
-            all_characters = await search_characters(query)
         else:
-            all_characters = (
-                all_characters_cache.get("all_characters")
-                or await get_all_characters()
+            user_collection_cache[user_id] = user
+            all_characters = list(
+                {
+                    str(character["id"]): character
+                    for character in (user.get("characters") or [])
+                    if isinstance(character, dict) and character.get("id") is not None
+                }.values()
             )
+            rarity = user.get("filter_rarity")
+            if rarity:
+                all_characters = [
+                    character for character in all_characters
+                    if character.get("rarity") == rarity
+                ]
+            search = collection_query["search"]
+            if search:
+                all_characters = [
+                    character for character in all_characters
+                    if _matches_collection_search(character, search)
+                ]
+    elif query:
+        all_characters = list(await search_characters(query) or [])
+    else:
+        all_characters = all_characters_cache.get("all_characters")
+        if all_characters is None:
+            all_characters = list(await get_all_characters() or [])
             all_characters_cache["all_characters"] = all_characters
 
-    if ".AMV" in query:
-        all_characters = [char for char in all_characters if "vid_url" in char]
-    else:
-        all_characters = [char for char in all_characters if "img_url" in char]
-
-    # Keep pinned characters first, in the user's chosen pin order.
-    # Rarity filtering above runs first, so pins of other rarities stay hidden.
-    if user and query.startswith("collection."):
-        pinned_ids = [
-            str(cid) for cid in (user.get("pinned_characters") or [])
-        ]
-        pin_order = {character_id: index for index, character_id in enumerate(pinned_ids)}
+    all_characters = _filter_inline_media(all_characters, query, collection_query)
+    if user and collection_query:
+        pinned_ids = [str(char_id) for char_id in (user.get("pinned_characters") or [])]
+        pin_order = {char_id: index for index, char_id in enumerate(pinned_ids)}
         all_characters.sort(
-            key=lambda char: (
-                0 if str(char.get("id")) in pin_order else 1,
-                pin_order.get(str(char.get("id")), len(pin_order)),
+            key=lambda character: (
+                0 if str(character.get("id")) in pin_order else 1,
+                pin_order.get(str(character.get("id")), len(pin_order)),
             )
         )
-
     return all_characters, user, see_page
 
 
@@ -237,13 +317,15 @@ async def answer_waifu_inline(client, inline_query, stripped_query: str) -> bool
     offset = _parse_inline_offset(getattr(inline_query, "offset", ""))
     all_characters, user, see_page = await _resolve_waifu_query(stripped_query)
     characters, next_offset = _paginate_waifu(all_characters, see_page, offset)
+    collection_query = _parse_collection_query(stripped_query)
+    media_field = _inline_media_field(stripped_query, collection_query)
 
     results = []
-    for character, caption, char_id in _waifu_card_payloads(characters, user):
-        result_id = f"{character.get('id', 'unknown')}_{time.time_ns()}"
+    for index, (character, caption, char_id) in enumerate(_waifu_card_payloads(characters, user), start=offset):
+        result_id = _inline_result_id(character, index)
         description = _waifu_description(character)
-        reply_markup = _collectors_markup(char_id)
-        if "vid_url" in character:
+        reply_markup = _collectors_markup(char_id, collection_query)
+        if media_field == "vid_url" and character.get("vid_url"):
             results.append(
                 _KVideo(
                     video_url=character["vid_url"],
@@ -261,7 +343,7 @@ async def answer_waifu_inline(client, inline_query, stripped_query: str) -> bool
                     reply_markup=reply_markup,
                 )
             )
-        elif "img_url" in character:
+        elif media_field == "img_url" and character.get("img_url"):
             results.append(
                 _KPhoto(
                     photo_url=character["img_url"],
@@ -292,14 +374,16 @@ async def inlinequery(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 
     all_characters, user, see_page = await _resolve_waifu_query(stripped_query)
     characters, next_offset = _paginate_waifu(all_characters, see_page, offset)
+    collection_query = _parse_collection_query(stripped_query)
+    media_field = _inline_media_field(stripped_query, collection_query)
 
     results = []
 
-    for character, caption, char_id in _waifu_card_payloads(characters, user):
-        result_id = f"{character.get('id', 'unknown')}_{time.time_ns()}"
+    for index, (character, caption, char_id) in enumerate(_waifu_card_payloads(characters, user), start=offset):
+        result_id = _inline_result_id(character, index)
         description = _waifu_description(character)
 
-        if "vid_url" in character:
+        if media_field == "vid_url" and character.get("vid_url"):
             results.append(
                 InlineQueryResultVideo(
                     id=result_id,
@@ -314,10 +398,10 @@ async def inlinequery(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                     description=description,
                     caption=caption,
                     parse_mode="HTML",
-                    reply_markup=InlineKeyboardMarkup([[_collectors_button(char_id)]]),
+                    reply_markup=_ptb_collectors_markup(char_id, collection_query),
                 )
             )
-        elif "img_url" in character:
+        elif media_field == "img_url" and character.get("img_url"):
             results.append(
                 InlineQueryResultPhoto(
                     id=result_id,
@@ -327,7 +411,7 @@ async def inlinequery(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                     description=description,
                     caption=caption,
                     parse_mode="HTML",
-                    reply_markup=InlineKeyboardMarkup([[_collectors_button(char_id)]]),
+                    reply_markup=_ptb_collectors_markup(char_id, collection_query),
                 )
             )
 

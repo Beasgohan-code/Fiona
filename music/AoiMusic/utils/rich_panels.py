@@ -144,10 +144,11 @@ def _rows(chat_id: int, videoid, elapsed: float, total_sec: float, playing: bool
         rich_button("ᴘʟᴀʏʟɪsᴛ", callback_data=f"add_playlist {videoid}", style="success", emoji="PLUS"),
         _autoplay_button(chat_id),
     )
-    # Row 4: Put the player menu first, followed by discovery.
+    # Row 4: Player menu, related songs, and a readable lyrics preview.
     rows += rich_button_row(
         rich_button("ᴍᴇɴᴜ", callback_data=f"PanelMarkup {videoid}|{chat_id}", style="primary", emoji="SLIDERS_EQ"),
         rich_button("sᴜɢɢᴇsᴛ", callback_data=f"GetSuggestions|{chat_id}", style="PRIMARY", emoji="SPARKLES_AI"),
+        rich_button("ʟʏʀɪᴄs", callback_data=f"NowLyrics|{chat_id}", style="PRIMARY", emoji="MUSIC_NOTE"),
     )
     # Keep the potentially destructive close action isolated on its own row.
     rows += rich_button_row(

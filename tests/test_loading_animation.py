@@ -133,15 +133,18 @@ class HandlerWiringTests(unittest.TestCase):
         match = re.search(r"async def guess\(.*?\Z", src, re.S)
         self.assertIsNotNone(match)
         body = match.group(0)
-        self.assertIn('== "summon"', body)
+        self.assertIn("is_summon = _is_summon_command(message.text)", body)
+        self.assertIn("if is_summon:", body)
         self.assertIn("loading_sequence(message)", body)
-        # the flash only runs once the bail-outs (blocked / cooldown / no active
-        # character / ran away) have answered — an instant error must not flash
+        # The flash only runs once the bail-outs (blocked / cooldown / no active
+        # character / ran away) have answered — an instant error must not flash.
         self.assertLess(body.index("loading_sequence(message)"), body.index("first_correct_guesses[chat_id] = user_id"))
         self.assertGreater(body.index("loading_sequence(message)"), body.index("ranaway"))
-        # /guess & friends must not flash: check is token-scoped, not handler-scoped
-        guard = body[: body.index("loading_sequence(message)")]
-        self.assertIn('lstrip("/").split("@")[0].lower() == "summon"', guard)
+        # The helper is token-scoped: /guess, /hunt, and non-command text stay instant.
+        helper = re.search(r"def _is_summon_command\(.*?(?=\n\n@|\Z)", src, re.S)
+        self.assertIsNotNone(helper)
+        self.assertIn('== "summon"', helper.group(0))
+        self.assertIn('startswith("/")', helper.group(0))
 
 
 if __name__ == "__main__":

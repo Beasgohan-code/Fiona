@@ -39,6 +39,13 @@ from aoiwaifu.unit import store_logic as _store_logic
 logger = logging.getLogger(__name__)
 
 
+def _is_summon_command(text) -> bool:
+    first_token = str(text or "").split()[:1]
+    if not first_token or not first_token[0].startswith("/"):
+        return False
+    return first_token[0][1:].split("@")[0].casefold() == "summon"
+
+
 @app.on_message(filters.command(["guess", "protecc", "collect", "grab", "hunt", "summon"]))
 async def guess(client: Client, message: Message):
     chat_id = message.chat.id
@@ -72,8 +79,8 @@ async def guess(client: Client, message: Message):
 
     # All bail-outs (blocked group / cooldown / no active character / ran away) answered.
     # Only a real /summon catch attempt gets the summon-style flash; /guess & co. stay instant.
-    first_token = (message.text or "").split()[:1]
-    if first_token and first_token[0].lstrip("/").split("@")[0].lower() == "summon":
+    is_summon = _is_summon_command(message.text)
+    if is_summon:
         await loading_sequence(message)
     guess_text = " ".join(message.command[1:]).lower() if len(message.command) > 1 else ""
     if "()" in guess_text or "&" in guess_text.lower():
@@ -187,8 +194,8 @@ async def guess(client: Client, message: Message):
         # caption is trusted pre-built HTML; translate text nodes only (never tags)
         catch_caption = tr_panel(caption, lang)
         media_url = char.get('img_url')
-        if media_url:
-            # Summon-style: post the caught character's media with the styled caption
+        if is_summon and media_url:
+            # /summon intentionally posts the artwork; /guess and /hunt stay text-only.
             await reply_media_panel(
                 message,
                 media_url=media_url,
@@ -196,7 +203,12 @@ async def guess(client: Client, message: Message):
                 reply_markup=keyboard,
             )
         else:
-            await reply_panel(message, premium_text(catch_caption), parse_mode=enums.ParseMode.HTML, reply_markup=keyboard)
+            await reply_panel(
+                message,
+                premium_text(catch_caption),
+                parse_mode=enums.ParseMode.HTML,
+                reply_markup=keyboard,
+            )
     else:
         message_id = last_characters[chat_id].get("message_id")
         incorrect_body = t("guess_incorrect", lang).strip()
