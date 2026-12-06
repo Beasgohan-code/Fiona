@@ -138,14 +138,8 @@ async def _autoplay_panel(client, message: Message, _):
         arg = message.command[1].strip().lower()
         if arg in ("on", "enable", "enabled", "yes", "true", "1"):
             await autoplay_on(chat_id)
-            from AoiMusic.utils.autoplay import schedule_autoplay_prefetch
-
-            schedule_autoplay_prefetch(chat_id)
         elif arg in ("off", "disable", "disabled", "no", "false", "0"):
             await autoplay_off(chat_id)
-            from AoiMusic.utils.autoplay import cancel_autoplay_prefetch
-
-            cancel_autoplay_prefetch(chat_id)
 
     enabled = await is_autoplay(chat_id)
     html, kb = _build_autoplay_view(chat_id, enabled)
@@ -164,14 +158,8 @@ async def autoplay_toggle_cb(client, CallbackQuery: CallbackQuery, _):
         new_state = not await is_autoplay(chat_id)
         if new_state:
             await autoplay_on(chat_id)
-            from AoiMusic.utils.autoplay import schedule_autoplay_prefetch
-
-            schedule_autoplay_prefetch(chat_id)
         else:
             await autoplay_off(chat_id)
-            from AoiMusic.utils.autoplay import cancel_autoplay_prefetch
-
-            cancel_autoplay_prefetch(chat_id)
     except Exception as exc:
         LOGGER(__name__).warning("autoplay_toggle_cb failed for %s: %s", chat_id, exc)
         try:

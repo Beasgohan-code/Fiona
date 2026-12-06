@@ -21,7 +21,6 @@ from aoiwaifu import app, user_collection
 from aoiwaifu.admin.blocklist import is_user_blocklisted
 from aoiwaifu.config import WAIFU_JACKPOT_IMAGE
 from aoiwaifu.unit.aoi_lang import get_effective_lang, tr, tr_panel
-from aoiwaifu.unit.lucky_hour import lucky_multiplier, lucky_hour_label
 from aoiwaifu.unit.rich_ui import (
     edit_panel,
     premium_button,
@@ -42,6 +41,10 @@ JACKPOT_MULTIPLIER = 5
 JACKPOT_IMAGE_URL = WAIFU_JACKPOT_IMAGE
 
 _rng = random.SystemRandom()
+
+
+def _today_utc() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
 
 def _until_midnight_utc(now: datetime) -> tuple[int, int]:
@@ -71,24 +74,21 @@ def _plays_dots(plays_left: int) -> str:
     return "●" * used + "○" * max(0, plays_left)
 
 
-def _result_card(first_name: str, dice: list[int], payout: int, jackpot: bool, balance: int, plays_left: int, *,
-                 lucky_mult: int = 1, now: datetime | None = None):
+def _result_card(first_name: str, dice: list[int], payout: int, jackpot: bool, balance: int, plays_left: int):
     score = sum(dice)
     first = html.escape(first_name or "Collector")
     dice_row = "    ".join(f"🎲 <b>{face}</b>" for face in dice)
     bar, pct = _score_meter(score)
-    lucky_note = f"\n🍀 <i>Lucky Hour ×{lucky_mult} was active!</i>" if lucky_mult > 1 else ""
-    shown_multiplier = f" × {lucky_mult}" if lucky_mult > 1 else ""
     if jackpot:
         outcome = (
             f"🎉 <b>{first}, JACKPOT!</b>\n"
-            f"🏆 <b>Payout:</b> <code>+{payout:,} coins</code>{lucky_note}"
+            f"🏆 <b>Payout:</b> <code>+{payout:,} coins</code>"
         )
     else:
         away = JACKPOT_MIN_SCORE - score
         outcome = (
             f"💫 <b>Nice roll, {first}!</b>\n"
-            f"💸 <b>Payout:</b> {JACKPOT_MULTIPLIER} × <code>{score}</code>{shown_multiplier} = <code>+{payout:,} coins</code>{lucky_note}\n"
+            f"💸 <b>Payout:</b> {JACKPOT_MULTIPLIER} × <code>{score}</code> = <code>+{payout:,} coins</code>\n"
             f"🔥 <b>{away} away</b> from the {JACKPOT_REWARD:,}-coin jackpot!"
         )
     body = "\n\n".join((
@@ -96,7 +96,7 @@ def _result_card(first_name: str, dice: list[int], payout: int, jackpot: bool, b
         f"<b>{sans_bold('SCORE')}</b>  <code>{score}</code>\n{bar} <code>{pct}%</code>",
         outcome,
         f"💰 Wallet: <code>{balance:,}</code>\n🎯 Plays: {_plays_dots(plays_left)} <code>{plays_left} left</code>",
-        _rules_line() + f"\n🍀 <i>Today's Lucky Hour (×2): {lucky_hour_label(now)}</i>",
+        _rules_line(),
     ))
     return rich_card(sans_bold("JACKPOT"), body, "🎰")
 
@@ -105,7 +105,7 @@ def _limit_card(now: datetime):
     hours, minutes = _until_midnight_utc(now)
     body = "\n\n".join((
         rich_quote(f"🕓 Daily limit reached: <code>{JACKPOT_DAILY_LIMIT} / {JACKPOT_DAILY_LIMIT}</code> plays used.\nNext jackpot unlocks in <b>{hours}h {minutes}m</b> (00:00 UTC)."),
-        _rules_line() + f"\n🍀 <i>Today's Lucky Hour (×2): {lucky_hour_label(now)}</i>",
+        _rules_line(),
     ))
     return rich_card(sans_bold("JACKPOT"), body, "⏳")
 
@@ -150,7 +150,7 @@ async def _attempt_roll(user_id: int, first_name: str):
     """Advance one play atomically; returns (panel_text, plays_left) or a limit panel."""
     uid = int(user_id)
     now = datetime.now(timezone.utc)
-    today = now.date().isoformat()
+    today = _today_utc()
     await user_collection.update_one(
         {"id": uid}, {"$setOnInsert": {"id": uid, "balance": 0}}, upsert=True
     )
@@ -164,15 +164,14 @@ async def _attempt_roll(user_id: int, first_name: str):
     dice = [_rng.randint(1, 6) for _ in range(3)]
     score = sum(dice)
     jackpot = score >= JACKPOT_MIN_SCORE
-    lucky_mult = lucky_multiplier(now)
-    payout = (JACKPOT_REWARD if jackpot else score * JACKPOT_MULTIPLIER) * lucky_mult
+    payout = JACKPOT_REWARD if jackpot else score * JACKPOT_MULTIPLIER
     new_plays = plays + 1
     if plays == 0:
         claim_filter = {
             "id": uid,
             "$or": [
-                {"jackpot_date": {"$lt": today}},
-                {"jackpot_date": None},
+                {"jackpot_date": {"$ne": today}},
+                {"jackpot_date": {"$exists": False}},
             ],
         }
     else:
@@ -198,7 +197,7 @@ async def _attempt_roll(user_id: int, first_name: str):
         )
     balance = int(updated.get("balance", 0) or 0)
     plays_left = JACKPOT_DAILY_LIMIT - new_plays
-    return _result_card(first_name, dice, payout, jackpot, balance, plays_left, lucky_mult=lucky_mult, now=now), plays_left, payout
+    return _result_card(first_name, dice, payout, jackpot, balance, plays_left), plays_left, payout
 
 
 @app.on_message(filters.command(["jackpot"]))

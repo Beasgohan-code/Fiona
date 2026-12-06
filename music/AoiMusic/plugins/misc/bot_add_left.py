@@ -27,10 +27,8 @@ def _group_event_text(message: Message, *, added: bool, actor: str, members: int
 
 
 async def _event_destinations():
-    """Send lifecycle events to configured log rooms and owner DMs."""
-    from config import OWNER_ID as MUSIC_OWNER_IDS
-    from aoiwaifu import GLOG, OWNER_ID as WAIFU_OWNER_ID
-    from aoiwaifu.unit.event_logger import configured_owner_ids
+    """Always include Waifu GLOG; include Music LOGGER_ID when its log switch is on."""
+    from aoiwaifu import GLOG
 
     destinations = [GLOG]
     try:
@@ -38,10 +36,9 @@ async def _event_destinations():
             destinations.append(LOGGER_ID)
     except Exception as exc:
         LOGGER("Nyxa.GroupEvents").warning(
-            "Could not read Music log setting (%s); still sending to configured destinations.",
+            "Could not read Music log setting (%s); still sending to GLOG.",
             type(exc).__name__,
         )
-    destinations.extend(configured_owner_ids(WAIFU_OWNER_ID, MUSIC_OWNER_IDS))
     return destinations
 
 

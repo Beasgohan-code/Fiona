@@ -427,23 +427,11 @@ async def is_active_chat(chat_id: int) -> bool:
 async def add_active_chat(chat_id: int):
     if chat_id not in active:
         active.append(chat_id)
-        try:
-            from AoiMusic.utils.stream.persistence import schedule_queue_persist
-
-            schedule_queue_persist(chat_id)
-        except Exception:
-            pass
 
 
 async def remove_active_chat(chat_id: int):
     if chat_id in active:
         active.remove(chat_id)
-        try:
-            from AoiMusic.utils.stream.persistence import schedule_queue_persist
-
-            schedule_queue_persist(chat_id)
-        except Exception:
-            pass
 
 
 # Active Video Chats

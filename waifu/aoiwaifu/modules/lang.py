@@ -14,7 +14,6 @@ from aoiwaifu.unit.rich_ui import (
 )
 import html
 import json
-import logging
 from pyrogram import Client, filters, enums
 try:
     from pyrogram.enums import ChatMemberStatus
@@ -47,7 +46,6 @@ from aoiwaifu.unit.aoi_lang import (
 )
 from aoiwaifu.modules.start import generate_start_message
 
-logger = logging.getLogger(__name__)
 
 
 async def is_group_admin_or_owner(client: Client, chat_id: int, user_id: int) -> bool:
@@ -189,22 +187,13 @@ async def open_group_settings_callback(client: Client, query: CallbackQuery):
 @app.on_callback_query(filters.regex(r"^set_dm_lang:([a-z]{2})(?::(start|menu))?$"))
 async def set_dm_lang_callback(client: Client, query: CallbackQuery):
     lang_code = query.matches[0].group(1)
-    menu_mode = query.matches[0].group(2)
     user_id = query.from_user.id if query.from_user else (query.message.chat.id if query.message and query.message.chat else 0)
 
     new_lang = await set_user_lang(user_id, lang_code)
     confirm_msg = t("lang_updated_dm", new_lang, lang_label=get_lang_label(new_lang))
     await query.answer(confirm_msg, show_alert=False)
 
-    if menu_mode == "menu":
-        try:
-            from AoiMusic.plugins.bot.home import render_unified_home
-
-            await render_unified_home(query.message, new_lang)
-            return
-        except Exception as exc:
-            logger.warning("Could not return to unified home after language change (%s).", type(exc).__name__)
-    # First-start collection prompts still return to the localized collection start screen.
+    # After choosing language on first /start (or from start menu), display the localized Start Home screen!
     caption, buttons = await generate_start_message(client, query.message, lang=new_lang)
     markup = InlineKeyboardMarkup(buttons)
     await edit_panel(query.message, premium_text(caption), reply_markup=markup)

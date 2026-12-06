@@ -20,8 +20,6 @@ HELP_DATA = {
             "• `/wishlist [id]` (alias `/wish`) — View your wishlist or add a catalog character; `/unwish <id>` removes one\n"
             "• `/pincharacter <id>` / `/unpincharacter <id>` / `/pinnedcharacters` — Manage pinned collection characters; `/pinnedcharacters` includes one-tap unpin buttons (aliases: `/hpin`, `/hunpin`, `/pinlist`)\n"
             "• `/collectionvalue` — Estimate the market value of your collection\n"
-            "• `/milestones` — Claim coin rewards for collecting 10, 50, 100, or 500 unique characters\n"
-            "• `/fuse <character_id>` — Review exchanging 3 copies for one random catalog character of the next rarity; `/fuse <character_id> confirm` completes it\n"
             "• Group-message pinning uses the separate admin commands `/pin` and `/unpin`."
         ),
     },
@@ -42,14 +40,10 @@ HELP_DATA = {
         "HELP": (
             "Manage your coins and rewards:\n\n"
             "• `/balance` or `/bal` — Check your Coins & Stars\n"
-            "• `/dailygift` or `/daily` — Claim your daily coin reward and build a streak; premium tiers earn bonus coins\n"
-            "• `/quests` — Use /spin, /hclaim, and /sell on the same UTC day, then claim 500 coins\n"
-            "• `/bank` — Move coins between your wallet and the bank; earn 5% simple interest at UTC midnight\n"
-            "• `/flip <amount>` — Bet at least 10 coins on heads; a win pays 1.8× your bet\n"
+            "• `/dailygift` or `/daily` — Claim your daily coin reward and build a streak\n"
             "• `/streak` — View your current and longest daily reward streak\n"
             "• `/spin` — Claim one 24-hour coin spin\n"
-            "• `/jackpot` — Roll 3 jackpot dice: score 16+ for a 2,000-coin jackpot, otherwise win 5× your dice score (2 plays per UTC day)\n"
-            "• Lucky Hour — /spin and /jackpot cards show today's UTC hour when those payouts double\n"
+            "• `/jackpot` — Roll 3 jackpot dice: score 16+ (6-6-4 or better) for a 2,000-coin jackpot, otherwise win 5× your dice score (2 plays per day)\n"
             "• `/sets` — Collection sets: view per-anime completion, finish a set for 2,500 coins & a permanent badge\n"
             "• `/weekly` — Claim your weekly coin reward\n"
             "• `/bio` — Put Nyxa's @username in your Telegram bio, run `/bio`: one-time +8 ⭐ + 20,000 💰\n"
@@ -58,7 +52,7 @@ HELP_DATA = {
             "• `/shop` — Buy characters with coins\n"
             "• `/sell <character_id>` — Sell one extra copy while keeping your last copy safe\n"
             "• `/sellall` — Preview duplicate-sale value; `/sellall confirm` sells duplicates only\n"
-            "• `/hclaim` or `/claim` — Claim your daily character in the configured claim group. After 25 claims without a high rarity, the next draw uses any available enabled high-rarity pool."
+            "• `/hclaim` or `/claim` — Claim your daily character (in the claim group set by the owner)"
         ),
     },
     "store": {
@@ -72,12 +66,11 @@ HELP_DATA = {
             "• `/skipticket <1|2|3>` — Reset your `/daily` cooldown, load a Bomb Shield, or load a Steal Shield (uses a Skip Ticket)\n"
             "• `/pinfo` — Check your premium membership and tier\n"
             "• `/buypremium` — Buy premium with Telegram ⭐ (Silver 60 · Gold 120 · Diamond 240 per 30 days)\n"
-            "• Welcome trial — First-time collectors get 24 hours of Silver Premium when they open `/waifu` in DM. No auto-renewal.\n"
             "• Premium\n"
             "  – 🎁 Every tier: free store items\n"
-            "  – 🥈 Silver: 2× daily claims, high-rarity claims only (2× weight), +10% daily/weekly/spin coins\n"
-            "  – 🥇 Gold: 3× daily claims, high-rarity claims only (3× weight), +25% daily/weekly/spin coins\n"
-            "  – 💎 Diamond: 4× daily claims, high-rarity claims only (4× weight), +50% daily/weekly/spin coins\n"
+            "  – 🥈 Silver: 2× daily claims, high-rarity claims only (2× weight), +10% spin/weekly coins\n"
+            "  – 🥇 Gold: 3× daily claims, high-rarity claims only (3× weight), +25% spin/weekly coins\n"
+            "  – 💎 Diamond: 4× daily claims, high-rarity claims only (4× weight), +50% spin/weekly coins\n"
             "  – Terms stack; your higher tier is kept. Owners grant with `/premium`"
         ),
     },
@@ -88,9 +81,7 @@ HELP_DATA = {
             "• `/trade <your_char_id> <their_char_id>` — Reply to a user to propose a trade\n"
             "• `/gift <char_id>` — Reply to a user to gift a character (the confirmation card in chat turns into the gift card, and the receiver gets a DM)\n"
             "• `/redeem <code>` — Redeem a character code\n"
-            "• `/history` — See your last 10 recorded trades in DM; gifts are not logged\n"
-            "• `/refer` — Invite friends and earn 25 ⭐ + 1,000 💰 per referral\n"
-            "• `/reftop` — See the top 10 referrers"
+            "• `/refer` — Invite friends and earn 25 ⭐ + 1,000 💰 per referral"
         ),
     },
     "auction": {

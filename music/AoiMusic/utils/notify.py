@@ -3,6 +3,7 @@
 # Uses lazy imports to avoid circular dependency issues.
 #
 
+import asyncio
 import html
 import logging
 import time
@@ -11,7 +12,6 @@ from functools import wraps
 from pyrogram.enums import ParseMode
 
 _TAG = "ErrorNotifier"
-log = logging.getLogger(_TAG)
 
 # Dedup window: same error message won't be re-sent within this many seconds.
 _dedup: dict[str, float] = {}
@@ -63,41 +63,16 @@ async def notify_owner(tag: str, error: Exception, context: str = ""):
 
         from AoiMusic.utils.rich_msg import send_note
 
-        owner_ids = OWNER_ID if isinstance(OWNER_ID, (list, tuple, set)) else (OWNER_ID,)
-        delivered = False
-        for owner_id in owner_ids:
+        for owner_id in OWNER_ID:
             try:
-                owner_id = int(owner_id)
-                if owner_id <= 0:
-                    continue
-                try:
-                    mid = await send_note(owner_id, msg, heading=f"ᴇʀʀᴏʀ · {tag}")
-                except Exception as exc:
-                    log.warning(
-                        "Rich owner notification failed for %s (%s); trying plain HTML.",
-                        owner_id,
-                        type(exc).__name__,
-                    )
-                    mid = None
-                if mid:
-                    delivered = True
-                    continue
-                try:
+                mid = await send_note(owner_id, msg, heading=f"ᴇʀʀᴏʀ · {tag}")
+                if not mid:
                     await app.send_message(owner_id, msg, parse_mode=ParseMode.HTML)
-                    delivered = True
-                except Exception as exc:
-                    log.warning(
-                        "Could not DM error notification to owner %s (%s).",
-                        owner_id,
-                        type(exc).__name__,
-                    )
-            except (TypeError, ValueError) as exc:
-                log.warning("Skipping invalid configured OWNER_ID (%s).", type(exc).__name__)
-        if not delivered:
-            _dedup.pop(dedup_key, None)
-    except Exception as exc:
-        # Never let notification failure break the bot, but make it observable.
-        log.warning("Owner error notification could not be prepared (%s).", type(exc).__name__)
+            except Exception:
+                pass
+    except Exception:
+        # Never let notification failure break the bot
+        pass
 
 
 def notify_on_error(tag: str, context: str = ""):

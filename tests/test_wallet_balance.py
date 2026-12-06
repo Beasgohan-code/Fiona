@@ -1,5 +1,5 @@
-"""Pin the /balance wallet upgrade: exchange/bio hints, safe action buttons,
-and idempotent durable /pay transfers."""
+"""Pin the /balance wallet upgrade: exchange hint, bio-bonus hint, safe
+action buttons with owner gate, and the /pay rollback."""
 import unittest
 from pathlib import Path
 
@@ -62,21 +62,22 @@ class WalletPanelTests(unittest.TestCase):
         self.assertNotIn("rich_quote", fn_body)
 
 
-class PayTransferTests(unittest.TestCase):
+class PayRollbackTests(unittest.TestCase):
     def setUp(self):
         self.src = BALANCE_SRC.read_text(encoding="utf-8")
 
-    def test_pay_uses_a_stable_durable_transfer_key(self):
+    def test_recipient_credit_has_rollback(self):
         body = _fn(self.src, "pay")
-        self.assertIn("_store_economy.create_wallet_transfer", body)
-        self.assertIn('f"pay:{sender_id}:{int(message.chat.id)}:{int(message.id)}"', body)
-        self.assertNotIn("Pay rollback", body)
+        self.assertIn("Pay rollback", body)
+        rollback = body.index("Pay rollback")
+        section = body[rollback:rollback + 500]
+        # Rollback re-credits the sender.
+        self.assertIn('"id": sender_id', section)
+        self.assertIn('"$inc": {"balance": amount}', section)
 
-    def test_uncertain_transfer_is_left_for_recovery_not_submitted_twice(self):
+    def test_rollback_failure_is_logged_critically(self):
         body = _fn(self.src, "pay")
-        self.assertIn("Payment %s remains pending", body)
-        self.assertIn("do not submit it again", body)
-        self.assertIn("pay_in_flight.discard(sender_id)", body)
+        self.assertIn("Pay rollback FAILED", body)
 
 
 if __name__ == "__main__":

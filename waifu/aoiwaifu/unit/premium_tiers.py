@@ -2,7 +2,7 @@
 
 Three tiers: ``silver`` < ``gold`` < ``diamond``. Everything tier-related
 (pricing in Telegram Stars, daily-claim quota, high-rarity-only claims,
-daily/weekly/spin coin boosts, panel copy) is defined here so handlers, the
+spin/weekly coin boosts, panel copy) is defined here so handlers, the
 owner panel and the purchase flow agree on the numbers.
 
 Premium members draw /hclaim characters from high-rarity rarities only
@@ -26,7 +26,7 @@ TIERS = {
         "stars": 60,          # 30-day price in Telegram Stars
         "claims": 2,          # daily /hclaim quota
         "odds": 2.0,          # high-rarity claim weight multiplier
-        "coin_boost": 0.10,   # +10% coins on daily, weekly and spin payouts
+        "coin_boost": 0.10,   # +10% coins on spin & weekly payouts
     },
     "gold": {
         "rank": 2,
@@ -122,7 +122,7 @@ def perk_lines(tier) -> str:
         f"🎲 <b>{claims}× daily claims</b> — /hclaim up to {claims} times per day\n"
         "🌟 <b>High rarity claims only</b> — /hclaim draws from Legendary, Mythic, Celestial, Luxury, Limited & Special rarities\n"
         f"🍀 <b>{odds:g}× high-rarity odds</b> — boosted weighting inside the high-rarity pool\n"
-        f"💰 <b>+{boost}% coins</b> — boosted daily, weekly and spin payouts"
+        f"💰 <b>+{boost}% coins</b> — boosted spin and weekly coin payouts"
     )
 
 

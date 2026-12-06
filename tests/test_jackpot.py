@@ -43,8 +43,7 @@ class JackpotTests(unittest.TestCase):
     def test_daily_claim_is_atomic_and_race_guarded(self):
         self.assertIn("find_one_and_update", self.source)
         self.assertIn("return_document=ReturnDocument.AFTER", self.source)
-        self.assertIn('{"jackpot_date": {"$lt": today}}', self.source)
-        self.assertIn('{"jackpot_date": None}', self.source)
+        self.assertIn("{\"jackpot_date\": {\"$exists\": False}}", self.source)
         self.assertIn("\"jackpot_date\": today, \"jackpot_count\": plays", self.source)
 
     def test_helper_scripts_exposed_in_menu_and_help(self):

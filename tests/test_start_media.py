@@ -7,7 +7,6 @@ ROOT = Path(__file__).resolve().parents[1]
 START_FILE = ROOT / "waifu/aoiwaifu/modules/start.py"
 MUSIC_START_FILE = ROOT / "music/AoiMusic/plugins/bot/start.py"
 EN_STRINGS = ROOT / "music/strings/langs/en.yml"
-START_MENU_FILE = ROOT / "music/AoiMusic/utils/inline/start.py"
 
 
 def load_media_kind():
@@ -36,19 +35,6 @@ class StartMediaTests(unittest.TestCase):
         self.assertNotIn("Summon Me", strings)
         self.assertNotIn("Open character collection", start_source)
         self.assertNotIn("?start=waifu", start_source)
-
-    def test_restored_home_copy_is_readable_and_matches_the_menu(self):
-        strings = EN_STRINGS.read_text(encoding="utf-8")
-        start_line = next(line for line in strings.splitlines() if line.startswith("start_1 "))
-        menu_source = START_MENU_FILE.read_text(encoding="utf-8")
-        self.assertIn("<b>Hi! I'm {0}</b>", start_line)
-        self.assertIn("Use the buttons below for Music, Collection, Wallet, Help, Settings, and Privacy.", start_line)
-        for action in ("music", "collection", "wallet", "help", "settings", "privacy"):
-            with self.subTest(action=action):
-                self.assertIn(f"callback_data=\"nyxa:home:{action}\"", menu_source)
-        self.assertIn('S_B_3 : "Support"', strings)
-        self.assertIn('S_B_4 : "Updates"', strings)
-        self.assertIn('S_B_8 : "Commands"', strings)
 
     def test_failed_remote_media_send_has_local_and_text_fallbacks(self):
         tree = ast.parse(START_FILE.read_text(encoding="utf-8"))

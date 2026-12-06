@@ -64,25 +64,6 @@ DEFAULT_CLAIM_WEIGHTS = {
 claim_rarity_weights = dict(DEFAULT_CLAIM_WEIGHTS)
 _claim_weights_loaded = False
 
-# After this many consecutive non-high claims, use the premium rarity pool
-# on the next draw when available. Keep pity ready if that pool is empty.
-PITY_LIMIT = 25
-
-
-def _pity_progress(value) -> int:
-    try:
-        return max(0, min(PITY_LIMIT, int(value or 0)))
-    except (TypeError, ValueError, OverflowError):
-        return 0
-
-
-def _pity_status(progress: int, triggered: bool = False) -> str:
-    if triggered:
-        return "🍀 <b>Pity triggered:</b> high-rarity character awarded!"
-    if progress >= PITY_LIMIT:
-        return "🍀 <b>Pity ready:</b> your next draw prioritizes any enabled high rarity."
-    return f"🍀 <b>Pity</b> <code>{progress}/{PITY_LIMIT}</code>"
-
 
 async def _get_claim_gate():
     """(configured chat_id, title, source) for the claim group gate.
@@ -368,45 +349,37 @@ async def mclaim(_, message: t_types.Message):
         tier = await _store_db.get_premium_tier(user_id)
         premium = tier is not None
         now_utc = datetime.utcnow()
-        today_str = now_utc.date().isoformat()
-        next_reset = now_utc.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
-        claim_day = user_data.get('daily_claim_date')
-        legacy_claimed_at = user_data.get('last_daily_reward')
-        if claim_day is None and isinstance(legacy_claimed_at, datetime):
-            claim_day = legacy_claimed_at.date().isoformat()
-        claims_today = int(user_data.get('daily_claim_count', 0) or 0) if claim_day == today_str else 0
+        last_claimed_date = user_data.get('last_daily_reward')
+        same_day = bool(last_claimed_date and hasattr(last_claimed_date, 'date') and last_claimed_date.date() == now_utc.date())
+        claims_today = int(user_data.get('daily_claim_count', 0) or 0) if same_day else 0
         max_claims = _premium_tiers.claim_allowance(tier) if tier else 1
-        previous_pity = user_data.get('pity_count')
-        pity = _pity_progress(previous_pity)
         if claims_today >= max_claims:
-            formatted_time = await format_time_delta(next_reset - now_utc)
+            remaining_time = timedelta(days=1) - (now_utc - last_claimed_date)
+            formatted_time = await format_time_delta(remaining_time)
             if premium:
                 extra = f'\n<i>{_premium_tiers.tier_label(tier)} premium daily quota used ({claims_today}/{max_claims}).</i>'
             else:
                 extra = f'\n<i>Free quota used ({claims_today}/{max_claims}). 👑 Premium members claim more per day — /pinfo.</i>'
-            body = f"Your next daily claim unlocks in <code>{html.escape(formatted_time)}</code>.{extra}"
-            if not premium or pity:
-                body += f"\n{_pity_status(pity)}"
-            return await reply_panel(message, premium_text(rich_card('Claim already collected', body, '⏳')), parse_mode='html')
-        pity_ready = pity >= PITY_LIMIT
-        unique_characters = await get_unique_characters(
-            user_id, high_boost=(_premium_tiers.odds_boost(tier) if tier else 1.0), high_only=premium or pity_ready,
-        )
+            return await reply_panel(message,
+                premium_text(rich_card('Claim already collected', f"Your next daily claim unlocks in <code>{html.escape(formatted_time)}</code>.{extra}", '⏳')),
+                parse_mode='html',
+            )
+        unique_characters = await get_unique_characters(user_id, high_boost=(_premium_tiers.odds_boost(tier) if tier else 1.0), high_only=bool(tier))
         if not unique_characters:
             return await reply_panel(message,
                 premium_text(rich_card('No claim available', 'There are no eligible characters right now. Please try again later.', '🚫')),
                 parse_mode='html',
             )
-        any_high = any(is_high_rarity(c.get('rarity', '')) for c in unique_characters)
-        new_pity = 0 if any_high else min(PITY_LIMIT, pity + 1)
         total_claimed = int(user_data.get('daily_claim_total', 0) or 0) + len(unique_characters)
-        # The grant, quota and pity update happen together. Matching the pity
-        # snapshot prevents an overlapping draw from losing a reset/increment.
-        claim_set = {'daily_claim_date': today_str, 'last_daily_reward': now_utc, 'pity_count': new_pity}
+        # Atomic claim + grant: quota gate and character push happen in ONE
+        # conditional write, so a concurrent /hclaim can never exceed the
+        # daily quota or grant characters without consuming a claim.
+        today_str = datetime.utcnow().strftime('%Y-%m-%d')
+        claim_set = {'daily_claim_date': today_str, 'last_daily_reward': datetime.utcnow()}
         claim_push = {'$push': {'characters': {'$each': unique_characters}}}
         # Same UTC day: increment the counter only while under the quota.
         same_day_gate = await user_collection.update_one(
-            {'id': user_id, 'daily_claim_date': today_str, 'daily_claim_count': {'$lt': max_claims}, 'pity_count': previous_pity},
+            {'id': user_id, 'daily_claim_date': today_str, 'daily_claim_count': {'$lt': max_claims}},
             {**claim_push, '$set': claim_set,
              '$inc': {'daily_claim_count': 1, 'daily_claim_total': len(unique_characters)}},
         )
@@ -415,14 +388,18 @@ async def mclaim(_, message: t_types.Message):
         else:
             # New day / missing stamp (or explicit null): reset the counter to 1.
             rollover_gate = await user_collection.update_one(
-                {'id': user_id, 'pity_count': previous_pity,
-                 '$or': [{'daily_claim_date': {'$lt': today_str}}, {'daily_claim_date': None}]},
+                {'id': user_id, '$or': [{'daily_claim_date': {'$ne': today_str}}, {'daily_claim_date': None}]},
                 {**claim_push, '$set': {**claim_set, 'daily_claim_count': 1},
                  '$inc': {'daily_claim_total': len(unique_characters)}},
             )
             claimed_ok = bool(rollover_gate.matched_count)
         if not claimed_ok:
-            return await reply_notice(message, tr('Your claim state changed. Run /hclaim to check your remaining claims.', lang))
+            remaining_time = timedelta(days=1) - (datetime.utcnow() - datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0))
+            formatted_time = await format_time_delta(remaining_time)
+            return await reply_panel(message,
+                premium_text(rich_card('Claim already collected', f"Your next daily claim unlocks in <code>{html.escape(formatted_time)}</code>.", '⏳')),
+                parse_mode='html',
+            )
         set_line = None
         try:
             post_claim = list(user_data.get('characters') or []) + list(unique_characters)
@@ -430,7 +407,6 @@ async def mclaim(_, message: t_types.Message):
             set_line = await apply_set_completion(int(user_id), post_claim, claimed_anime)
         except Exception as exc:
             logger.warning('set completion check failed: %s', exc)
-        pity_line = _pity_status(new_pity, triggered=not premium and pity_ready and any_high) if not premium or new_pity else ''
         for character in unique_characters:
             premium_badge = (f'👑 {_premium_tiers.tier_label(tier)}' if premium else '⭐ Free')
             next_line = ('Your next claim unlocks tomorrow.'
@@ -446,7 +422,6 @@ async def mclaim(_, message: t_types.Message):
                 extra_lines=[
                     f"{premium_badge} · <b>Claims today</b> <code>{claims_today + 1}/{max_claims}</code> · ❖ <b>Total claimed</b> <code>{total_claimed}</code>",
                     *([set_line] if set_line else []),
-                    *([pity_line] if pity_line else []),
                 ],
                 footer=f"<i>Congratulations, {mention}! {next_line}</i>",
             ))

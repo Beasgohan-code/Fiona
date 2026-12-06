@@ -2,7 +2,6 @@ import ast
 import asyncio
 import html
 import logging
-import types
 import unittest
 from pathlib import Path
 from typing import Any
@@ -12,18 +11,6 @@ EVENT_LOGGER_FILE = ROOT / "waifu/aoiwaifu/unit/event_logger.py"
 TREE = ast.parse(EVENT_LOGGER_FILE.read_text(encoding="utf-8"))
 NAMESPACE = {"html": html, "logging": logging, "Any": Any}
 exec(compile(TREE, str(EVENT_LOGGER_FILE), "exec"), NAMESPACE)
-
-MERGED_TREE = ast.parse((ROOT / "merged.py").read_text(encoding="utf-8"))
-MERGED_HELPERS = ast.Module(
-    body=[
-        node for node in MERGED_TREE.body
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-        and node.name in {"_configured_owner_ids", "_event_log_destinations"}
-    ],
-    type_ignores=[],
-)
-MERGED_NAMESPACE = {}
-exec(compile(MERGED_HELPERS, "merged.py:log helpers", "exec"), MERGED_NAMESPACE)
 
 
 class EventLoggerTests(unittest.TestCase):
@@ -39,21 +26,6 @@ class EventLoggerTests(unittest.TestCase):
         self.assertIn("@name_test", rendered)
         self.assertIn("<code>73</code>", rendered)
         self.assertNotIn("<Nyxa>", rendered)
-
-    def test_owner_ids_are_normalized_deduplicated_and_fail_closed(self):
-        self.assertEqual(
-            NAMESPACE["configured_owner_ids"](123, ["0", "456", "123", "-7", "bad"]),
-            [123, 456],
-        )
-        self.assertEqual(NAMESPACE["configured_owner_ids"]("invalid", None), [])
-
-    def test_lifecycle_destinations_include_owner_dms_without_duplicates(self):
-        waifu = types.SimpleNamespace(GLOG="-10055", OWNER_ID=123)
-        music = types.SimpleNamespace(LOGGER_ID=-10066, OWNER_ID=[123, 456])
-        self.assertEqual(
-            MERGED_NAMESPACE["_event_log_destinations"](waifu, music),
-            [-10055, -10066, 123, 456],
-        )
 
     def test_log_sender_normalizes_numeric_chat_ids_and_survives_api_errors(self):
         class Client:
@@ -73,7 +45,6 @@ class EventLoggerTests(unittest.TestCase):
             )
             self.assertEqual(client.sent[0]["chat_id"], -100123)
             self.assertTrue(client.sent[0]["disable_web_page_preview"])
-            self.assertEqual(client.sent[0]["parse_mode"], "html")
             await NAMESPACE["send_event_logs"](
                 client, ["-100123", -100123, "@logchat", "@logchat"], "event"
             )
@@ -103,10 +74,9 @@ class EventLoggerTests(unittest.TestCase):
         self.assertIn("Nyxa added to a group", music_handler)
         self.assertIn("Nyxa left a group", music_handler)
         merged = (ROOT / "merged.py").read_text(encoding="utf-8")
-        self.assertGreaterEqual(merged.count("_event_log_destinations(aoiwaifu, config)"), 2)
+        self.assertIn("[aoiwaifu.GLOG, config.LOGGER_ID]", merged)
         self.assertIn("GLOG", music_handler)
         self.assertIn("LOGGER_ID", music_handler)
-        self.assertIn("configured_owner_ids", music_handler)
         self.assertIn('"active": False', waifu_handler)
         self.assertNotIn("send_log_message(GLOG", waifu_handler)
         self.assertIn("mark_group_active(message.chat)", music_handler)

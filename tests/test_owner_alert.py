@@ -108,11 +108,9 @@ class OwnerAlertBehaviorTests(unittest.TestCase):
 
 
 class OwnerAlertWiringTests(unittest.TestCase):
-    def test_pay_uses_durable_transfer_and_avoids_unsafe_duplicate_retry(self):
-        self.assertIn("_store_economy.create_wallet_transfer", BALANCE_SRC)
-        self.assertIn("Payment %s remains pending", BALANCE_SRC)
-        self.assertIn("do not submit it again", BALANCE_SRC)
-        self.assertNotIn('"pay-rollback-failed"', BALANCE_SRC)
+    def test_pay_rollback_failure_alerts_owner(self):
+        self.assertIn("from aoiwaifu.unit.owner_alert import notify_owner_alert", BALANCE_SRC)
+        self.assertIn('"pay-rollback-failed"', BALANCE_SRC)
 
     def test_bomb_and_steal_rollback_failures_alert_owner(self):
         self.assertIn('"bomb-rollback-failed"', MARKET_SRC)

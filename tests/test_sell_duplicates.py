@@ -71,7 +71,7 @@ class SellDuplicateCharacterTests(unittest.TestCase):
         self.assertIn('filters.command("sellall")', source)
         self.assertIn('args[1].casefold() == "confirm"', source)
         self.assertIn('{"_id": user["_id"], "characters": before}', source)
-        self.assertIn('{"$set": {"characters": after}, "$inc": {"balance": amount}, "$currentDate": {"last_sell": True}}', source)
+        self.assertIn('{"$set": {"characters": after}, "$inc": {"balance": amount}}', source)
         self.assertIn('/sellall confirm', source)
         help_source = (WAIFU / "unit/aoi_help.py").read_text(encoding="utf-8")
         self.assertIn("/sell <character_id>", help_source)

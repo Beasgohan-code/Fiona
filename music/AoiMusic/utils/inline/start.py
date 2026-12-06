@@ -1,13 +1,17 @@
-"""
-Start & Help inline keyboards — unified Nyxa home for Music, Collection,
-Wallet, Help, Settings, and Privacy.
-"""
+#
+# Start & Help inline keyboards — XENOBOT2-style normal buttons with Musiciconis premium emoji icons.
+#
 
 from typing import Union
 
 from config import GITHUB_REPO, SUPPORT_CHANNEL, SUPPORT_GROUP
 from AoiMusic import app
-from AoiMusic.utils.rich_msg import rich_button, rich_button_row, rich_url_button, rich_user_button
+from AoiMusic.utils.rich_msg import (
+    rich_button,
+    rich_button_row,
+    rich_url_button,
+    rich_user_button,
+)
 
 
 def _support_rows(_):
@@ -15,15 +19,15 @@ def _support_rows(_):
     if SUPPORT_CHANNEL and SUPPORT_GROUP:
         rows.append(
             rich_button_row(
-                rich_url_button("Updates", SUPPORT_CHANNEL, style="success", emoji="MEGAPHONE"),
-                rich_url_button("Support chat", SUPPORT_GROUP, style="success", emoji="CHAT_BUBBLE"),
+                rich_url_button(_["S_B_4"], f"{SUPPORT_CHANNEL}", style="success", emoji="MEGAPHONE"),
+                rich_url_button(_["S_B_3"], f"{SUPPORT_GROUP}", style="success", emoji="CHAT_BUBBLE"),
             )
         )
     else:
         if SUPPORT_CHANNEL:
-            rows.append(rich_button_row(rich_url_button("Updates", SUPPORT_CHANNEL, style="success", emoji="MEGAPHONE")))
+            rows.append(rich_button_row(rich_url_button(_["S_B_4"], f"{SUPPORT_CHANNEL}", style="success", emoji="MEGAPHONE")))
         if SUPPORT_GROUP:
-            rows.append(rich_button_row(rich_url_button("Support chat", SUPPORT_GROUP, style="success", emoji="CHAT_BUBBLE")))
+            rows.append(rich_button_row(rich_url_button(_["S_B_3"], f"{SUPPORT_GROUP}", style="success", emoji="CHAT_BUBBLE")))
     return "".join(rows)
 
 
@@ -36,31 +40,28 @@ def start_pannel(_):
 
 
 def private_panel(_, BOT_USERNAME, OWNER: Union[bool, int] = None):
-    """A single private-chat home for both halves of the merged bot."""
+    # Row 1: Add Bot
     rows = rich_button_row(
-        rich_button("Music · play & queue", callback_data="nyxa:home:music", style="primary", emoji="PLAY"),
-        rich_button("Collection · characters", callback_data="nyxa:home:collection", style="primary", emoji="USERS_GROUP"),
+        rich_url_button(_["S_B_5"], f"https://t.me/{BOT_USERNAME}?startgroup=true", style="primary", emoji="BOT"),
     )
-    rows += rich_button_row(
-        rich_button("Wallet · coins & rewards", callback_data="nyxa:home:wallet", style="success", emoji="WALLET"),
-        rich_button("Help · all commands", callback_data="nyxa:home:help", style="primary", emoji="HELP_SUPPORT"),
-    )
-    rows += rich_button_row(
-        rich_button("Settings · language & access", callback_data="nyxa:home:settings", style="primary", emoji="SETTINGS"),
-        rich_button("Privacy · data controls", callback_data="nyxa:home:privacy", style="primary", emoji="LOCK"),
-    )
-    if BOT_USERNAME:
-        rows += rich_button_row(
-            rich_url_button("Add Nyxa to a group", f"https://t.me/{BOT_USERNAME}?startgroup=true", style="primary", emoji="BOT")
-        )
+    # Row 2: Channel & Support
     rows += _support_rows(_)
+    # Row 3: Language
+    rows += rich_button_row(
+        rich_button(_["ST_B_6"], callback_data="LG", style="PRIMARY", emoji="GLOBE_LANG"),
+    )
+    # Row 4: Dev & Repo
     dev_repo = []
     if OWNER:
-        dev_repo.append(rich_user_button(_["S_B_7"], int(OWNER), style="primary", emoji="CROWN_OWNER"))
+        dev_repo.append(rich_user_button(_["S_B_7"], int(OWNER), style="PRIMARY", emoji="CROWN_OWNER"))
     if GITHUB_REPO:
-        dev_repo.append(rich_url_button("Project source", GITHUB_REPO, style="primary", emoji="LINK"))
+        dev_repo.append(rich_url_button(_["S_B_6"], f"{GITHUB_REPO}", style="PRIMARY", emoji="LINK"))
     if dev_repo:
         rows += rich_button_row(*dev_repo)
+    # Row 5: Commands
+    rows += rich_button_row(
+        rich_button(_["S_B_8"], callback_data="settings_back_helper", style="primary", emoji="GRID"),
+    )
     return rows
 
 

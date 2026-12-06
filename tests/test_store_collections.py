@@ -42,11 +42,7 @@ def _match_value(doc_value, condition):
                 if doc_value is None or doc_value <= operand:
                     return False
             elif op == "$ne":
-                if doc_value == operand or (isinstance(doc_value, list) and operand in doc_value):
-                    return False
-            elif op == "$exists":
-                present = doc_value is not None
-                if bool(operand) != present:
+                if doc_value == operand:
                     return False
             else:
                 raise NotImplementedError(op)
@@ -69,24 +65,11 @@ def _matches(doc, filter_doc):
     return True
 
 
-def _apply_update(doc, update, *, inserting=False):
-    if inserting:
-        for key, value in (update.get("$setOnInsert") or {}).items():
-            doc.setdefault(key, value)
+def _apply_update(doc, update):
     for key, value in (update.get("$set") or {}).items():
         doc[key] = value
     for key, inc in (update.get("$inc") or {}).items():
         doc[key] = int(doc.get(key, 0) or 0) + inc
-    for key, value in (update.get("$addToSet") or {}).items():
-        values = doc.setdefault(key, [])
-        if not isinstance(values, list):
-            values = doc[key] = [values]
-        if value not in values:
-            values.append(value)
-    for key, value in (update.get("$pull") or {}).items():
-        values = doc.get(key, [])
-        if isinstance(values, list):
-            doc[key] = [item for item in values if item != value]
     for key in (update.get("$unset") or {}):
         doc.pop(key, None)
 
@@ -101,10 +84,6 @@ class FakeCursor:
 
     def sort(self, key, direction=1):
         self._docs.sort(key=lambda d: (d.get(key) is None, d.get(key)), reverse=direction < 0)
-        return self
-
-    def limit(self, count):
-        self._docs = self._docs[:count]
         return self
 
     async def to_list(self, length=None):
@@ -163,7 +142,7 @@ class FakeCollection:
             for key, value in (filter_doc or {}).items():
                 if not str(key).startswith("$") and not isinstance(value, dict):
                     doc[key] = value
-            _apply_update(doc, update, inserting=True)
+            _apply_update(doc, update)
             self._ids += 1
             doc["_id"] = f"id-{self._ids}"
             self.docs.append(doc)
@@ -184,9 +163,9 @@ class FakeCollection:
             for key, value in (filter_doc or {}).items():
                 if not str(key).startswith("$") and not isinstance(value, dict):
                     doc[key] = value
-            _apply_update(doc, update, inserting=True)
+            _apply_update(doc, update)
             self._ids += 1
-            doc.setdefault("_id", f"id-{self._ids}")
+            doc["_id"] = f"id-{self._ids}"
             self.docs.append(doc)
             return _Result(modified_count=0, matched_count=0, upserted_id=doc["_id"])
         return _Result(modified_count=0, matched_count=0, upserted_id=None)
@@ -223,7 +202,6 @@ class FakeAoiwaifu(types.ModuleType):
         self.user_collection = FakeCollection()
         self.user_inventory_collection = FakeCollection()
         self.premium_users_collection = FakeCollection()
-        self.premium_payments_collection = FakeCollection()
         self.store_cooldowns_collection = FakeCollection()
 
 
@@ -392,57 +370,6 @@ class PremiumTests(unittest.TestCase):
             # a higher tier upgrades an active member mid-term
             await self.store_db.grant_premium(42, timedelta(days=1), tier="gold")
             self.assertEqual(await self.store_db.get_premium_tier(42), "gold")
-
-        asyncio.run(scenario())
-
-    def test_paid_premium_charge_is_idempotent(self):
-        async def scenario():
-            await _seed_user(self.pkg, 99, balance=0)
-            metadata = {
-                "telegram_payment_charge_id": "charge-99",
-                "currency": "XTR",
-                "total_amount": 120,
-                "invoice_payload": "nyxa_premium:gold",
-            }
-            first = await self.store_db.grant_premium(
-                99,
-                timedelta(days=30),
-                tier="gold",
-                payment_id="charge-99",
-                payment_metadata=metadata,
-            )
-            second = await self.store_db.grant_premium(
-                99,
-                timedelta(days=30),
-                tier="gold",
-                payment_id="charge-99",
-                payment_metadata=metadata,
-            )
-            self.assertEqual(first, second)
-            premium = await self.pkg.premium_users_collection.find_one({"user_id": 99})
-            self.assertEqual(premium["expires_at"], first)
-            payment = await self.pkg.premium_payments_collection.find_one({"_id": "charge-99"})
-            self.assertEqual(payment["status"], "complete")
-            self.assertEqual(payment["total_amount"] if "total_amount" in payment else payment["metadata"]["total_amount"], 120)
-
-        asyncio.run(scenario())
-
-    def test_premium_payment_recovery_finishes_account_marker_without_double_extension(self):
-        async def scenario():
-            until = _now() + timedelta(days=30)
-            await self.pkg.premium_users_collection.insert_one(
-                {"user_id": 101, "expires_at": until, "tier": "silver", "_premium_pending_ops": ["charge-101"]}
-            )
-            await self.pkg.premium_payments_collection.insert_one(
-                {"_id": "charge-101", "user_id": 101, "tier": "silver", "delta_seconds": 30 * 86400, "metadata": {}, "status": "pending"}
-            )
-            result = await self.store_db.recover_premium_payments()
-            self.assertEqual(result, {"completed": 1, "pending": 0})
-            premium = await self.pkg.premium_users_collection.find_one({"user_id": 101})
-            payment = await self.pkg.premium_payments_collection.find_one({"_id": "charge-101"})
-            self.assertEqual(premium["expires_at"], until)
-            self.assertEqual(premium.get("_premium_pending_ops", []), [])
-            self.assertEqual(payment["status"], "complete")
 
         asyncio.run(scenario())
 

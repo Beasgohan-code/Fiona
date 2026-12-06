@@ -1,16 +1,13 @@
 import html
-import logging
 
 #
 # Logger play-log — classic tree card, sent as photo (thumbnail) + caption.
 
 from pyrogram.enums import ParseMode
 
-from config import LOG, LOGGER_ID, OWNER_ID as MUSIC_OWNER_IDS
+from config import LOG, LOGGER_ID
 from AoiMusic import app
 from AoiMusic.utils.database import is_on_off
-
-log = logging.getLogger(__name__)
 
 
 def _or_dash(value):
@@ -21,19 +18,7 @@ def _or_dash(value):
 async def play_logs(message, streamtype, thumbnail=None):
     if not await is_on_off(LOG):
         return
-    destinations = [LOGGER_ID] if LOGGER_ID else []
-    try:
-        from aoiwaifu import OWNER_ID as WAIFU_OWNER_ID
-        from aoiwaifu.unit.event_logger import configured_owner_ids
-
-        destinations.extend(configured_owner_ids(WAIFU_OWNER_ID, MUSIC_OWNER_IDS))
-    except Exception as exc:
-        log.warning("Could not resolve owner play-log destinations (%s).", type(exc).__name__)
-    destinations = list(dict.fromkeys(target for target in destinations if target))
-    if message.chat.id in destinations:
-        return
-    if not destinations:
-        log.warning("Play logging is enabled but no LOGGER_ID or OWNER_ID is configured.")
+    if message.chat.id == LOGGER_ID:
         return
 
     user = message.from_user
@@ -73,38 +58,26 @@ async def play_logs(message, streamtype, thumbnail=None):
         f"• Username: {html.escape(str(username))}\n\n"
         "👤 <b>Requested by</b>\n"
         f"• Name: {user_html_mention}\n"
-        f"• User ID: <code>{_or_dash(getattr(user, 'id', None))}</code>\n"
-        f"• Username: {html.escape('@' + str(getattr(user, 'username', None))) if getattr(user, 'username', None) else '—'}\n\n"
+        f"• User ID: <code>{_or_dash(user.id)}</code>\n"
+        f"• Username: {html.escape('@' + str(user.username)) if user.username else '—'}\n\n"
         "🎶 <b>Track details</b>\n"
         f"• Query: {html.escape(str(query))}\n"
         f"• Stream: {html.escape(str(streamtype))}\n\n"
         "⚡ Mode: Direct stream · Premium UI"
     )
 
-    for destination in destinations:
-        photo_sent = False
-        if thumbnail and str(thumbnail).startswith(("http://", "https://")):
-            try:
-                await app.send_photo(
-                    chat_id=destination,
-                    photo=str(thumbnail),
-                    caption=text,
-                    parse_mode=ParseMode.HTML,
-                )
-                photo_sent = True
-            except Exception as exc:
-                log.warning(
-                    "Could not send play-log photo to %r (%s); falling back to text.",
-                    destination,
-                    type(exc).__name__,
-                )
-        if photo_sent:
-            continue
+    if thumbnail and str(thumbnail).startswith(("http://", "https://")):
         try:
-            await app.send_message(
-                chat_id=destination,
-                text=text,
+            await app.send_photo(
+                LOGGER_ID,
+                photo=str(thumbnail),
+                caption=text,
                 parse_mode=ParseMode.HTML,
             )
-        except Exception as exc:
-            log.warning("Could not send play log to %r (%s).", destination, type(exc).__name__)
+            return
+        except Exception:
+            pass
+    try:
+        await app.send_message(LOGGER_ID, text, parse_mode=ParseMode.HTML)
+    except Exception:
+        pass
