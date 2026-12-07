@@ -1,0 +1,128 @@
+Auth: |
+  <b>Người dùng auth có thể dùng lệnh admin mà không cần quyền admin trong chat của bạn.</b>
+
+  <b>✧ {0}</b> [Tên người dùng] - Thêm một người dùng vào DANH SÁCH AUTH của nhóm.
+
+  <b>✧ {1}</b> [Tên người dùng] - Xóa một người dùng khỏi DANH SÁCH AUTH của nhóm.
+
+  <b>✧ {2}</b> - Kiểm tra DANH SÁCH AUTH của nhóm.
+
+Admin: |
+  <b>c có nghĩa là channel play</b>
+
+  <b>✧ {0}</b> - Tạm dừng nhạc đang phát.
+  <b>✧ {1}</b> - Tiếp tục nhạc đang tạm dừng.
+  <b>✧ {2}</b> - Tắt tiếng nhạc đang phát.
+  <b>✧ {3}</b> - Bật tiếng lại cho nhạc.
+  <b>✧ {4}</b> - Bỏ qua bài hiện tại.
+  <b>✧ {5}</b> - Dừng nhạc đang phát.
+  <b>✧ {6}</b> - Trộn ngẫu nhiên danh sách/các bài trong hàng đợi.
+  <b>✧ {7}</b> - Tua nhạc tới trước.
+  <b>✧ {8}</b> - Tua nhạc lùi về sau.
+  <b>✧ {9}</b> - Khởi động lại bot cho chat của bạn.
+
+  <b>✧ {4}</b> [Số (Ví dụ: 3)] - Nhảy tới một số cụ thể. Ví dụ: <b>/skip 3</b> nhảy tới bài thứ ba trong hàng đợi và bỏ qua bài 1, 2.
+
+  <b>✧ {10}</b> [Enable/Disable] hoặc [Số từ 1-10] - Khi bật, bot lặp lại nhạc hiện tại 1-10 lần trên voice chat. Giá trị mặc định: 10 lần.
+
+
+Active: |
+  <b>✧ {0}</b> - Kiểm tra các voice chat đang hoạt động trên bot.
+
+  <b>✧ {1}</b> - Kiểm tra cuộc gọi thoại và video đang hoạt động trên bot.
+
+  <b>✧ {2}</b> - Kiểm tra các cuộc gọi video đang hoạt động trên bot.
+
+  <b>✧ {3}</b> - Kiểm tra thống kê bot.
+
+Play: |
+  <b>✧ {0}</b> - Bot sẽ bắt đầu phát nội dung bạn tìm kiếm trên voice chat hoặc phát các liên kết live trên voice chat.
+
+  <b>✧ {1}</b> - Force Play dừng bài đang phát và bắt đầu phát ngay bài đã tìm mà không ảnh hưởng hàng đợi.
+
+  <b>✧ {2}</b> - Kết nối kênh với nhóm và phát nhạc trên voice chat của kênh từ nhóm của bạn.
+
+  <b>✧ {3}</b> - Phát một URL trực tiếp hoặc m3u8 mà /play không phát được.
+
+G-cast: |
+  <b>{0} [Tin nhắn hoặc trả lời một tin nhắn]</b> » Phát một tin nhắn tới các chat bot phục vụ
+  <u>Chế độ broadcast:</u>
+
+  <b><code>-pin</code></b> » Ghim tin nhắn broadcast trong các chat bot phục vụ
+
+  <b><code>-pinloud</code></b> » Ghim tin nhắn và gửi thông báo tới thành viên
+
+  <b><code>-user</code></b> » Phát tin nhắn tới người dùng đã khởi động bot của bạn [thêm `-pin` hoặc `-pinloud` để ghim]
+
+  <b><code>-assistant</code></b> » Phát tin nhắn qua tất cả assistant của bot
+
+  <b><code>-nobot</code></b> » Đảm bảo **bot** không phát tin nhắn [Hữu ích khi bạn không muốn phát tới các nhóm]
+
+  > <b>Ví dụ:</b> <code>/{0} -user -assistant -pin Thử broadcast</code>
+
+
+Bot: |
+  <b>★ {0}</b> - Top 10 bài toàn cầu, top 10 người dùng bot, top 10 chat của bot, top 10 phát nhiều nhất trong chat, v.v.
+
+  <b>★ {1}</b> - Kiểm tra người dùng sudo của bot.
+
+  <b>★ {2} [Tên nhạc]</b> - Tìm lời bài hát trên web.
+
+  <b>★ {3} [Tên bài] hoặc [link YT]</b> - Tải bất kỳ bài nào từ YouTube ở định dạng MP3 hoặc MP4.
+
+  <b>★ {4}</b> - Kiểm tra hàng đợi nhạc.
+
+  <u><b>⚡️Private Bot:</b></u>
+
+  <b>✧ {5} [CHAT_ID]</b> - Cho phép một chat dùng bot của bạn.
+
+  <b>✧ {6} [CHAT_ID]</b> - Cấm một chat dùng bot của bạn.
+
+  <b>✧ {7}</b> - Kiểm tra tất cả chat được phép của bot.
+
+
+P-List: |
+  <b>{0}</b> - Kiểm tra toàn bộ danh sách của bạn trên máy chủ bot
+
+  <b>{1}</b> - Xóa bất kỳ bài nào khỏi danh sách đã lưu
+
+  <b>{2}</b> - Bắt đầu phát danh sách đã lưu ở **audio**
+
+  <b>{3}</b> - Bắt đầu phát danh sách của bạn ở **video**
+
+B-list: |
+  <b>✧ {0}</b> [id chat] - Đưa một chat vào blacklist để ngăn dùng Music Bot.
+  <b>✧ {1}</b> [id chat] - Gỡ một chat khỏi blacklist.
+  <b>✧ {2}</b> - Kiểm tra tất cả chat bị chặn.
+
+  <b>✧ {3}</b> [Tên người dùng hoặc trả lời một người dùng] - Ngăn một người dùng dùng lệnh bot.
+  <b>✧ {4}</b> [Tên người dùng hoặc trả lời một người dùng] - Gỡ một người dùng khỏi danh sách chặn của bot.
+  <b>✧ {5}</b> - Kiểm tra danh sách người dùng bị chặn.
+
+  <b>✧ {6}</b> [Tên người dùng hoặc trả lời một người dùng] - Gban một người dùng khỏi mọi chat bot phục vụ và ngăn họ dùng bot.
+  <b>✧ {7}</b> [Tên người dùng hoặc trả lời một người dùng] - Gỡ một người dùng khỏi gban list và cho phép dùng bot.
+  <b>✧ {8}</b> - Kiểm tra danh sách người dùng gban.
+
+Dev: |
+  <b><u>Thêm và xóa sudoer:</u></b>
+
+  <b>{0} [Tên người dùng hoặc trả lời một người dùng] - Thêm sudo cho bot</b>
+  <b>{1} [Tên người dùng, userid hoặc trả lời một người dùng] - Xóa khỏi sudoer của bot</b>
+  <b>{2} - Xem toàn bộ danh sách sudoer</b>
+
+  <b><u>Heroku:</u></b>
+
+  <b>{3}</b> - Dung lượng dyno
+  <b>{4} [Tên biến]</b> - Lấy một config var
+  <b>{5} [Tên biến]</b> - Xóa một config var
+  <b>{6} [Tên biến] [Giá trị]</b> - Thêm hoặc cập nhật một var. Phân tách biến và giá trị bằng một dấu cách
+
+  <b><u>Lệnh bot:</u></b>
+
+  <b>{7}</b> - Khởi động lại bot (chỉ SUDOERS)
+  <b>{8}</b> - Cập nhật bot
+  <b>{9}</b> - Kiểm tra tốc độ máy chủ
+  <b>{10} [enable / disable]</b> - Bật/tắt chế độ bảo trì bot
+  <b>{11} [enable / disable]</b> - Bật/tắt ghi log các truy vấn của bot vào log group
+  <b>{12} [Số dòng]</b> - Lấy log từ máy chủ
+  <b>{13} [enable / disable]</b> - Tự động kết thúc luồng sau 30 giây nếu không ai nghe

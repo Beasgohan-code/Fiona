@@ -1,0 +1,128 @@
+Auth: |
+  <b>Auth-Benutzer dürfen Admin-Befehle ohne Admin-Rechte in deinem Chat nutzen.</b>
+
+  <b>✧ {0}</b> [Benutzername] - Einen Benutzer zur AUTH-LISTE der Gruppe hinzufügen.
+
+  <b>✧ {1}</b> [Benutzername] - Einen Benutzer aus der AUTH-LISTE der Gruppe entfernen.
+
+  <b>✧ {2}</b> - AUTH-LISTE der Gruppe anzeigen.
+
+Admin: |
+  <b>c steht für Channel-Play</b>
+
+  <b>✧ {0}</b> - Die laufende Musik pausieren.
+  <b>✧ {1}</b> - Die pausierte Musik fortsetzen.
+  <b>✧ {2}</b> - Die laufende Musik stummschalten.
+  <b>✧ {3}</b> - Die stummgeschaltete Musik wieder einschalten.
+  <b>✧ {4}</b> - Den aktuellen Track überspringen.
+  <b>✧ {5}</b> - Die laufende Musik stoppen.
+  <b>✧ {6}</b> - Die Playlist/Warteschlange zufällig mischen.
+  <b>✧ {7}</b> - In der Musik vorspulen.
+  <b>✧ {8}</b> - In der Musik zurückspulen.
+  <b>✧ {9}</b> - Den Bot in deinem Chat neu starten.
+
+  <b>✧ {4}</b> [Zahl (Beispiel: 3)] - Zu einer bestimmten Nummer springen. Beispiel: <b>/skip 3</b> springt zum dritten Track in der Warteschlange und ignoriert 1 und 2.
+
+  <b>✧ {10}</b> [Enable/Disable] oder [Zahl zwischen 1-10] - Aktiviert: Der Bot wiederholt die aktuelle Musik 1-10 Mal im Voice-Chat. Standardwert: 10 Mal.
+
+
+Active: |
+  <b>✧ {0}</b> - Aktive Voice-Chats des Bots anzeigen.
+
+  <b>✧ {1}</b> - Aktive Sprach- und Videoanrufe des Bots anzeigen.
+
+  <b>✧ {2}</b> - Aktive Videoanrufe des Bots anzeigen.
+
+  <b>✧ {3}</b> - Bot-Statistiken anzeigen.
+
+Play: |
+  <b>✧ {0}</b> - Der Bot spielt die gesuchte Anfrage im Voice-Chat oder streamt Live-Links im Voice-Chat.
+
+  <b>✧ {1}</b> - Force Play stoppt den laufenden Track und spielt sofort den gesuchten Track, ohne die Warteschlange zu ändern.
+
+  <b>✧ {2}</b> - Einen Kanal mit einer Gruppe verbinden und Musik im Voice-Chat des Kanals aus deiner Gruppe streamen.
+
+  <b>✧ {3}</b> - Eine direkte URL oder m3u8-URL streamen, die /play nicht abspielen kann.
+
+G-cast: |
+  <b>{0} [Nachricht oder Antwort auf eine Nachricht]</b> » Eine Nachricht an alle vom Bot bedienten Chats senden
+  <u>Übertragungsmodi:</u>
+
+  <b><code>-pin</code></b> » Heftet die übertragene Nachricht in den bedienten Chats an
+
+  <b><code>-pinloud</code></b> » Heftet die übertragene Nachricht an und benachrichtigt die Mitglieder
+
+  <b><code>-user</code></b> » Sendet die Nachricht an Benutzer, die deinen Bot gestartet haben [mit `-pin` oder `-pinloud` zusätzlich anpinnen]
+
+  <b><code>-assistant</code></b> » Sendet deine Nachricht über alle Assistenten des Bots
+
+  <b><code>-nobot</code></b> » Stellt sicher, dass der **Bot** die Nachricht nicht sendet [Nützlich, wenn du nicht an Gruppen senden willst]
+
+  > <b>Beispiel:</b> <code>/{0} -user -assistant -pin Testübertragung</code>
+
+
+Bot: |
+  <b>★ {0}</b> - Top 10 Global-Statistiken, Top 10 Nutzer des Bots, Top 10 Chats des Bots, Top 10 Abspielungen in einem Chat usw.
+
+  <b>★ {1}</b> - Sudo-Nutzer des Bots anzeigen.
+
+  <b>★ {2} [Musiktitel]</b> - Liedtexte für den gesuchten Track im Web suchen.
+
+  <b>★ {3} [Titel] oder [YT-Link]</b> - Einen Track von YouTube als MP3 oder MP4 herunterladen.
+
+  <b>★ {4}</b> - Die Warteschlange anzeigen.
+
+  <u><b>⚡️Privater Bot:</b></u>
+
+  <b>✧ {5} [CHAT_ID]</b> - Einem Chat erlauben, deinen Bot zu nutzen.
+
+  <b>✧ {6} [CHAT_ID]</b> - Einem Chat die Nutzung deines Bots verbieten.
+
+  <b>✧ {7}</b> - Alle autorisierten Chats deines Bots anzeigen.
+
+
+P-List: |
+  <b>{0}</b> - Deine komplette Playlist auf dem Bot-Server anzeigen
+
+  <b>{1}</b> - Einen beliebigen Titel aus deiner gespeicherten Playlist löschen
+
+  <b>{2}</b> - Deine gespeicherte Playlist in **Audio** abspielen
+
+  <b>{3}</b> - Deine gespeicherte Playlist in **Video** abspielen
+
+B-list: |
+  <b>✧ {0}</b> [Chat-ID] - Einen Chat für den Music Bot sperren.
+  <b>✧ {1}</b> [Chat-ID] - Einen gesperrten Chat entsperren.
+  <b>✧ {2}</b> - Alle gesperrten Chats anzeigen.
+
+  <b>✧ {3}</b> [Benutzername oder Antwort auf einen Benutzer] - Einen Benutzer am Bot hindern.
+  <b>✧ {4}</b> [Benutzername oder Antwort auf einen Benutzer] - Einen Benutzer von der Sperrliste entfernen.
+  <b>✧ {5}</b> - Die Liste der gesperrten Benutzer anzeigen.
+
+  <b>✧ {6}</b> [Benutzername oder Antwort auf einen Benutzer] - Einen Benutzer in allen bedienten Chats gbannen und am Bot hindern.
+  <b>✧ {7}</b> [Benutzername oder Antwort auf einen Benutzer] - Einen Benutzer aus der Gban-Liste entfernen und wieder zulassen.
+  <b>✧ {8}</b> - Die Liste der gbannten Benutzer anzeigen.
+
+Dev: |
+  <b><u>Sudoers hinzufügen und entfernen:</u></b>
+
+  <b>{0} [Benutzername oder Antwort auf einen Benutzer] - Sudo zum Bot hinzufügen</b>
+  <b>{1} [Benutzername oder Benutzer-ID oder Antwort auf einen Benutzer] - Aus den Bot-Sudoers entfernen</b>
+  <b>{2} - Alle Sudoers auflisten</b>
+
+  <b><u>Heroku:</u></b>
+
+  <b>{3}</b> - Dyno-Nutzung
+  <b>{4} [Var-Name]</b> - Einen Config-Var abrufen
+  <b>{5} [Var-Name]</b> - Einen Config-Var löschen
+  <b>{6} [Var-Name] [Wert]</b> - Einen Var hinzufügen oder aktualisieren. Var und Wert mit einem Leerzeichen trennen
+
+  <b><u>Bot-Befehle:</u></b>
+
+  <b>{7}</b> - Den Bot neu starten (nur SUDOERS)
+  <b>{8}</b> - Den Bot aktualisieren
+  <b>{9}</b> - Server-Geschwindigkeit prüfen
+  <b>{10} [enable / disable]</b> - Bot-Wartungsmodus umschalten
+  <b>{11} [enable / disable]</b> - Bot-Logging gesuchter Anfragen in den Log-Gruppe umschalten
+  <b>{12} [Anzahl Zeilen]</b> - Logs vom Server abrufen
+  <b>{13} [enable / disable]</b> - Stream automatisch nach 30s beenden, wenn niemand zuhört

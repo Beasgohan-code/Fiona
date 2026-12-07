@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Rehearse the merged bot's startup import phase (CI gate).
+
+The 2026-12-01 outage: the deployment crash-looped because one plugin
+(`plugins/manage/manage.py`) imported `ChatPermissions` from
+`pyrogram.enums` instead of `pyrogram.types` — an ImportError that killed
+the whole process *after* the client connected, silently killing every
+command. Unit tests can't catch this: they deliberately never import
+pyrogram.
+
+This rehearses `merged.py`'s import phase faithfully:
+* same module universe (waifu modules, waifu admin modules, music plugin
+  modules + `AoiMusic.plugins.waifu_help`), disabled modules excluded,
+* inside a running event loop (as `asyncio.run(run())` provides),
+* with the premium-emoji patches installed first, exactly like merged.py.
+
+It never touches the network: Motor/PyMongo clients connect lazily, the
+music sudo loader falls back to OWNER_ID-only on failure, and no client
+`.start()` is called. Run from the `music/` directory (cwd must contain
+`assets/`):
+
+    cd music && python ../scripts/rehearse_deploy_imports.py
+"""
+
+import asyncio
+import os
+import sys
+import traceback
+from pathlib import Path
+
+MUSIC_ROOT = Path(__file__).resolve().parents[1] / "music"
+WAIFU_ROOT = Path(__file__).resolve().parents[1] / "waifu"
+
+os.environ.setdefault("SET_CMDS", "False")
+os.environ.setdefault("EXTRA_PLUGINS", "False")
+os.environ.setdefault("API_ID", "12345")
+os.environ.setdefault("API_HASH", "0" * 32)
+_TOKEN = os.environ.get("BOT_TOKEN") or os.environ.get("TOKEN") or ("123456789:" + "A" * 35)
+os.environ["BOT_TOKEN"] = _TOKEN
+os.environ["TOKEN"] = _TOKEN
+os.environ.setdefault("MONGO_DB_URI", "mongodb://127.0.0.1:27017/nyxa-import-rehearsal")
+os.environ["MONGO_URL"] = os.environ["MONGO_DB_URI"]
+os.environ.setdefault("BACKUP_MONGO_URL", os.environ["MONGO_DB_URI"])
+os.environ.setdefault("OWNER_ID", "123456789")
+os.environ.setdefault("STRING_SESSIONS", "1AXXimport_rehearsal_placeholder")
+os.environ.setdefault("LOGGER_ID", "-1001234567890")
+
+for package_path in (str(MUSIC_ROOT), str(WAIFU_ROOT)):
+    if package_path not in sys.path:
+        sys.path.insert(0, package_path)
+
+DISABLED_MUSIC_MODULES = {"AoiMusic.plugins.sudo.dev"}
+DISABLED_WAIFU_MODULES = {"aoiwaifu.modules.ping", "aoiwaifu.admin.eval"}
+FAILURES: list[tuple[str, BaseException]] = []
+
+
+def step(name, fn):
+    try:
+        fn()
+        print(f"OK   {name}")
+    except BaseException as exc:  # noqa: BLE001 - report every failure class
+        FAILURES.append((name, exc))
+        print(f"FAIL {name}: {type(exc).__name__}: {exc}")
+        traceback.print_exc(limit=2)
+
+
+def imp(name):
+    import importlib
+
+    importlib.import_module(name)
+
+
+async def main() -> None:
+    import AoiMusic
+    import aoiwaifu
+    from AoiMusic import app as music_app
+
+    def patch():
+        from AoiMusic.utils.premium import install_text_entities_patch
+        from AoiMusic.utils.premium_emoji import patch_pyrogram_premium_emoji
+
+        install_text_entities_patch()
+        patch_pyrogram_premium_emoji()
+
+    step("premium emoji patches", patch)
+
+    # merged.py re-points the waifu package at the single music client first.
+    for name in ("AOI", "ZYRO", "app", "bot"):
+        setattr(aoiwaifu, name, music_app)
+
+    from aoiwaifu.modules import ALL_MODULES as waifu_modules
+    from aoiwaifu.admin import ALL_ADMIN_MODULES
+
+    for name in waifu_modules:
+        module = f"aoiwaifu.modules.{name}"
+        if module not in DISABLED_WAIFU_MODULES:
+            step(module, lambda m=module: imp(m))
+    for name in ALL_ADMIN_MODULES:
+        module = f"aoiwaifu.admin.{name}"
+        if module not in DISABLED_WAIFU_MODULES:
+            step(module, lambda m=module: imp(m))
+
+    from AoiMusic.plugins import ALL_MODULES as MUSIC_MODULES
+
+    for module_name in MUSIC_MODULES:
+        if module_name not in DISABLED_MUSIC_MODULES:
+            step(module_name, lambda m=module_name: imp(m))
+
+    step("AoiMusic.plugins.waifu_help", lambda: imp("AoiMusic.plugins.waifu_help"))
+
+
+asyncio.run(main())
+print()
+print("=" * 60)
+if FAILURES:
+    print(f"{len(FAILURES)} FAILURE(S):")
+    for name, exc in FAILURES:
+        print(f"  - {name}: {type(exc).__name__}: {exc}")
+    sys.exit(1)
+print("ALL IMPORTS OK — deployment import phase would succeed")

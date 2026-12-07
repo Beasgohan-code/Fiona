@@ -1,0 +1,128 @@
+Auth: |
+  <b>Watumiaji walioidhinishwa wanaweza kutumia amri za admin bila haki za admin kwenye mazungumzo yako.</b>
+
+  <b>✧ {0}</b> [Jina la mtumiaji] - Ongeza mtumiaji kwenye ORODHA ya AUTH ya Kundi.
+
+  <b>✧ {1}</b> [Jina la mtumiaji] - Ondoa mtumiaji kutoka ORODHA ya AUTH ya kundi.
+
+  <b>✧ {2}</b> - Angalia ORODHA ya AUTH ya Kundi.
+
+Admin: |
+  <b>c inamaanisha kucheza kituo</b>
+
+  <b>✧ {0}</b> - Simamisha muziki unaocheza.
+  <b>✧ {1}</b> - Endelea muziki uliositishwa.
+  <b>✧ {2}</b> - Zima muziki unaocheza.
+  <b>✧ {3}</b> - Washa muziki uliozimwa.
+  <b>✧ {4}</b> - Ruka muziki unaocheza sasa.
+  <b>✧ {5}</b> - Simamisha muziki unaocheza.
+  <b>✧ {6}</b> - Changanya playlist/nyimbo za foleni kwa nasibu.
+  <b>✧ {7}</b> - Sogeza muziki mbele.
+  <b>✧ {8}</b> - Sogeza muziki nyuma kwa muda unaotaka.
+  <b>✧ {9}</b> - Anzisha upya bot kwa mazungumzo yako.
+
+  <b>✧ {4}</b> [Nambari (Mfano: 3)] - Ruka muziki hadi nambari maalum. Mfano: <b>/skip 3</b> itaruka hadi wimbo wa tatu kwenye foleni na kupuuza 1 na 2.
+
+  <b>✧ {10}</b> [Enable/Disable] au [Nambari kati ya 1-10] - Ikiwashwa, bot itarudia muziki unaoendelea mara 1-10 kwenye sauti. Chaguo-msingi ni mara 10.
+
+
+Active: |
+  <b>✧ {0}</b> - Angalia sauti zinazoendelea kwenye bot.
+
+  <b>✧ {1}</b> - Angalia sauti &amp; simu za video zinazoendelea kwenye bot.
+
+  <b>✧ {2}</b> - Angalia simu za video zinazoendelea kwenye bot.
+
+  <b>✧ {3}</b> - Angalia takwimu za bot.
+
+Play: |
+  <b>✧ {0}</b> - Bot itaanza kucheza swala lako kwenye sauti au kusambaza viungo vya moja kwa moja kwenye sauti.
+
+  <b>✧ {1}</b> - Kucheza kwa nguvu husimamisha wimbo unaocheza kwenye sauti na huanza kucheza wimbo iliyotafutwa papo hapo bila kuvuruga/kufuta foleni.
+
+  <b>✧ {2}</b> - Unganisha kituo na kundi na usambaze muziki kwenye sauti ya kituo kutoka kwenye kundi lako.
+
+  <b>✧ {3}</b> - Sambaza URL ambayo unaamini ni ya moja kwa moja au m3u8 ambayo haiwezi kuchezwa kwa /play.
+
+G-cast: |
+  <b>{0} [Ujumbe au jibu ujumbe wowote]</b> » Tangaza ujumbe kwenye mazungumzo yanayohudumiwa na bot
+  <u>Hali za kutangaza:</u>
+
+  <b><code>-pin</code></b> » Kitabandika ujumbe wako uliotangazwa kwenye mazungumzo yanayohudumiwa
+
+  <b><code>-pinloud</code></b> » Kitabandika ujumbe wako na kutuma arifa kwa wanachama
+
+  <b><code>-user</code></b> » Tangaza ujumbe kwa watumiaji walioanisha bot yako [Unaweza pia kubandika ujumbe kwa kuongeza `-pin` au `-pinloud`]
+
+  <b><code>-assistant</code></b> » Tangaza ujumbe wako kupitia wasaidizi wote wa bot
+
+  <b><code>-nobot</code></b> » Inahakikisha kwamba **bot** haitatangaza ujumbe [Inafaa wakati hutaki kutangaza ujumbe kwenye makundi]
+
+  > <b>Mfano:</b> <code>/{0} -user -assistant -pin Kupima utangazaji</code>
+
+
+Bot: |
+  <b>★ {0}</b> - Pata takwimu za wimbo top 10 za kimataifa, watumiaji top 10 wa bot, mazungumzo top 10 kwenye bot, kuchezwa zaidi kwenye mazungumzo n.k.
+
+  <b>★ {1}</b> - Angalia watumiaji wa sudo wa bot.
+
+  <b>★ {2} [Jina la muziki]</b> - Tafuta maneno ya muziki fulani kwenye wavuti.
+
+  <b>★ {3} [Jina la wimbo] au [Kiungo cha YT]</b> - Pakua wimbo yoyote kutoka YouTube katika miundo ya MP3 au MP4.
+
+  <b>★ {4}</b> - Angalia orodha ya foleni ya muziki.
+
+  <u><b>⚡️Bot binafsi:</b></u>
+
+  <b>✧ {5} [CHAT_ID]</b> - Ruhusu mazungumzo kutumia bot yako.
+
+  <b>✧ {6} [CHAT_ID]</b> - Zuia mazungumzo kutumia bot yako.
+
+  <b>✧ {7}</b> - Angalia mazungumzo yote yaliyoidhinishwa ya bot yako.
+
+
+P-List: |
+  <b>{0}</b> - Angalia playlist yako yote kwenye seva ya bot
+
+  <b>{1}</b> - Futa wimbo wowote kutoka playlist iliyohifadhiwa
+
+  <b>{2}</b> - Anza kucheza playlist iliyohifadhiwa katika **sauti**
+
+  <b>{3}</b> - Anza kucheza playlist yako katika **video**
+
+B-list: |
+  <b>✧ {0}</b> [ID ya mazungumzo] - Orodhesha mazungumzo kwenye orodha nyeusi ya kutumia Bot ya Muziki.
+  <b>✧ {1}</b> [ID ya mazungumzo] - Orodhesha mazungumzo yaliyoorodheshwa nyeusi nje ya kutumia Bot ya Muziki.
+  <b>✧ {2}</b> - Angalia mazungumzo yote yaliyozuiwa.
+
+  <b>✧ {3}</b> [Jina la mtumiaji au jibu mtumiaji] - Inazui mtumiaji kutumia amri za bot.
+  <b>✧ {4}</b> [Jina la mtumiaji au jibu mtumiaji] - Ondoa mtumiaji kutoka orodha ya kuzuia ya bot.
+  <b>✧ {5}</b> - Angalia orodha ya watumiaji waliozuiwa.
+
+  <b>✧ {6}</b> [Jina la mtumiaji au jibu mtumiaji] - Gban mtumiaji kutoka mazungumzo yote yanayohudumiwa na uwazuie kutumia bot yako.
+  <b>✧ {7}</b> [Jina la mtumiaji au jibu mtumiaji] - Ondoa mtumiaji kutoka orodha ya gban ya bot na uwaache watumie bot yako.
+  <b>✧ {8}</b> - Angalia orodha ya watumiaji wa gban.
+
+Dev: |
+  <b><u>Kuongeza &amp; kuondoa sudoers:</u></b>
+
+  <b>{0} [Jina la mtumiaji au jibu mtumiaji] - Ongeza sudo kwenye bot yako</b>
+  <b>{1} [Jina la mtumiaji au userid au jibu mtumiaji] - Ondoa kutoka sudoers ya bot</b>
+  <b>{2} - Pata orodha ya sudoers wote</b>
+
+  <b><u>Heroku:</u></b>
+
+  <b>{3}</b> - Matumizi ya dyno
+  <b>{4} [Var Name]</b> - Pata config var kutoka vars
+  <b>{5} [Var Name]</b> - Futa var kutoka vars
+  <b>{6} [Var Name] [Value]</b> - Ongeza au sasisha var. Tenganisha var na thamani yake kwa nafasi
+
+  <b><u>Amri ya bot:</u></b>
+
+  <b>{7}</b> - Anzisha upya bot (SUDOERS pekee)
+  <b>{8}</b> - Sasisha bot
+  <b>{9}</b> - Angalia kasi ya seva
+  <b>{10} [enable / disable]</b> - Badilisha hali ya matengenezo ya bot
+  <b>{11} [enable / disable]</b> - Badilisha kudaka kwa maswala yanayotafutwa kwenye kundi la logs
+  <b>{12} [Idadi ya mistari]</b> - Pata logs kutoka seva
+  <b>{13} [enable / disable]</b> - Maliza utangazaji moja kwa moja baada ya sek 30 ikiwa hakuna mtu anasikiliza nyimbo

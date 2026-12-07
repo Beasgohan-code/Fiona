@@ -1,0 +1,128 @@
+Auth: |
+  <b>Ang mga awtorisadong user ay maaaring gumamit ng mga admin command nang walang karapatan ng admin sa iyong chat.</b>
+
+  <b>✧ {0}</b> [Username] - Magdagdag ng user sa AUTH LIST ng Grupo.
+
+  <b>✧ {1}</b> [Username] - Tanggalin ang user mula sa AUTH LIST ng grupo.
+
+  <b>✧ {2}</b> - Tingnan ang AUTH LIST ng Grupo.
+
+Admin: |
+  <b>ang c ay nangangahulugang channel play</b>
+
+  <b>✧ {0}</b> - I-pause ang kantang tumutugtog.
+  <b>✧ {1}</b> - I-resume ang naka-pause na musika.
+  <b>✧ {2}</b> - I-mute ang kantang tumutugtog.
+  <b>✧ {3}</b> - I-unmute ang naka-mute na musika.
+  <b>✧ {4}</b> - I-skip ang kasalukuyang tumutugtog na musika.
+  <b>✧ {5}</b> - Itigil ang kantang tumutugtog.
+  <b>✧ {6}</b> - Random na i-shuffle ang playlist/kantang nasa pila.
+  <b>✧ {7}</b> - Mag-forward seek sa musika.
+  <b>✧ {8}</b> - Mag-backward seek sa musika.
+  <b>✧ {9}</b> - I-reboot ang bot para sa iyong chat.
+
+  <b>✧ {4}</b> [Numero (Halimbawa: 3)] - I-skip ang musika sa partikular na numero. Halimbawa: <b>/skip 3</b> ay mag-skip sa pangatlong kanta sa pila at hindi papansinin ang 1 at 2.
+
+  <b>✧ {10}</b> [Enable/Disable] o [Numero mula 1-10] - Kapag naka-enable, uulitin ng bot ang kasalukuyang musika ng 1-10 beses sa voice chat. Ang default na loop value ay 10 beses.
+
+
+Active: |
+  <b>✧ {0}</b> - Tingnan ang mga aktibong voice chat sa bot.
+
+  <b>✧ {1}</b> - Tingnan ang mga aktibong voice at video call sa bot.
+
+  <b>✧ {2}</b> - Tingnan ang mga aktibong video call sa bot.
+
+  <b>✧ {3}</b> - Tingnan ang stats ng bot.
+
+Play: |
+  <b>✧ {0}</b> - Sisimulan ng bot ang pag-play ng iyong query sa voice chat o mag-stream ng live link sa voice chat.
+
+  <b>✧ {1}</b> - Ititigil ng Force Play ang kasalukuyang track sa voice chat at agad na i-play ang hinanap na track nang hindi naaabala/na-clear ang pila.
+
+  <b>✧ {2}</b> - I-link ang channel sa grupo at mag-stream ng musika sa voice chat ng channel mula sa iyong grupo.
+
+  <b>✧ {3}</b> - Mag-stream ng URL na sa tingin mo ay direkta o m3u8 na hindi ma-play gamit ang /play.
+
+G-cast: |
+  <b>{0} [Mensahe o reply sa anumang mensahe]</b> » I-broadcast ang mensahe sa mga chat na hinahatid ng bot
+  <u>Mga mode ng broadcast:</u>
+
+  <b><code>-pin</code></b> » Ise-pin ang iyong na-broadcast na mensahe sa mga chat na hinahatid
+
+  <b><code>-pinloud</code></b> » Ise-pin ang iyong mensahe at magpapadala ng abiso sa mga miyembro
+
+  <b><code>-user</code></b> » I-broadcast ang mensahe sa mga user na nag-start ng iyong bot [Maaari mo ring i-pin ang mensahe sa pamamagitan ng pagdagdag ng `-pin` o `-pinloud`]
+
+  <b><code>-assistant</code></b> » I-broadcast ang iyong mensahe gamit ang lahat ng assistant ng bot
+
+  <b><code>-nobot</code></b> » Tinitiyak na hindi i-broadcast ng **bot** ang mensahe [Kapaki-pakinabang kapag ayaw mong i-broadcast ang mensahe sa mga grupo]
+
+  > <b>Halimbawa:</b> <code>/{0} -user -assistant -pin Testing broadcast</code>
+
+
+Bot: |
+  <b>★ {0}</b> - Kumuha ng Global Top 10 Tracks stats, Top 10 Users ng Bot, Top 10 Chats sa Bot, Top 10 na na-play sa chat atbp.
+
+  <b>★ {1}</b> - Tingnan ang mga sudo user ng bot.
+
+  <b>★ {2} [Pangalan ng Musika]</b> - Maghanap ng lyrics para sa partikular na musika online.
+
+  <b>★ {3} [Pangalan ng Track] o [YT Link]</b> - Mag-download ng anumang track mula sa YouTube sa MP3 o MP4 format.
+
+  <b>★ {4}</b> - Tingnan ang listahan ng pila ng musika.
+
+  <u><b>⚡️Pribadong Bot:</b></u>
+
+  <b>✧ {5} [CHAT_ID]</b> - Payagan ang isang chat na gamitin ang iyong bot.
+
+  <b>✧ {6} [CHAT_ID]</b> - Huwag payagan ang isang chat na gamitin ang iyong bot.
+
+  <b>✧ {7}</b> - Tingnan ang lahat ng pinapayagang chat ng iyong bot.
+
+
+P-List: |
+  <b>{0}</b> - Tingnan ang buong playlist mo sa server ng bot
+
+  <b>{1}</b> - Tanggalin ang anumang kanta mula sa naka-save mong playlist
+
+  <b>{2}</b> - Simulan ang pag-play ng naka-save mong playlist sa **audio**
+
+  <b>{3}</b> - Simulan ang pag-play ng iyong playlist sa **video**
+
+B-list: |
+  <b>✧ {0}</b> [chat ID] - I-blacklist ang anumang chat sa paggamit ng Music Bot.
+  <b>✧ {1}</b> [chat ID] - I-whitelist ang anumang naka-blacklist na chat sa paggamit ng Music Bot.
+  <b>✧ {2}</b> - Tingnan ang lahat ng naka-block na chat.
+
+  <b>✧ {3}</b> [Username o reply sa user] - Pinipigilan ang user sa paggamit ng mga bot command.
+  <b>✧ {4}</b> [Username o reply sa user] - Tanggalin ang user mula sa blocklist ng bot.
+  <b>✧ {5}</b> - Tingnan ang listahan ng mga naka-block na user.
+
+  <b>✧ {6}</b> [Username o reply sa user] - I-gban ang user mula sa lahat ng chat na hinahatid at pigilan silang gamitin ang iyong bot.
+  <b>✧ {7}</b> [Username o reply sa user] - Tanggalin ang user mula sa gban list ng bot at payagan silang gamitin ang iyong bot.
+  <b>✧ {8}</b> - Tingnan ang listahan ng mga gban user.
+
+Dev: |
+  <b><u>Magdagdag at magtanggal ng sudoers:</u></b>
+
+  <b>{0} [Username o reply sa user] - Magdagdag ng sudo sa iyong bot</b>
+  <b>{1} [Username o userid o reply sa user] - Tanggalin mula sa sudoers ng bot</b>
+  <b>{2} - Kumuha ng listahan ng lahat ng sudoers</b>
+
+  <b><u>Heroku:</u></b>
+
+  <b>{3}</b> - Paggamit ng dyno
+  <b>{4} [Var Name]</b> - Kumuha ng config var mula sa vars
+  <b>{5} [Var Name]</b> - Tanggalin ang var mula sa vars
+  <b>{6} [Var Name] [Value]</b> - Magdagdag o mag-update ng var. Paghiwalayin ang var at ang value nito gamit ang space
+
+  <b><u>Command ng bot:</u></b>
+
+  <b>{7}</b> - I-restart ang bot (SUDOERS lang)
+  <b>{8}</b> - I-update ang bot
+  <b>{9}</b> - Tingnan ang bilis ng server
+  <b>{10} [enable / disable]</b> - I-toggle ang maintenance mode ng bot
+  <b>{11} [enable / disable]</b> - I-toggle ang logging ng bot ng mga searched query sa log group
+  <b>{12} [Bilang ng linya]</b> - Kumuha ng mga log mula sa server
+  <b>{13} [enable / disable]</b> - Awtomatikong wakasan ang stream pagkatapos ng 30s kung walang nakikinig ng kanta
