@@ -334,6 +334,7 @@ async def run() -> None:
     runtime_started_at = time.monotonic()
     service_ready = False
     shutdown_trigger = None
+    shutdown_health = {}
     shutdown_failures: list[str] = []
     feature_plugins_loaded = 0
 
@@ -620,6 +621,16 @@ async def run() -> None:
             uptime = max(0, int(time.monotonic() - runtime_started_at))
             hours, remainder = divmod(uptime, 3600)
             minutes, seconds = divmod(remainder, 60)
+            self_ping = shutdown_health.get("keepalive") or {}
+            if self_ping.get("enabled"):
+                ping_status = (
+                    f"{self_ping.get('mode') or 'enabled'}; last success: "
+                    f"{self_ping.get('last_success_at') or 'never'}; failures: "
+                    f"{self_ping.get('consecutive_failures', 0)}; last error: "
+                    f"{self_ping.get('last_error') or 'none'}"
+                )
+            else:
+                ping_status = "disabled"
             await shutdown_step(
                 "lifecycle notification",
                 lambda: send_event_logs(
@@ -628,6 +639,7 @@ async def run() -> None:
                     "<b>🔴 Nyxa stopping</b>\n"
                     f"<b>Uptime:</b> {hours}h {minutes}m {seconds}s\n"
                     f"<b>Shutdown trigger:</b> {shutdown_trigger or 'runtime exit'}\n"
+                    f"<b>Self-ping:</b> {ping_status}\n"
                     f"<b>Time (UTC):</b> {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')}",
                     logger_name="Nyxa.Lifecycle",
                 ),

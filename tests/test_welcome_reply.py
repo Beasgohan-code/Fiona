@@ -29,8 +29,8 @@ class SetWelcomeReplyTests(unittest.TestCase):
         gate = self.source.split("async def set_welcome_cmd", 1)[1].split("@app.on_message", 1)[0]
         # Reads both caption and text from the REPLIED message, not just args.
         self.assertIn("reply = await fetch_replied_message(client, message)", gate)
-        self.assertIn("reply.caption", gate)
-        self.assertIn("reply.text", gate)
+        self.assertIn('getattr(reply, "caption", None)', gate)
+        self.assertIn('getattr(reply, "text", None)', gate)
         self.assertIn("_extract_media(reply)", gate)
         # Media or text alone are enough to save a welcome.
         self.assertIn("if not text and not media:", gate)
@@ -38,11 +38,17 @@ class SetWelcomeReplyTests(unittest.TestCase):
 
     def test_join_send_prefers_media_with_caption(self):
         gate = self.source.split("member_join_leave_handler", 1)[1]
+        helper = self.source.split("async def _send_template_message", 1)[1].split(
+            "async def _send_template_preview", 1
+        )[0]
         for sender in ("send_photo", "send_video", "send_animation", "send_document"):
-            self.assertIn(sender, gate)
-        self.assertIn("caption=caption", gate)
-        # Media-only welcomes carry no caption; stale media falls back to text.
-        self.assertIn("caption = text if has_custom_text or not (media_type and media_file_id) else None", gate)
+            self.assertIn(sender, helper)
+        self.assertIn("_send_template_message(", gate)
+        self.assertIn("media=media", gate)
+        self.assertIn("caption=rendered if has_custom_text else None", helper)
+        # Media-only greetings omit captions; stale media falls back to text.
+        self.assertIn("if sender and file_id:", helper)
+        self.assertIn("return await client.send_message(", helper)
         self.assertIn("DEFAULT_WELCOME", gate)
 
     def test_resetwelcome_clears_media(self):

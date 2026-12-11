@@ -64,6 +64,8 @@ Lockdown requires the group owner or bot sudo.
 _TOGGLES = {
     "welcome_on": ("welcome", "can_change_info", "welcome"),
     "goodbye_on": ("welcome", "can_change_info", "welcome"),
+    "clean_welcome": ("welcome", "can_change_info", "welcome"),
+    "clean_goodbye": ("welcome", "can_change_info", "welcome"),
     "clean_service": ("welcome", "can_change_info", "welcome"),
     "welcome_mute": ("welcome", "can_change_info", "welcome"),
     "antiedit": ("security", "can_delete_messages", "settings"),
@@ -77,6 +79,8 @@ _TOGGLES = {
 _TOGGLE_LABELS = {
     "welcome_on": "Welcome",
     "goodbye_on": "Goodbye",
+    "clean_welcome": "Clean welcome",
+    "clean_goodbye": "Clean goodbye",
     "clean_service": "Clean service",
     "welcome_mute": "Mute welcome",
     "antiedit": "Anti-edit",
@@ -138,6 +142,8 @@ def _overview_lines(settings, welcome, flood):
     return [
         kv("Welcome", pill(welcome.get("welcome_on"))),
         kv("Goodbye", pill(welcome.get("goodbye_on"))),
+        kv("Clean welcome", pill(welcome.get("clean_welcome"))),
+        kv("Clean goodbye", pill(welcome.get("clean_goodbye"))),
         kv("Clean service", pill(welcome.get("clean_service"))),
         kv("Mute welcome", pill(welcome.get("welcome_mute"))),
         "",
@@ -241,11 +247,18 @@ async def _render(chat_id: int, page: str):
         text += "\n<i>Tap a section to tune it — every toggle mirrors the command.</i>"
         return text, markup
     if page == "welcome":
-        keys = ("welcome_on", "goodbye_on", "clean_service", "welcome_mute")
+        keys = (
+            "welcome_on",
+            "goodbye_on",
+            "clean_welcome",
+            "clean_goodbye",
+            "clean_service",
+            "welcome_mute",
+        )
         states = {key: bool(welcome.get(key)) for key in keys}
         lines = [kv(_TOGGLE_LABELS[key], pill(states[key])) for key in keys]
         lines.append("")
-        lines.append("Use /setwelcome (or reply to media) for custom greetings.")
+        lines.append("Use /setwelcome or .setwelcome to set text or reply to media; /setgoodbye works the same.")
         text = card("Welcome & Goodbye", "👋", lines)
         return text, _toggle_page_markup(keys, states, page)
     if page == "security":

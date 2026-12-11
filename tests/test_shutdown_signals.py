@@ -17,6 +17,7 @@ class ShutdownSignalTests(unittest.TestCase):
         self.assertIn("Shutdown cleanup finished with %d failed step(s)", source)
         self.assertIn("shutdown_health = health_snapshot()", source)
         self.assertIn("Shutdown signal context: trigger=%s, health=%s", source)
+        self.assertIn("<b>Self-ping:</b> {ping_status}", source)
 
     def test_sigterm_is_reported_and_handled_gracefully(self):
         script = r'''

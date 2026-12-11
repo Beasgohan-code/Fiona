@@ -64,7 +64,7 @@ __HELP__ = f"""
 <code>/biolink</code> &lt;on|off&gt; — Block users with links in bio
 <code>/biofree</code>, <code>/biounfree</code>, <code>/biofreelist</code> — Exempt users from bio-link check
 <code>/antiedit</code> &lt;on|off&gt; — Auto-delete edited messages by non-admins
-<code>/editdelay</code> &lt;seconds|off&gt; — Delay anti-edit deletion (0 = immediate)
+<code>/editdelay</code> or <code>.editdelay</code> &lt;1m–6h|off&gt; — Set only edited-message deletion delay (<code>off</code> = immediate)
 <code>/cleanblue</code> &lt;on|off&gt; — Delete bot <code>/commands</code> after use
 <code>/ignoreblue</code>, <code>/unignoreblue</code>, <code>/listblue</code> — Ignore commands from cleaner
 
@@ -665,6 +665,10 @@ async def antiedit_watcher(client, message: Message):
         return
     chat_id = message.chat.id
     s = await get_chat_settings(chat_id)
+    if s.get("guardian_on"):
+        # Guardian owns edit deletion while enabled so its permit list and timer
+        # are applied once, without the legacy anti-edit path racing it.
+        return
     if not s.get("antiedit"):
         return
     if await is_user_admin(client, chat_id, message.from_user.id):

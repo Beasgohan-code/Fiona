@@ -39,7 +39,9 @@ Music runtime and exposes `/health` (readiness) on the Render-provided PORT;
 The event loop sends a heartbeat every 30 seconds. `/health` and `/ready` return
 503 if startup is incomplete, the heartbeat is stale, or either Telegram bot
 or assistant session is disconnected; the JSON response identifies unhealthy
-components. `/live` and `/ping` stay 200 while the HTTP process can respond. A
+components and includes best-effort CPU, memory, disk, and last-watchdog-sweep
+telemetry. `/` serves a small HTML status card to browsers and plain text to
+probes. `/live` and `/ping` stay 200 while the HTTP process can respond. A
 lightweight watchdog logs each stale-heartbeat and component failure/recovery
 transition without force-restarting the bot. The runtime records whether a
 SIGTERM or SIGINT triggered shutdown and logs the pre-cleanup readiness,
@@ -49,14 +51,16 @@ but cannot identify which host/operator action sent a signal. Tune detection
 with `KEEP_ALIVE_MAX_AGE` (default 120 seconds) and
 `KEEP_ALIVE_WATCHDOG_INTERVAL` (default 30 seconds). Self-pinging is opt-in:
 `.env.example` and local deployments keep it off, while the supplied Render
-Blueprint explicitly sets `KEEP_ALIVE_SELF_PING=true` and targets
-`https://fiona-x9ub.onrender.com/live` every 300 seconds. If no explicit target
-is set, the runtime falls back to Render's `RENDER_EXTERNAL_URL`. The request
-timeout is 10 seconds and the first ping waits 25 seconds so Render can route
-to a new instance. Override the target with `KEEP_ALIVE_PING_URL`, or turn
-self-pinging off with `KEEP_ALIVE_SELF_PING=false`. Self-pinging is best-effort;
-choose an always-on paid web instance for reliable uptime. No health check or
-self-ping can override host limits or a manual stop/redeploy.
+Blueprint sets `KEEP_ALIVE_SELF_PING=true` and leaves `KEEP_ALIVE_PING_URL`
+blank so the runtime uses Render's current `RENDER_EXTERNAL_URL` (not a
+hard-coded service hostname) every 300 seconds. The request timeout is 10
+seconds and the first ping waits 25 seconds so Render can route to a new
+instance. For a custom host, set `KEEP_ALIVE_PING_URL`; turn self-pinging off
+with `KEEP_ALIVE_SELF_PING=false`. Startup logs report the selected ping mode
+and host; `/health` and the shutdown notification report its last success and
+failures. Self-pinging is best-effort; choose an always-on paid web instance
+for reliable uptime. No health check or self-ping can override host limits or a
+manual stop/redeploy.
 
 BUNDLED BOT ARTWORK
 -------------------

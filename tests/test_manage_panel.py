@@ -67,7 +67,8 @@ class ManagePanelTests(unittest.TestCase):
         toggles_block = self.src.split("_TOGGLES = {", 1)[1].split("}\n", 1)[0]
         keys = re.findall(r'"(\w+)":', toggles_block)
         allowed = {
-            "welcome_on", "goodbye_on", "clean_service", "welcome_mute",
+            "welcome_on", "goodbye_on", "clean_welcome", "clean_goodbye",
+            "clean_service", "welcome_mute",
             "antiedit", "abuse", "nsfw", "biolink", "autodemote", "cleanblue",
         }
         self.assertEqual(set(keys), allowed)

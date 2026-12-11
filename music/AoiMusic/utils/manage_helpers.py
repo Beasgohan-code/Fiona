@@ -109,6 +109,39 @@ async def is_user_owner(client: Client, chat_id: int, user_id: int) -> bool:
         return False
 
 
+async def can_manage_guardian(client: Client, message: Message) -> bool:
+    """Allow bot owner, chat owner, or admins with Ban Users and Add Admins."""
+    if getattr(message, "sender_chat", None):
+        # Anonymous admins cannot be tied to an account whose exact rights we
+        # can verify; don't let the group identity bypass Guardian's gate.
+        return False
+    user = getattr(message, "from_user", None)
+    chat = getattr(message, "chat", None)
+    if user is None or chat is None:
+        return False
+    try:
+        user_id = int(user.id)
+        chat_id = int(chat.id)
+    except (TypeError, ValueError, AttributeError):
+        return False
+    if user_id in config.OWNER_ID:
+        return True
+    try:
+        member = await client.get_chat_member(chat_id, user_id)
+    except Exception:
+        return False
+    if member.status == ChatMemberStatus.OWNER:
+        return True
+    if member.status != ChatMemberStatus.ADMINISTRATOR:
+        return False
+    privileges = getattr(member, "privileges", None)
+    return bool(
+        privileges
+        and getattr(privileges, "can_restrict_members", False)
+        and getattr(privileges, "can_promote_members", False)
+    )
+
+
 async def has_admin_perm(
     client: Client,
     chat_id: int,
@@ -210,7 +243,24 @@ async def extract_user_and_reason(
 
 
 _TIME_RE = re.compile(r"^(\d+)([smhdw])$", re.IGNORECASE)
+_GUARDIAN_DELAY_RE = re.compile(r"^([1-9]\d*)([mh])$", re.IGNORECASE)
 _MAX_TIMED_ACTION_SECONDS = 366 * 24 * 60 * 60
+
+
+def parse_guardian_delay(value: str) -> Optional[int]:
+    """Parse Guardian delays from 1 minute through 6 hours; ``off`` means immediate."""
+    raw = str(value or "").strip().casefold()
+    if raw == "off":
+        return 0
+    match = _GUARDIAN_DELAY_RE.fullmatch(raw)
+    if not match:
+        return None
+    try:
+        amount = int(match.group(1))
+    except (TypeError, ValueError, OverflowError):
+        return None
+    seconds = amount * (60 if match.group(2).casefold() == "m" else 3600)
+    return seconds if 60 <= seconds <= 6 * 60 * 60 else None
 
 
 def parse_time(time_str: str) -> Tuple[Optional[datetime], int, str]:

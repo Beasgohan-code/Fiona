@@ -31,6 +31,7 @@ _last_heartbeat = _started_at
 _ready = False
 _components: dict[str, bool] = {}
 _selftest_payload: dict[str, Any] | None = None
+_watchdog_last_sweep_at: str | None = None
 _state_lock = threading.Lock()
 _self_ping_thread: threading.Thread | None = None
 _self_ping_stop: threading.Event | None = None
@@ -65,8 +66,11 @@ def _watchdog_interval() -> int:
 
 
 def _self_ping_interval() -> int:
+    raw = os.getenv("KEEP_ALIVE_SELF_PING_INTERVAL")
+    if not raw:
+        raw = os.getenv("KEEP_ALIVE_INTERVAL", str(_DEFAULT_SELF_PING_INTERVAL))
     try:
-        value = int(os.getenv("KEEP_ALIVE_SELF_PING_INTERVAL", str(_DEFAULT_SELF_PING_INTERVAL)))
+        value = int(raw)
     except (TypeError, ValueError):
         return _DEFAULT_SELF_PING_INTERVAL
     return max(30, value)
@@ -311,6 +315,79 @@ def _selftest_html(snapshot: dict[str, Any]) -> str:
 """
 
 
+def _runtime_resources() -> dict[str, int | float] | None:
+    """Return best-effort host/container metrics for the public health view."""
+    try:
+        import psutil
+
+        memory = psutil.virtual_memory()
+        disk = psutil.disk_usage("/")
+        rss_bytes = psutil.Process(os.getpid()).memory_info().rss
+        cpu_percent = psutil.cpu_percent(interval=None)
+        cpu_cores = psutil.cpu_count(logical=True) or 1
+        return {
+            "cpu_percent": round(float(cpu_percent), 1),
+            "cpu_cores": int(cpu_cores),
+            "mem_percent": round(float(memory.percent), 1),
+            "rss_mb": round(int(rss_bytes) / 1048576, 1),
+            "disk_free_gb": round(int(disk.free) / 1073741824, 2),
+        }
+    except Exception as exc:
+        # Resource probes are informational; missing psutil or a restricted
+        # container must never make readiness fail.
+        log.debug("Nyxa resource snapshot unavailable: %s", type(exc).__name__)
+        return None
+
+
+LANDING_HTML = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{{BOT}} · Status</title>
+<style>
+  :root { color-scheme: dark; --bg: #0b0e17; --card: #141927; --line: #252d44;
+          --fg: #f1f4fc; --muted: #949db8; --accent: #4f7cff; --ok: #34c759; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px;
+         color: var(--fg); background: radial-gradient(48rem 28rem at 50% -10%,
+         rgba(79,124,255,.18), transparent 70%), var(--bg);
+         font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { width: min(100%, 460px); padding: 32px 28px; text-align: center; border: 1px solid var(--line);
+         border-radius: 20px; background: var(--card); box-shadow: 0 20px 50px #0006; }
+  .badge { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 14px; padding: 5px 12px;
+           border-radius: 99px; color: #6ee792; background: #34c7591f; font-size: 13px; font-weight: 600; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 10px var(--ok); }
+  h1 { margin: 0 0 8px; font-size: 24px; }
+  p { margin: 0 0 20px; color: var(--muted); }
+  nav { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; }
+  a { padding: 9px 16px; color: var(--fg); text-decoration: none; font-size: 14px; font-weight: 600;
+      border: 1px solid var(--line); border-radius: 10px; background: #1b2234; }
+  a:hover, a:focus-visible { border-color: var(--accent); outline: none; }
+  a.primary { color: white; border-color: var(--accent); background: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <div class="badge"><span class="dot" aria-hidden="true"></span>HTTP online</div>
+  <h1>{{BOT}} is running ✨</h1>
+  <p>The process is responding. Check Health JSON for bot readiness.</p>
+  <nav aria-label="Service status">
+    <a class="primary" href="/health">Health JSON</a>
+    <a href="/selftest">Boot self-test</a>
+  </nav>
+</main>
+</body>
+</html>
+"""
+
+
+def _landing_html() -> str:
+    """Render the public status page with an escaped service name."""
+    return LANDING_HTML.replace("{{BOT}}", html.escape("Nyxa", quote=True))
+
+
 def set_ready(ready: bool = True) -> None:
     """Mark the bot ready after startup, or not-ready during shutdown."""
     global _ready, _last_heartbeat
@@ -326,6 +403,7 @@ def _health_snapshot() -> tuple[int, dict[str, Any]]:
         ready = _ready
         heartbeat_age = max(0.0, now - _last_heartbeat)
         components = dict(_components)
+        watchdog_last_sweep_at = _watchdog_last_sweep_at
     timeout = _heartbeat_timeout()
     fresh = heartbeat_age < timeout
     unhealthy = sorted(name for name, healthy in components.items() if not healthy)
@@ -348,6 +426,11 @@ def _health_snapshot() -> tuple[int, dict[str, Any]]:
         "heartbeat_timeout_seconds": timeout,
         "components": components,
         "unhealthy_components": unhealthy,
+        "resources": _runtime_resources(),
+        "watchdog": {
+            "last_sweep_at": watchdog_last_sweep_at,
+            "interval_seconds": _watchdog_interval(),
+        },
         "keepalive": _self_ping_snapshot(),
         "checked_at": datetime.now(timezone.utc).isoformat(),
     }
@@ -377,9 +460,12 @@ def _liveness_snapshot() -> dict[str, Any]:
 
 def _watchdog_loop(stop_event: threading.Event) -> None:
     """Log stale heartbeats and critical-client transitions once per incident."""
+    global _watchdog_last_sweep_at
     stale = False
     unhealthy_components: set[str] = set()
     while not stop_event.wait(_watchdog_interval()):
+        with _state_lock:
+            _watchdog_last_sweep_at = datetime.now(timezone.utc).isoformat()
         _, snapshot = _health_snapshot()
         is_stale = snapshot["status"] == "stale"
         if is_stale and not stale:
@@ -422,8 +508,12 @@ class _Handler(BaseHTTPRequestHandler):
             status, payload = _health_snapshot()
 
         if path == "/":
-            body = b"Nyxa is running\n"
-            content_type = "text/plain; charset=utf-8"
+            if "text/html" in (self.headers.get("Accept") or "").casefold():
+                body = _landing_html().encode("utf-8")
+                content_type = "text/html; charset=utf-8"
+            else:
+                body = b"Nyxa is running\n"
+                content_type = "text/plain; charset=utf-8"
         elif path == "/selftest":
             query = parse_qs(urlsplit(self.path).query)
             if (query.get("format") or [""])[0].lower() == "json":
@@ -461,6 +551,7 @@ class _Handler(BaseHTTPRequestHandler):
 def start_server(host: str | None = None, port: int | None = None) -> _HealthServer:
     """Bind the health server (Render supplies ``PORT``; local default is 10000)."""
     global _ready, _last_heartbeat, _components, _self_ping_thread, _self_ping_stop, _self_ping_state
+    global _watchdog_last_sweep_at
     # Render/container probes need a public bind; operators can override the host.
     host = host or os.getenv("KEEP_ALIVE_HOST", "0.0.0.0")  # nosec B104
     configured_port = os.getenv("KEEP_ALIVE_PORT") or os.getenv("PORT", "10000")
@@ -475,6 +566,7 @@ def start_server(host: str | None = None, port: int | None = None) -> _HealthSer
         _ready = False
         _last_heartbeat = time.monotonic()
         _components = {}
+        _watchdog_last_sweep_at = None
         _self_ping_thread = None
         _self_ping_stop = None
         _self_ping_state = {
@@ -525,9 +617,15 @@ def start_server(host: str | None = None, port: int | None = None) -> _HealthSer
                 _self_ping_state["enabled"] = True
                 _self_ping_state["mode"] = ping_mode
             ping_thread.start()
+            target_host = urlsplit(target).hostname or "configured-host"
             log.info(
-                "Nyxa public self-ping enabled (interval %ss)", _self_ping_interval()
+                "Nyxa public self-ping enabled (mode=%s, host=%s, interval=%ss)",
+                ping_mode,
+                target_host,
+                _self_ping_interval(),
             )
+    else:
+        log.info("Nyxa self-ping disabled (set KEEP_ALIVE_SELF_PING=true to enable)")
     server._nyxa_self_ping_stop = ping_stop
     server._nyxa_self_ping_thread = ping_thread
     log.info("Nyxa health endpoints listening on %s:%s", host, server.server_address[1])

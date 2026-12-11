@@ -154,7 +154,7 @@ async def group_info_cmd(client, message: Message):
         "",
         "<b>ɢʀᴏᴜᴘ sᴇᴛᴜᴘ</b>",
         f"Welcome: <code>{_flag(welcome.get('welcome_on'))}</code> · goodbye: <code>{_flag(welcome.get('goodbye_on'))}</code> · welcome mute: <code>{_flag(welcome.get('welcome_mute'))}</code>",
-        f"Join-request panel: <code>{_flag(settings.get('joinrequest'))}</code> · clean welcome: <code>{_flag(welcome.get('clean_welcome'))}</code> · clean service: <code>{_flag(welcome.get('clean_service'))}</code>",
+        f"Join-request panel: <code>{_flag(settings.get('joinrequest'))}</code> · clean welcome: <code>{_flag(welcome.get('clean_welcome'))}</code> · clean goodbye: <code>{_flag(welcome.get('clean_goodbye'))}</code> · clean service: <code>{_flag(welcome.get('clean_service'))}</code>",
         f"Rules: <code>{'set' if rules else 'not set'}</code> · notes: <code>{len(notes)}</code> · filters: <code>{len(filters_list)}</code>",
         "",
         f"<b>ʙᴏᴛ ᴘᴇʀᴍs:</b> <code>{esc(await _bot_permission_line(client, chat_id))}</code>",
@@ -162,3 +162,13 @@ async def group_info_cmd(client, message: Message):
         "<i>Tip: use /grouphelp for moderation commands, or /export to back up these settings.</i>",
     ]
     await mgmt_reply(message, f"<blockquote>{chr(10).join(lines)}</blockquote>")
+
+
+@app.on_message(filters.command("botperms") & filters.group & ~BANNED_USERS)
+async def bot_permissions_cmd(client, message: Message):
+    permissions = await _bot_permission_line(client, message.chat.id)
+    await mgmt_reply(
+        message,
+        f"<blockquote>{pe('BOT')} <b>ʙᴏᴛ ᴘᴇʀᴍɪssɪᴏɴs</b>\n{esc(permissions)}\n"
+        "Use /ginfo for the full group overview.</blockquote>",
+    )

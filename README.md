@@ -42,7 +42,8 @@ playback from datacenter IPs).
 
 The bot is deployed on **Render** (web service, port `PORT`/`10000`):
 
-- `/health` — 503 until the bot **and** assistant are connected and startup completed
+- `/` — browser-friendly status landing page (plain text for health probes)
+- `/health` — 503 until the bot **and** assistant are connected and startup completed; includes best-effort CPU, memory, disk, and watchdog-sweep telemetry
 - `/live`, `/ping` — liveness only
 - `/selftest` — human-readable boot self-test (command-filter probes, DM
   catch-all regression probe, handler counts; `?format=json` for scripts)

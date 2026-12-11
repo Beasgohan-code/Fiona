@@ -49,40 +49,31 @@ MARKDOWN = """
 <blockquote><i>button with markdown</i> <code>formatting</code> ~ [button text, https://google.com]</blockquote>
 """
 WELCOMEHELP = """
-/setwelcome - ʀᴇᴘʟʏ ᴛʜɪs ᴛᴏ ᴀ ᴍᴇssᴀɢᴇ ᴄᴏɴᴛᴀɪɴɪɴɢ ᴄᴏʀʀᴇᴄᴛ
-ғᴏʀᴍᴀᴛ ғᴏʀ ᴀ ᴡᴇʟᴄᴏᴍᴇ ᴍᴇssᴀɢᴇ, ᴄʜᴇᴄᴋ ᴇɴᴅ ᴏғ ᴛʜɪs ᴍᴇssᴀɢᴇ.
+WELCOME & GOODBYE
 
-/delwelcome - ᴅᴇʟᴇᴛᴇ ᴛʜᴇ ᴡᴇʟᴄᴏᴍᴇ ᴍᴇssᴀɢᴇ.
-/getwelcome - ɢᴇᴛ ᴛʜᴇ ᴡᴇʟᴄᴏᴍᴇ ᴍᴇssᴀɢᴇ.
+/setwelcome <text> or .setwelcome <text> — set a text welcome.
+Reply to a text or photo/video/GIF/document with /setwelcome (or .setwelcome) to copy it.
+/setgoodbye <text> — same text-or-reply setup, sent when a member leaves.
+/welcome and /goodbye — show the current ON/OFF state and preview; add on or off to toggle.
+/resetwelcome / /resetgoodbye — restore the default template.
+/cleanwelcome on|off / /cleangoodbye on|off — remove the previous greeting of that kind.
+/setrules / /rules / /botperms — manage/view rules and inspect the bot's permissions.
 
-<b>SET_WELCOME -></b>
+FILLINGS
+{first} {last} {fullname} {username} {mention} {id}
+{chatname} {count} {chatid} {botuser}
 
-<b>ᴛᴏ sᴇᴛ ᴀ ᴘʜᴏᴛᴏ ᴏʀ ɢɪғ ᴀs ᴡᴇʟᴄᴏᴍᴇ ᴍᴇssᴀɢᴇ. ᴀᴅᴅ ʏᴏᴜʀ ᴡᴇʟᴄᴏᴍᴇ ᴍᴇssᴀɢᴇ ᴀs ᴄᴀᴘᴛɪᴏɴ ᴛᴏ ᴛʜᴇ ᴘʜᴏᴛᴏ ᴏʀ ɢɪғ. ᴛʜᴇ ᴄᴀᴘᴛɪᴏɴ ᴍᴜsᴇ ʙᴇ ɪɴ ᴛʜᴇ ғᴏʀᴍᴀᴛ ɢɪᴠᴇɴ ʙᴇʟᴏᴡ.</b>
+BUTTONS
+[Label](buttonurl://https://link.com)
+[Next](buttonurl://https://another-link.com:same:success)
+[Join](buttonurl://https://t.me/channel:5368324170671202286:primary)
+[Soon](buttonurl://disabled)
 
-ғᴏʀ ᴛᴇxᴛ ᴡᴇʟᴄᴏᴍᴇ ᴍᴇssᴀɢᴇ ᴊᴜsᴛ sᴇɴᴅ ᴛʜᴇ ᴛᴇxᴛ. ᴛʜᴇɴ ʀᴇᴘʟʏ ᴡɪᴛʜ ᴛʜᴇ ᴄᴏᴍᴍᴀɴᴅ
+Add :same at the end of a button URL (or after the closing parenthesis) to put it on the previous row.
+Button styles: :primary, :success, :danger. Add a custom emoji ID as a final :ID suffix to the URL.
+The disabled target creates a button that responds “This button isn't available yet.”
 
-ᴛʜᴇ ғᴏʀᴍᴀᴛ sʜᴏᴜʟᴅ ʙᴇ sᴏᴍᴇᴛʜɪɴɢ ʟɪᴋᴇ ʙᴇʟᴏᴡ.
-
-{GROUPNAME} - ɢʀᴏᴜᴘ's ɴᴀᴍᴇ
-{NAME} - ᴜsᴇʀ ғɪʀsᴛ ɴᴀᴍᴇ + sᴜʀɴᴀᴍᴇ
-{ID} - ᴜsᴇʀ ɪᴅ
-{FIRSTNAME} - ᴜsᴇʀ ғɪʀsᴛ ɴᴀᴍᴇ
-{SURNAME} - ɪғ ᴜsᴇʀ ʜᴀs sᴜʀɴᴀᴍᴇ sᴏ ᴛʜɪs ᴡɪʟʟ sʜᴏᴡ sᴜʀɴᴀᴍᴇ ᴇʟsᴇ ɴᴏᴛʜɪɴɢ
-{USERNAME} - ᴜsᴇʀ ᴜsᴇʀɴᴀᴍᴇ
-
-{TIME} - ᴛᴏᴅᴀʏ  ᴛɪᴍᴇ
-{DATE} - ᴛᴏᴅᴀʏ ᴅᴀᴛᴇ
-{WEEKDAY} - ᴛᴏᴅᴀʏ ᴡᴇᴇᴋᴅᴀʏ
-
-
-~ #This separater (~) should be there between text and buttons, remove this comment also
-
-button=[Duck, https://duckduckgo.com]
-button2=[Github, https://github.com]
-
-<b>NOTES -></b>
-
-ᴄʜᴇᴄᴋᴏᴜᴛ /markdownhelp ᴛᴏ ᴋɴᴏᴡ ᴍᴏʀᴇ ᴀʙᴏᴜᴛ ғᴏʀᴍᴀᴛᴛɪɴɢs ᴀɴᴅ ᴏᴛʜᴇʀ sʏɴᴛᴀx.
+Only group admins with Change Info permission can set or toggle welcome/goodbye settings.
 """
 
 

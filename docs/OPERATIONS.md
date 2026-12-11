@@ -25,9 +25,11 @@ comparing logs with the current checkout; the configured deployment branch can c
    reported with the step names. If this repeats after almost
    exactly 15 minutes, check the Render service's plan and Events first: Free
    web services sleep after inactivity. The checked-in Blueprint explicitly
-   opts into a five-minute `/live` self-ping, but deployments made outside the
-   Blueprint or with `KEEP_ALIVE_SELF_PING=false` will not have that guard.
-   Self-ping is best-effort; an always-on paid instance is the reliable option.
+   opts into a five-minute `/live` self-ping using the service's current
+   `RENDER_EXTERNAL_URL`, but deployments made outside the Blueprint or with
+   `KEEP_ALIVE_SELF_PING=false` will not have that guard. The stop notification
+   reports whether pings were enabled, the last success, and failures. Self-ping
+   is best-effort; an always-on paid instance is the reliable option.
 4. `/selftest` renders the boot-time self-test as a small dark status page
    (overall HEALTHY/DEGRADED badge, every recorded field, collapsible raw
    JSON). Add `?format=json` for the machine-readable snapshot: languages,

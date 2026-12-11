@@ -40,8 +40,8 @@ _FLOOD_CACHE = TTLCache(maxsize=15_000, ttl=60.0)
 
 
 # ---------------------------------------------------------------------------
-# Generic per-chat settings (biolink, antiedit, antieditdelay, abuse, nsfw, mediadelete,
-# msgdelete, autodemote, joinrequest, cleanblue, reports, logchannel,
+# Generic per-chat settings (biolink, antiedit, antieditdelay, Guardian settings,
+# abuse, nsfw, mediadelete, msgdelete, autodemote, joinrequest, cleanblue, reports, logchannel,
 # nightmode, lockdown, disabled_cmds, warn_limit, warn_mode, etc.)
 # ---------------------------------------------------------------------------
 async def get_chat_settings(chat_id: int) -> Dict[str, Any]:
@@ -305,10 +305,13 @@ async def get_welcome(chat_id: int) -> Dict[str, Any]:
         "welcome_text": None,
         "welcome_media": None,
         "goodbye_text": None,
+        "goodbye_media": None,
         "clean_welcome": False,
+        "clean_goodbye": False,
         "clean_service": False,
         "welcome_mute": False,
         "last_welcome_id": None,
+        "last_goodbye_id": None,
     }
 
 

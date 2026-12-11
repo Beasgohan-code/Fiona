@@ -11,13 +11,20 @@ from pyrogram.types import Message
 
 from config import BANNED_USERS
 from AoiMusic import app
-from AoiMusic.utils.manage_db import get_chat_settings, is_approved, set_chat_setting
+from AoiMusic.utils.manage_db import (
+    get_chat_settings,
+    is_approved,
+    set_chat_setting,
+    update_chat_settings,
+)
 from AoiMusic.utils.manage_helpers import (
+    can_manage_guardian,
     check_admin_and_bot,
     esc,
     fetch_replied_message,
     is_user_admin,
     mgmt_reply,
+    parse_guardian_delay,
 )
 from AoiMusic.utils.premium_emoji import pe
 from AoiMusic.utils.background import spawn
@@ -37,7 +44,7 @@ Reply to the first message, then send <code>/purge</code> to clear through your 
 Media deletion includes voice, audio, video notes, and survives bot restarts.
 
 <b>• ᴅᴇʟᴀʏᴇᴅ ᴀɴᴛɪ-ᴇᴅɪᴛ</b>
-<code>/editdelay</code> &lt;seconds|off&gt; — Delay anti-edit deletion (0 keeps immediate deletion)
+<code>/editdelay</code> or <code>.editdelay</code> &lt;1m–6h|off&gt; — Set only edited-message deletion delay (<code>off</code> = immediate)
 
 <b>• ᴀᴜᴛᴏ-ᴅᴇʟᴇᴛᴇ ᴍᴇssᴀɢᴇs</b>
 <code>/msgdelete</code> &lt;on|off&gt; — Auto-delete all non-admin messages
@@ -144,33 +151,38 @@ async def setmediadelay_cmd(client, message: Message):
     )
 
 
-@app.on_message(filters.command("editdelay") & filters.group & ~BANNED_USERS)
+@app.on_message(
+    filters.command("editdelay", prefixes=["/", "."]) & filters.group & ~BANNED_USERS
+)
 async def editdelay_cmd(client, message: Message):
     chat_id = message.chat.id
-    if not await check_admin_and_bot(client, message, chat_id, "can_delete_messages"):
-        return
-    if len(message.command) < 2:
+    if not await can_manage_guardian(client, message):
         return await mgmt_reply(
             message,
-            f"<blockquote>{pe('INFO')} <b>ᴜsᴀɢᴇ:</b> <code>/editdelay 30</code>\n"
-            "Use 0 or <code>off</code> for immediate anti-edit deletion (maximum 21600 seconds).</blockquote>",
+            f"<blockquote>{pe('LOCK')} Guardian configuration requires the bot owner, group owner, or an admin with both Ban Users and Add Admins rights.</blockquote>",
         )
-    raw = message.command[1].lower()
-    if raw == "off":
-        seconds = 0
-    elif raw.isdigit() and 0 <= int(raw) <= 21600:
-        seconds = int(raw)
+    raw = message.command[1] if len(message.command) > 1 else ""
+    seconds = parse_guardian_delay(raw)
+    if seconds is None:
+        return await mgmt_reply(
+            message,
+            f"<blockquote>{pe('INFO')} <b>ᴜsᴀɢᴇ:</b> <code>/editdelay 1m</code> (1m–6h) ᴏʀ <code>/editdelay off</code>.\n"
+            "<code>off</code> removes the wait and deletes immediately.</blockquote>",
+        )
+    await update_chat_settings(
+        chat_id,
+        {"antieditdelay": seconds, "guardian_edit_delay": seconds},
+    )
+    if seconds == 0:
+        label = "off (immediate)"
+    elif seconds % 3600 == 0:
+        label = f"{seconds // 3600}h"
     else:
-        return await mgmt_reply(
-            message,
-            f"<blockquote>{pe('WARNING')} ᴅᴇʟᴀʏ ᴍᴜsᴛ ʙᴇ <code>0</code>–<code>21600</code> sᴇᴄᴏɴᴅs ᴏʀ <code>off</code>.</blockquote>",
-        )
-    await set_chat_setting(chat_id, "antieditdelay", seconds)
-    label = "immediate" if seconds == 0 else f"{seconds}s"
+        label = f"{seconds // 60}m"
     await mgmt_reply(
         message,
-        f"<blockquote>{pe('CHECK_CIRCLE')} ᴀɴᴛɪ-ᴇᴅɪᴛ ᴅᴇʟᴀʏ sᴇᴛ ᴛᴏ <code>{label}</code>. "
-        "Enable <code>/antiedit on</code> to apply it.</blockquote>",
+        f"<blockquote>{pe('CHECK_CIRCLE')} ᴇᴅɪᴛᴇᴅ-ᴍᴇssᴀɢᴇ ᴅᴇʟᴀʏ sᴇᴛ ᴛᴏ <code>{esc(label)}</code>. "
+        "This changes edited messages only.</blockquote>",
     )
 
 
@@ -251,6 +263,15 @@ async def auto_delete_watcher(client, message: Message):
         return
     if await is_approved(chat_id, message.from_user.id):
         return
+    if s.get("guardian_on"):
+        guardian_permitted = set()
+        for value in s.get("guardian_permitted") or []:
+            try:
+                guardian_permitted.add(int(value))
+            except (TypeError, ValueError, OverflowError):
+                continue
+        if int(message.from_user.id) in guardian_permitted:
+            return
     is_media = any(
         getattr(message, field, None)
         for field in (
@@ -265,6 +286,9 @@ async def auto_delete_watcher(client, message: Message):
             "paid_media",
         )
     )
+    if s.get("guardian_on") and is_media:
+        # The Guardian watcher owns media timing and the permit list while on.
+        media_on = False
     if media_on and is_media:
         await schedule_message_deletion(
             client, chat_id, message.id, int(s.get("mediadelay", 60))

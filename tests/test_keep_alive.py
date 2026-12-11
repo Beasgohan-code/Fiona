@@ -3,6 +3,7 @@ import os
 import threading
 import time
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import yaml
@@ -48,6 +49,9 @@ class KeepAliveTests(unittest.TestCase):
             self.assertEqual(payload["bot"], "Nyxa")
             self.assertIn("heartbeat_timeout_seconds", payload)
             self.assertIn("checked_at", payload)
+            self.assertIn("resources", payload)
+            self.assertIn("watchdog", payload)
+            self.assertIn("last_sweep_at", payload["watchdog"])
             self.assertEqual(payload["components"], {"telegram_bot": True, "assistant_session": True})
 
             # Readiness fails on a truly stale heartbeat, while liveness remains 200.
@@ -102,6 +106,48 @@ class KeepAliveTests(unittest.TestCase):
                 self.assertEqual(response.read(), b"Nyxa is running\n")
         finally:
             keep_alive.stop_server(server)
+
+    def test_root_serves_vide1_style_status_landing_page_for_browsers(self):
+        server = keep_alive.start_server(host="127.0.0.1", port=0)
+        base_url = f"http://127.0.0.1:{server.server_address[1]}"
+        try:
+            request = Request(base_url, headers={"Accept": "text/html"})
+            with urlopen(request, timeout=2) as response:
+                self.assertEqual(response.status, 200)
+                self.assertIn("text/html", response.headers["Content-Type"])
+                body = response.read().decode("utf-8")
+            self.assertIn("Nyxa is running ✨", body)
+            self.assertIn('href="/health"', body)
+            self.assertIn('href="/selftest"', body)
+        finally:
+            keep_alive.stop_server(server)
+
+    def test_resource_snapshot_uses_best_effort_vide1_health_metrics(self):
+        implementation = keep_alive._IMPLEMENTATION
+        fake_psutil = SimpleNamespace(
+            virtual_memory=lambda: SimpleNamespace(percent=51.25),
+            disk_usage=lambda _path: SimpleNamespace(free=1073741824),
+            Process=lambda _pid: SimpleNamespace(
+                memory_info=lambda: SimpleNamespace(rss=1572864)
+            ),
+            cpu_percent=lambda interval=None: 12.34,
+            cpu_count=lambda logical=True: 4,
+        )
+        with patch.dict("sys.modules", {"psutil": fake_psutil}):
+            resources = implementation._runtime_resources()
+        self.assertEqual(
+            resources,
+            {
+                "cpu_percent": 12.3,
+                "cpu_cores": 4,
+                "mem_percent": 51.2,
+                "rss_mb": 1.5,
+                "disk_free_gb": 1.0,
+            },
+        )
+
+        with patch.dict("sys.modules", {"psutil": None}):
+            self.assertIsNone(implementation._runtime_resources())
 
     def test_self_ping_requires_explicit_opt_in_even_with_public_url(self):
         implementation = keep_alive._IMPLEMENTATION
@@ -240,6 +286,24 @@ class KeepAliveTests(unittest.TestCase):
             with implementation._state_lock:
                 implementation._selftest_payload = previous
 
+    def test_startup_logs_selected_public_self_ping_host(self):
+        with patch.dict(
+            os.environ,
+            {
+                "KEEP_ALIVE_SELF_PING": "true",
+                "KEEP_ALIVE_PING_URL": "",
+                "RENDER_EXTERNAL_URL": "https://nyxa.example.test",
+                "KEEP_ALIVE_SELF_PING_START_DELAY": "30",
+            },
+        ):
+            with self.assertLogs("nyxa.keepalive", level="INFO") as captured:
+                server = keep_alive.start_server(host="127.0.0.1", port=0)
+            try:
+                output = " ".join(captured.output)
+                self.assertIn("self-ping enabled (mode=public, host=nyxa.example.test", output)
+            finally:
+                keep_alive.stop_server(server)
+
     def test_self_ping_start_delay_defaults_and_parsing(self):
         implementation = keep_alive._IMPLEMENTATION
         with patch.dict(os.environ):
@@ -313,6 +377,7 @@ class KeepAliveTests(unittest.TestCase):
         self.assertIn("heartbeat recovered", output)
         self.assertIn("component is unhealthy: telegram_bot", output)
         self.assertIn("component recovered: telegram_bot", output)
+        self.assertIsNotNone(keep_alive.health_snapshot()["watchdog"]["last_sweep_at"])
         keep_alive.set_ready(False)
         keep_alive.beat()
 
@@ -337,7 +402,7 @@ class KeepAliveTests(unittest.TestCase):
         self.assertEqual(service["healthCheckPath"], "/health")
         self.assertEqual(service["plan"], "starter")
         self.assertEqual(env["KEEP_ALIVE_SELF_PING"], "true")
-        self.assertEqual(env["KEEP_ALIVE_PING_URL"], "https://fiona-x9ub.onrender.com")
+        self.assertEqual(env["KEEP_ALIVE_PING_URL"], "")
         self.assertEqual(env["KEEP_ALIVE_SELF_PING_INTERVAL"], "300")
         self.assertEqual(env["KEEP_ALIVE_PING_TIMEOUT"], "10")
         self.assertEqual(env["KEEP_ALIVE_SELF_PING_START_DELAY"], "25")

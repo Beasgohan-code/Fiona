@@ -33,8 +33,9 @@ services:
         value: "10000"
       - key: KEEP_ALIVE_SELF_PING
         value: "true"
+      # Empty uses Render's per-service RENDER_EXTERNAL_URL instead of a stale hostname.
       - key: KEEP_ALIVE_PING_URL
-        value: https://fiona-x9ub.onrender.com
+        value: ""
       - key: KEEP_ALIVE_SELF_PING_INTERVAL
         value: "300"
       - key: KEEP_ALIVE_PING_TIMEOUT
