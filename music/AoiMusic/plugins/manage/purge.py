@@ -15,6 +15,7 @@ from AoiMusic.utils.manage_db import get_chat_settings, is_approved, set_chat_se
 from AoiMusic.utils.manage_helpers import (
     check_admin_and_bot,
     esc,
+    fetch_replied_message,
     is_user_admin,
     mgmt_reply,
 )
@@ -58,14 +59,15 @@ async def del_message_cmd(client, message: Message):
     chat_id = message.chat.id
     if not await check_admin_and_bot(client, message, chat_id, "can_delete_messages"):
         return
-    if not message.reply_to_message:
+    replied = await fetch_replied_message(client, message)
+    if not replied:
         return await mgmt_reply(
             message,
             f"<blockquote>{pe('WARNING')} Reply directly to the message you want removed, then send "
             "<code>/del</code> as the reply, not as a new chat message.</blockquote>",
         )
     try:
-        await message.reply_to_message.delete()
+        await replied.delete()
         await message.delete()
     except Exception as exc:
         await mgmt_reply(
@@ -79,13 +81,14 @@ async def purge_messages_cmd(client, message: Message):
     chat_id = message.chat.id
     if not await check_admin_and_bot(client, message, chat_id, "can_delete_messages"):
         return
-    if not message.reply_to_message:
+    replied = await fetch_replied_message(client, message)
+    if not replied:
         return await mgmt_reply(
             message,
             f"<blockquote>{pe('WARNING')} Reply directly to the first message to remove, then send "
             "<code>/purge</code> as the reply.</blockquote>",
         )
-    start_id = message.reply_to_message.id
+    start_id = replied.id
     end_id = message.id
     ids = list(range(start_id, end_id + 1))
     deleted = 0

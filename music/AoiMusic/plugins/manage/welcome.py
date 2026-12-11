@@ -28,6 +28,7 @@ from AoiMusic.utils.manage_helpers import (
     NO_PREVIEW,
     check_admin_and_bot,
     esc,
+    fetch_replied_message,
     has_admin_perm,
     mgmt_reply,
     user_mention,
@@ -139,7 +140,7 @@ async def set_welcome_cmd(client, message: Message):
     chat_id = message.chat.id
     if not await check_admin_and_bot(client, message, chat_id, "can_change_info"):
         return
-    reply = message.reply_to_message
+    reply = await fetch_replied_message(client, message)
     if len(message.command) > 1:
         text = message.text.split(None, 1)[1].strip()
     else:
@@ -169,10 +170,11 @@ async def set_goodbye_cmd(client, message: Message):
     chat_id = message.chat.id
     if not await check_admin_and_bot(client, message, chat_id, "can_change_info"):
         return
+    reply = await fetch_replied_message(client, message) if len(message.command) == 1 else None
     text = (
         message.text.split(None, 1)[1]
         if len(message.command) > 1
-        else (message.reply_to_message.text if message.reply_to_message and message.reply_to_message.text else "")
+        else (reply.text if reply and reply.text else "")
     )
     if not text:
         return await mgmt_reply(

@@ -32,6 +32,7 @@ from AoiMusic.utils.manage_helpers import (
     NO_PREVIEW,
     check_admin_and_bot,
     esc,
+    fetch_replied_message,
     mgmt_reply,
     resolve_chat_id,
 )
@@ -164,11 +165,8 @@ async def set_rules_cmd(client, message: Message):
     chat_id = await resolve_chat_id(message)
     if not chat_id or not await check_admin_and_bot(client, message, chat_id, "can_change_info"):
         return
-    text = (
-        _command_payload(message)
-        if len(message.command) > 1
-        else _message_content(message.reply_to_message)
-    )
+    reply = await fetch_replied_message(client, message) if len(message.command) == 1 else None
+    text = _command_payload(message) if len(message.command) > 1 else _message_content(reply)
     if not text:
         return await mgmt_reply(message, f"<blockquote>{pe('INFO')} <b>ᴜsᴀɢᴇ:</b> <code>/setrules &lt;rules text&gt;</code></blockquote>")
     await set_rules(chat_id, text)
@@ -201,10 +199,11 @@ async def save_note_cmd(client, message: Message):
     name = message.command[1].lstrip("#").lower()
     text = _command_payload(message)
     fid, mtype = None, None
-    if message.reply_to_message:
-        fid, mtype = _extract_media(message.reply_to_message)
+    reply = await fetch_replied_message(client, message)
+    if reply:
+        fid, mtype = _extract_media(reply)
         if not text:
-            text = _message_content(message.reply_to_message)
+            text = _message_content(reply)
     if not text and not fid:
         return await mgmt_reply(
             message,
@@ -281,10 +280,11 @@ async def save_filter_cmd(client, message: Message):
     keyword = message.command[1].lower()
     text = _command_payload(message)
     fid, mtype = None, None
-    if message.reply_to_message:
-        fid, mtype = _extract_media(message.reply_to_message)
+    reply = await fetch_replied_message(client, message)
+    if reply:
+        fid, mtype = _extract_media(reply)
         if not text:
-            text = _message_content(message.reply_to_message)
+            text = _message_content(reply)
     if not text and not fid:
         return await mgmt_reply(
             message,

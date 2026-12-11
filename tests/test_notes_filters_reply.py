@@ -21,6 +21,26 @@ _HELPER_NAMES = {
 }
 
 
+def _load_fetch_replied_message():
+    tree = ast.parse(MANAGE_HELPERS.read_text(encoding="utf-8"))
+    function = next(
+        node
+        for node in tree.body
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "fetch_replied_message"
+    )
+    namespace = {
+        "Client": object,
+        "Message": object,
+        "Optional": Optional,
+        "LOGGER": SimpleNamespace(warning=lambda *_args: None),
+    }
+    exec(
+        compile(ast.Module(body=[function], type_ignores=[]), str(MANAGE_HELPERS), "exec"),
+        namespace,
+    )
+    return namespace["fetch_replied_message"]
+
+
 def _load_note_filter_helpers():
     tree = ast.parse(NOTES_FILTERS.read_text(encoding="utf-8"))
     functions = []
@@ -55,6 +75,7 @@ def _load_note_filter_helpers():
         "NO_PREVIEW": object(),
         "LOGGER": SimpleNamespace(warning=lambda *args: log_warnings.append(args)),
         "resolve_chat_id": resolve_chat_id,
+        "fetch_replied_message": _load_fetch_replied_message(),
         "check_admin_and_bot": check_admin_and_bot,
         "save_note": save_note,
         "save_filter": save_filter,
@@ -87,6 +108,7 @@ def _load_del_handler():
 
     namespace = {
         "Message": object,
+        "fetch_replied_message": _load_fetch_replied_message(),
         "check_admin_and_bot": check_admin_and_bot,
         "mgmt_reply": mgmt_reply,
         "pe": lambda *_args: "",
@@ -138,6 +160,41 @@ def _reply_message(*, text=None, caption=None, photo=None):
 
 
 class ReplyCommandTests(unittest.IsolatedAsyncioTestCase):
+    async def test_reply_resolver_fetches_missing_reply_object_by_message_id(self):
+        fetch_replied_message = _load_fetch_replied_message()
+        target = _reply_message(text="Original message")
+        calls = []
+
+        async def get_messages(chat_id, message_id, *, replies):
+            calls.append((chat_id, message_id, replies))
+            return target
+
+        client = SimpleNamespace(get_messages=get_messages)
+        message = SimpleNamespace(
+            chat=SimpleNamespace(id=-100123),
+            reply_to_message=None,
+            reply_to_message_id=456,
+        )
+
+        result = await fetch_replied_message(client, message)
+
+        self.assertIs(result, target)
+        self.assertEqual(calls, [(-100123, 456, 0)])
+
+    async def test_reply_resolver_uses_parsed_reply_without_extra_fetch(self):
+        fetch_replied_message = _load_fetch_replied_message()
+        target = _reply_message(text="Already parsed")
+
+        async def get_messages(*_args, **_kwargs):
+            self.fail("the parsed reply should be reused")
+
+        result = await fetch_replied_message(
+            SimpleNamespace(get_messages=get_messages),
+            SimpleNamespace(reply_to_message=target),
+        )
+
+        self.assertIs(result, target)
+
     async def test_filter_saves_text_from_replied_message(self):
         namespace, _notes, saved_filters, replies, _logs = _load_note_filter_helpers()
         content = "Reply text with <angle brackets> & ampersand"
@@ -155,6 +212,29 @@ class ReplyCommandTests(unittest.IsolatedAsyncioTestCase):
             [(( -100123, "hello"), {"text": content, "file_id": None, "media_type": None})],
         )
         self.assertEqual(len(replies), 1)
+
+    async def test_filter_fetches_reply_when_library_omits_reply_object(self):
+        namespace, _notes, saved_filters, _replies, _logs = _load_note_filter_helpers()
+        content = "Fetched reply text"
+        calls = []
+
+        async def get_messages(chat_id, message_id, *, replies):
+            calls.append((chat_id, message_id, replies))
+            return _reply_message(text=content)
+
+        message = SimpleNamespace(
+            command=["filter", "hello"],
+            text="/filter hello",
+            caption=None,
+            chat=SimpleNamespace(id=-100123),
+            reply_to_message=None,
+            reply_to_message_id=789,
+        )
+
+        await namespace["save_filter_cmd"](SimpleNamespace(get_messages=get_messages), message)
+
+        self.assertEqual(calls, [(-100123, 789, 0)])
+        self.assertEqual(saved_filters[0][1]["text"], content)
 
     async def test_filter_supports_caption_commands_and_reply_captions(self):
         namespace, _notes, saved_filters, _replies, _logs = _load_note_filter_helpers()
@@ -227,6 +307,35 @@ class ReplyCommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("/del", replies[0])
         self.assertIn("not as a new chat message", replies[0])
 
+    async def test_delete_fetches_reply_when_library_omits_reply_object(self):
+        delete_handler, _replies = _load_del_handler()
+        deleted = []
+
+        async def delete_target():
+            deleted.append("target")
+
+        async def delete_command():
+            deleted.append("command")
+
+        target = SimpleNamespace(id=321, empty=False, delete=delete_target)
+        calls = []
+
+        async def get_messages(chat_id, message_id, *, replies):
+            calls.append((chat_id, message_id, replies))
+            return target
+
+        message = SimpleNamespace(
+            chat=SimpleNamespace(id=-100123),
+            reply_to_message=None,
+            reply_to_message_id=321,
+            delete=delete_command,
+        )
+
+        await delete_handler(SimpleNamespace(get_messages=get_messages), message)
+
+        self.assertEqual(calls, [(-100123, 321, 0)])
+        self.assertEqual(deleted, ["target", "command"])
+
     async def test_save_note_accepts_reply_text_and_media(self):
         namespace, saved_notes, _filters, _replies, _logs = _load_note_filter_helpers()
         content = "Saved text from another user"
@@ -249,6 +358,27 @@ class ReplyCommandTests(unittest.IsolatedAsyncioTestCase):
         await namespace["save_note_cmd"](object(), message)
         self.assertEqual(saved_notes[1][1]["file_id"], "file-photo-1")
         self.assertEqual(saved_notes[1][1]["media_type"], "photo")
+
+    async def test_save_note_fetches_reply_text_by_id(self):
+        namespace, saved_notes, _filters, _replies, _logs = _load_note_filter_helpers()
+        content = "Fetched note text"
+
+        async def get_messages(chat_id, message_id, *, replies):
+            self.assertEqual((chat_id, message_id, replies), (-100123, 654, 0))
+            return _reply_message(text=content)
+
+        message = SimpleNamespace(
+            command=["save", "welcome"],
+            text="/save welcome",
+            caption=None,
+            chat=SimpleNamespace(id=-100123),
+            reply_to_message=None,
+            reply_to_message_id=654,
+        )
+
+        await namespace["save_note_cmd"](SimpleNamespace(get_messages=get_messages), message)
+
+        self.assertEqual(saved_notes[0][1]["text"], content)
 
     async def test_saved_text_with_html_characters_is_sent_as_plain_text(self):
         namespace, _notes, _filters, _replies, _logs = _load_note_filter_helpers()

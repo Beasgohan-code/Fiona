@@ -28,6 +28,7 @@ class SetWelcomeReplyTests(unittest.TestCase):
     def test_setwelcome_fetches_replied_message(self):
         gate = self.source.split("async def set_welcome_cmd", 1)[1].split("@app.on_message", 1)[0]
         # Reads both caption and text from the REPLIED message, not just args.
+        self.assertIn("reply = await fetch_replied_message(client, message)", gate)
         self.assertIn("reply.caption", gate)
         self.assertIn("reply.text", gate)
         self.assertIn("_extract_media(reply)", gate)
