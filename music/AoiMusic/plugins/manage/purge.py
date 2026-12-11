@@ -26,8 +26,8 @@ __MODULE__ = "Purge"
 __HELP__ = f"""
 {pe('TRASH_DELETE')} <b>ᴘᴜʀɢᴇ &amp; ᴀᴜᴛᴏ-ᴅᴇʟᴇᴛᴇ</b>
 
-<code>/del</code> — Delete the replied message
-<code>/purge</code> — Delete all messages from replied message to current
+Reply directly to the target message, then send <code>/del</code> to delete it.
+Reply to the first message, then send <code>/purge</code> to clear through your command.
 
 <b>• ᴀᴜᴛᴏ-ᴅᴇʟᴇᴛᴇ ᴍᴇᴅɪᴀ</b>
 <code>/mediadelete</code> &lt;on|off&gt; — Auto-delete media in group
@@ -61,7 +61,8 @@ async def del_message_cmd(client, message: Message):
     if not message.reply_to_message:
         return await mgmt_reply(
             message,
-            f"<blockquote>{pe('WARNING')} ʀᴇᴘʟʏ ᴛᴏ ᴀ ᴍᴇssᴀɢᴇ ᴛᴏ ᴅᴇʟᴇᴛᴇ ɪᴛ.</blockquote>",
+            f"<blockquote>{pe('WARNING')} Reply directly to the message you want removed, then send "
+            "<code>/del</code> as the reply, not as a new chat message.</blockquote>",
         )
     try:
         await message.reply_to_message.delete()
@@ -81,7 +82,8 @@ async def purge_messages_cmd(client, message: Message):
     if not message.reply_to_message:
         return await mgmt_reply(
             message,
-            f"<blockquote>{pe('WARNING')} ʀᴇᴘʟʏ ᴛᴏ ᴛʜᴇ sᴛᴀʀᴛ ᴍᴇssᴀɢᴇ ᴛᴏ ᴘᴜʀɢᴇ ғʀᴏᴍ.</blockquote>",
+            f"<blockquote>{pe('WARNING')} Reply directly to the first message to remove, then send "
+            "<code>/purge</code> as the reply.</blockquote>",
         )
     start_id = message.reply_to_message.id
     end_id = message.id

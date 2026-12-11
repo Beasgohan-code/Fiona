@@ -9,6 +9,7 @@ from typing import Optional
 
 ROOT = Path(__file__).resolve().parents[1]
 NOTES_FILTERS = ROOT / "music/AoiMusic/plugins/manage/notes_filters.py"
+PURGE = ROOT / "music/AoiMusic/plugins/manage/purge.py"
 MANAGE_HELPERS = ROOT / "music/AoiMusic/utils/manage_helpers.py"
 _HANDLER_NAMES = {"save_note_cmd", "save_filter_cmd"}
 _HELPER_NAMES = {
@@ -66,6 +67,36 @@ def _load_note_filter_helpers():
         namespace,
     )
     return namespace, saved_notes, saved_filters, replies, log_warnings
+
+
+def _load_del_handler():
+    tree = ast.parse(PURGE.read_text(encoding="utf-8"))
+    function = next(
+        node
+        for node in tree.body
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "del_message_cmd"
+    )
+    function.decorator_list = []
+    replies = []
+
+    async def check_admin_and_bot(*_args):
+        return True
+
+    async def mgmt_reply(_message, text, **_kwargs):
+        replies.append(text)
+
+    namespace = {
+        "Message": object,
+        "check_admin_and_bot": check_admin_and_bot,
+        "mgmt_reply": mgmt_reply,
+        "pe": lambda *_args: "",
+        "esc": str,
+    }
+    exec(
+        compile(ast.Module(body=[function], type_ignores=[]), str(PURGE), "exec"),
+        namespace,
+    )
+    return namespace["del_message_cmd"], replies
 
 
 def _load_management_reply():
@@ -139,6 +170,37 @@ class ReplyCommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(saved_filters[0][0], (-100123, "hello"))
         self.assertEqual(saved_filters[0][1]["text"], "Photo caption response")
 
+    async def test_filter_without_keyword_explains_reply_syntax(self):
+        namespace, _notes, saved_filters, replies, _logs = _load_note_filter_helpers()
+        message = SimpleNamespace(
+            command=["filter"],
+            text="/filter",
+            caption=None,
+            reply_to_message=_reply_message(text="Response to save"),
+        )
+
+        await namespace["save_filter_cmd"](object(), message)
+
+        self.assertEqual(saved_filters, [])
+        self.assertIn("keyword", replies[0].lower())
+        self.assertIn("/filter &lt;keyword&gt;", replies[0])
+        self.assertIn("/filter hello", replies[0])
+
+    async def test_filter_without_reply_or_inline_response_explains_both_options(self):
+        namespace, _notes, saved_filters, replies, _logs = _load_note_filter_helpers()
+        message = SimpleNamespace(
+            command=["filter", "hello"],
+            text="/filter hello",
+            caption=None,
+            reply_to_message=None,
+        )
+
+        await namespace["save_filter_cmd"](object(), message)
+
+        self.assertEqual(saved_filters, [])
+        self.assertIn("/filter &lt;keyword&gt;", replies[0])
+        self.assertIn("/filter &lt;keyword&gt; &lt;response&gt;", replies[0])
+
     async def test_filter_prefers_explicit_payload_over_replied_content(self):
         namespace, _notes, saved_filters, _replies, _logs = _load_note_filter_helpers()
         message = SimpleNamespace(
@@ -151,6 +213,19 @@ class ReplyCommandTests(unittest.IsolatedAsyncioTestCase):
         await namespace["save_filter_cmd"](object(), message)
 
         self.assertEqual(saved_filters[0][1]["text"], "inline response")
+
+    async def test_delete_without_actual_reply_explains_how_to_use_it(self):
+        delete_handler, replies = _load_del_handler()
+        message = SimpleNamespace(
+            chat=SimpleNamespace(id=-100123),
+            reply_to_message=None,
+        )
+
+        await delete_handler(object(), message)
+
+        self.assertIn("Reply directly", replies[0])
+        self.assertIn("/del", replies[0])
+        self.assertIn("not as a new chat message", replies[0])
 
     async def test_save_note_accepts_reply_text_and_media(self):
         namespace, saved_notes, _filters, _replies, _logs = _load_note_filter_helpers()

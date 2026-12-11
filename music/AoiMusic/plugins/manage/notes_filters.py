@@ -44,14 +44,16 @@ __HELP__ = f"""
 {pe('DOCUMENT_RULES')} <b>ɴᴏᴛᴇs, ғɪʟᴛᴇʀs &amp; ʀᴜʟᴇs</b>
 
 <b>• ɴᴏᴛᴇs</b>
-<code>/save</code> &lt;name&gt; &lt;text / reply&gt; — Save a note
+<code>/save</code> &lt;name&gt; — reply to text/media to save it as a note
+<code>/save</code> &lt;name&gt; &lt;text&gt; — save text directly
 <code>/get</code> &lt;name&gt; or <code>#name</code> — Fetch a saved note
 <code>/notes</code> / <code>/saved</code> — List all group notes
 <code>/clear</code> &lt;name&gt; — Delete a note
 <code>/removeallnotes</code> — Clear all notes
 
 <b>• ғɪʟᴛᴇʀs</b>
-<code>/filter</code> &lt;keyword&gt; &lt;reply&gt; — Auto-reply to a keyword
+Reply to the response you want saved with <code>/filter &lt;keyword&gt;</code>, e.g. reply with <code>/filter hello</code>.
+Or send the response inline: <code>/filter hello Hi there!</code>
 <code>/filters</code> — List active filters
 <code>/stopfilter</code> / <code>/delfilter</code> &lt;keyword&gt; — Remove a filter
 <code>/removeallfilters</code> — Clear all filters
@@ -191,7 +193,11 @@ async def save_note_cmd(client, message: Message):
     if not chat_id or not await check_admin_and_bot(client, message, chat_id, "can_change_info"):
         return
     if len(message.command) < 2:
-        return await mgmt_reply(message, f"<blockquote>{pe('INFO')} <b>ᴜsᴀɢᴇ:</b> <code>/save &lt;name&gt; &lt;text or reply&gt;</code></blockquote>")
+        return await mgmt_reply(
+            message,
+            f"<blockquote>{pe('INFO')} <b>ɴᴏᴛᴇ ɴᴀᴍᴇ ʀᴇǫᴜɪʀᴇᴅ.</b> Reply to the content with "
+            "<code>/save &lt;name&gt;</code>, or send <code>/save &lt;name&gt; &lt;text&gt;</code>.</blockquote>",
+        )
     name = message.command[1].lstrip("#").lower()
     text = _command_payload(message)
     fid, mtype = None, None
@@ -200,7 +206,11 @@ async def save_note_cmd(client, message: Message):
         if not text:
             text = _message_content(message.reply_to_message)
     if not text and not fid:
-        return await mgmt_reply(message, f"<blockquote>{pe('WARNING')} ᴘʀᴏᴠɪᴅᴇ ᴛᴇxᴛ ᴏʀ ʀᴇᴘʟʏ ᴛᴏ ᴀ ᴍᴇssᴀɢᴇ/ᴍᴇᴅɪᴀ.</blockquote>")
+        return await mgmt_reply(
+            message,
+            f"<blockquote>{pe('WARNING')} ɴᴏ ɴᴏᴛᴇ ᴄᴏɴᴛᴇɴᴛ ғᴏᴜɴᴅ. Reply to text/media with "
+            "<code>/save &lt;name&gt;</code>, or include text after the name.</blockquote>",
+        )
     await save_note(chat_id, name, text=text, file_id=fid, media_type=mtype)
     await mgmt_reply(message, f"<blockquote>{pe('CHECK_CIRCLE')} <b>ɴᴏᴛᴇ sᴀᴠᴇᴅ:</b> <code>#{esc(name)}</code></blockquote>")
 
@@ -262,7 +272,12 @@ async def save_filter_cmd(client, message: Message):
     if not chat_id or not await check_admin_and_bot(client, message, chat_id, "can_change_info"):
         return
     if len(message.command) < 2:
-        return await mgmt_reply(message, f"<blockquote>{pe('INFO')} <b>ᴜsᴀɢᴇ:</b> <code>/filter &lt;keyword&gt; &lt;reply or reply-to-msg&gt;</code></blockquote>")
+        return await mgmt_reply(
+            message,
+            f"<blockquote>{pe('INFO')} <b>ᴋᴇʏᴡᴏʀᴅ ʀᴇǫᴜɪʀᴇᴅ.</b> Reply to the response you want saved with "
+            "<code>/filter &lt;keyword&gt;</code> (example: <code>/filter hello</code>). "
+            "Or send it inline: <code>/filter hello Hi there!</code></blockquote>",
+        )
     keyword = message.command[1].lower()
     text = _command_payload(message)
     fid, mtype = None, None
@@ -271,7 +286,11 @@ async def save_filter_cmd(client, message: Message):
         if not text:
             text = _message_content(message.reply_to_message)
     if not text and not fid:
-        return await mgmt_reply(message, f"<blockquote>{pe('WARNING')} ᴘʀᴏᴠɪᴅᴇ ʀᴇᴘʟʏ ᴛᴇxᴛ ᴏʀ ʀᴇᴘʟʏ ᴛᴏ ᴀ ᴍᴇssᴀɢᴇ/ᴍᴇᴅɪᴀ.</blockquote>")
+        return await mgmt_reply(
+            message,
+            f"<blockquote>{pe('WARNING')} ɴᴏ ʀᴇsᴘᴏɴsᴇ ғᴏᴜɴᴅ. Reply to the message you want the filter to send "
+            "with <code>/filter &lt;keyword&gt;</code>, or use <code>/filter &lt;keyword&gt; &lt;response&gt;</code>.</blockquote>",
+        )
     await save_filter(chat_id, keyword, text=text, file_id=fid, media_type=mtype)
     await mgmt_reply(message, f"<blockquote>{pe('CHECK_CIRCLE')} <b>ғɪʟᴛᴇʀ ᴀᴅᴅᴇᴅ:</b> <code>{esc(keyword)}</code></blockquote>")
 
