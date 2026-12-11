@@ -10,6 +10,7 @@ from pyrogram.types import Message
 
 from aoiwaifu.unit import karma_store
 from aoiwaifu.unit.rich_ui import reply_panel, rich_card, rich_table, user_mention
+from fiona_shared.replies import fetch_replied_message
 
 logger = logging.getLogger(__name__)
 
@@ -52,12 +53,13 @@ def _name(user) -> str:
 
 
 @Client.on_message(filters.command("karma") & filters.group)
-async def karma_command(_, message: Message) -> None:
+async def karma_command(client, message: Message) -> None:
     """Show your karma, or reply with /karma to inspect another member."""
     chat_id = _group_id(message)
     if chat_id is None:
         return
-    target = getattr(getattr(message, "reply_to_message", None), "from_user", None)
+    replied = await fetch_replied_message(client, message)
+    target = getattr(replied, "from_user", None)
     target = target or getattr(message, "from_user", None)
     if target is None:
         await reply_panel(message, rich_card("Group karma", "I couldn't identify a member for this query.", "📊"))
@@ -110,13 +112,13 @@ async def top_karma_command(_, message: Message) -> None:
 
 
 @Client.on_message(filters.regex(_VOTE_RE) & filters.group & filters.text)
-async def karma_vote_handler(_, message: Message) -> None:
+async def karma_vote_handler(client, message: Message) -> None:
     """Apply a single replaceable vote to the user whose message was replied to."""
     chat_id = _group_id(message)
     if chat_id is None:
         return
     voter = getattr(message, "from_user", None)
-    replied = getattr(message, "reply_to_message", None)
+    replied = await fetch_replied_message(client, message)
     target = getattr(replied, "from_user", None) if replied else None
     if voter is None or target is None or getattr(voter, "is_bot", False) or getattr(target, "is_bot", False):
         return

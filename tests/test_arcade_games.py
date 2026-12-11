@@ -21,6 +21,18 @@ def _load_logic():
     return module
 
 
+class _TTLCache(dict):
+    def __init__(self, maxsize=0, ttl=0):
+        super().__init__()
+        self.maxsize = maxsize
+        self.ttl = ttl
+
+    def __setitem__(self, key, value):
+        if key not in self and self.maxsize and len(self) >= self.maxsize:
+            self.pop(next(iter(self)))
+        super().__setitem__(key, value)
+
+
 class _Filter:
     def __and__(self, other):
         return self
@@ -182,6 +194,8 @@ def _load_handler(balances=None):
 
     pymongo = types.ModuleType("pymongo")
     pymongo.ReturnDocument = types.SimpleNamespace(AFTER="after")
+    cachetools = types.ModuleType("cachetools")
+    cachetools.TTLCache = _TTLCache
 
     rich_ui = types.ModuleType("aoiwaifu.unit.rich_ui")
 
@@ -231,6 +245,7 @@ def _load_handler(balances=None):
         "pyrogram": pyrogram,
         "pyrogram.types": pyrogram_types,
         "pymongo": pymongo,
+        "cachetools": cachetools,
         "aoiwaifu": aoiwaifu,
         "aoiwaifu.admin": admin,
         "aoiwaifu.admin.blocklist": blocklist,
@@ -246,6 +261,15 @@ def _load_handler(balances=None):
 
 
 class ArcadeGameTests(unittest.IsolatedAsyncioTestCase):
+    async def test_transient_game_state_and_lock_pools_are_bounded(self):
+        with _load_handler() as (module, _app, _collection):
+            self.assertEqual(module._TRIVIA_GAMES.maxsize, module._MAX_ACTIVE_TRIVIA_GAMES)
+            self.assertEqual(module._TRIVIA_RECENT.maxsize, 4096)
+            self.assertEqual(module._GAME_COOLDOWNS.maxsize, 50_000)
+            self.assertEqual(len(module._USER_LOCKS), module._LOCK_STRIPES)
+            self.assertEqual(len(module._TRIVIA_LOCKS), module._LOCK_STRIPES)
+            self.assertIs(module._user_lock(7), module._user_lock(7))
+
     async def test_stakes_are_positive_and_bounded(self):
         with _load_handler({7: 900}) as (module, _app, _collection):
             self.assertEqual(module._parse_stake("25"), 25)

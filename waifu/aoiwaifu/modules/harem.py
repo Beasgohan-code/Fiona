@@ -2,6 +2,7 @@ import logging
 from aoiwaifu.unit.rich_ui import (
     reply_media_panel,
     reply_panel,
+    edit_media_caption,
     edit_panel,
     premium_button,
     premium_text,
@@ -21,6 +22,18 @@ from pyrogram import enums
 
 
 logger = logging.getLogger(__name__)
+
+
+async def _edit_harem_panel(message, text: str, reply_markup=None) -> bool:
+    """Edit native media by caption, while keeping text and Richgram edits intact."""
+    if any(
+        getattr(message, field, None) is not None
+        for field in ("photo", "video", "animation", "document", "audio", "voice", "video_note")
+    ):
+        return await edit_media_caption(message, text, reply_markup=reply_markup)
+    return await edit_panel(message, text, reply_markup=reply_markup)
+
+
 async def check_support_channel(client: Client, user_id: int) -> bool:
     if user_id == x:
         return True
@@ -330,7 +343,7 @@ async def pinned_character_remove_callback(client: Client, callback_query: Callb
         user['pinned_characters'] = pinned
         panel, keyboard = _build_pinned_characters_view(user_id, user, lang)
         await callback_query.answer(tr(f'Character #{character_id} unpinned.', lang))
-        await edit_panel(callback_query.message, panel, keyboard)
+        await _edit_harem_panel(callback_query.message, panel, keyboard)
     except Exception as exc:
         logger.warning(f'Error removing pinned collection character: {exc}')
         try:
@@ -371,7 +384,7 @@ async def display_harem(client, message, user_id, page, filter_rarity, is_initia
             error_text = premium_text(tr(error, lang))
             if is_initial:
                 return await reply_panel(message,error_text, parse_mode=enums.ParseMode.HTML)
-            await edit_panel(callback_query.message, error_text)
+            await _edit_harem_panel(callback_query.message, error_text)
             return
         characters = sorted(characters, key=lambda x: (str(x.get('anime', '')), str(x.get('id', ''))))
         all_characters = characters
@@ -396,7 +409,7 @@ async def display_harem(client, message, user_id, page, filter_rarity, is_initia
                         reply_markup=InlineKeyboardMarkup(clear_button),
                         parse_mode=enums.ParseMode.HTML,
                     )
-                await edit_panel(callback_query.message, tr(empty_text, lang), InlineKeyboardMarkup(clear_button))
+                await _edit_harem_panel(callback_query.message, tr(empty_text, lang), InlineKeyboardMarkup(clear_button))
                 return
         if filter_rarity:
             filtered_characters = [c for c in characters if c.get('rarity') == filter_rarity]
@@ -427,7 +440,7 @@ async def display_harem(client, message, user_id, page, filter_rarity, is_initia
                         reply_markup=reply_markup,
                         parse_mode=enums.ParseMode.HTML,
                     )
-                await edit_panel(callback_query.message, tr(empty_filter_text, lang), reply_markup)
+                await _edit_harem_panel(callback_query.message, tr(empty_filter_text, lang), reply_markup)
                 return
             characters = filtered_characters
         total_items = len(characters)
@@ -507,14 +520,14 @@ async def display_harem(client, message, user_id, page, filter_rarity, is_initia
                 reply_markup=reply_markup,
                 parse_mode=enums.ParseMode.HTML,
             )
-        await edit_panel(callback_query.message, localized_caption, reply_markup)
+        await _edit_harem_panel(callback_query.message, localized_caption, reply_markup)
     except Exception as e:
         logger.warning(f'Error in display_harem: {e}')
         error_msg = premium_text(tr('⚠️ Could not load this collection page. Please try again.', lang))
         if is_initial:
             await reply_panel(message,error_msg, parse_mode=enums.ParseMode.HTML)
         elif callback_query:
-            await edit_panel(callback_query.message, error_msg)
+            await _edit_harem_panel(callback_query.message, error_msg)
 
 @app.on_callback_query(filters.regex('^remove_filter'))
 async def remove_filter_callback(client: Client, callback_query: CallbackQuery):
@@ -587,7 +600,7 @@ async def harem_rarity_filter_callback(client: Client, callback_query: CallbackQ
         )
         prompt = _build_rarity_filter_panel(current_filter)
         await callback_query.answer()
-        await edit_panel(
+        await _edit_harem_panel(
             callback_query.message,
             premium_text(tr(prompt, lang)),
             reply_markup=keyboard,

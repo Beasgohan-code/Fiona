@@ -2,6 +2,7 @@
 import ast
 import asyncio
 import base64
+import math
 import os
 import re
 import shlex
@@ -10,6 +11,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import traceback
 import unittest
@@ -35,6 +37,7 @@ def load_function(path, name, namespace):
         for node in tree.body
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name
     )
+    function.decorator_list = []
     exec(compile(ast.Module(body=[function], type_ignores=[]), str(path), "exec"), namespace)
     return namespace[name]
 
@@ -128,6 +131,39 @@ class ProcessSafetyTests(unittest.TestCase):
         for invalid in ("", "../other", "nyxa;touch", "nyxa/bot"):
             with self.subTest(app_name=invalid), self.assertRaises(ValueError):
                 build_url(invalid)
+
+    def test_heroku_quota_fetch_uses_bounded_timeout_and_closes_response(self):
+        calls = []
+
+        class Response:
+            status_code = 200
+
+            def json(self):
+                return {"account_quota": 3600, "quota_used": 120, "apps": []}
+
+            def close(self):
+                calls.append(("closed",))
+
+        def get(url, **kwargs):
+            calls.append((url, kwargs))
+            return Response()
+
+        heroku3 = SimpleNamespace(
+            from_key=lambda api_key: SimpleNamespace(
+                account=lambda: SimpleNamespace(id="account/with space")
+            )
+        )
+        fetch = load_function(
+            HEROKU,
+            "_fetch_heroku_usage_data",
+            {"heroku3": heroku3, "requests": SimpleNamespace(get=get), "quote": quote},
+        )
+        result = fetch("  test-token  ")
+        self.assertEqual(result["account_quota"], 3600)
+        self.assertEqual(calls[0][0], "https://api.heroku.com/accounts/account%2Fwith%20space/actions/get-quota")
+        self.assertEqual(calls[0][1]["timeout"], (5, 15))
+        self.assertEqual(calls[0][1]["headers"]["Authorization"], "Bearer test-token")
+        self.assertEqual(calls[-1], ("closed",))
 
     def test_ytdlp_helper_passes_url_as_one_exec_argument(self):
         calls = []
@@ -577,6 +613,66 @@ class ProcessSafetyTests(unittest.TestCase):
                 self.assertNotIn("os.system(", source)
                 self.assertNotIn("create_subprocess_shell(", source)
                 self.assertNotIn("shell=True", source)
+
+
+class HerokuUsageAsyncTests(unittest.IsolatedAsyncioTestCase):
+    async def test_quota_lookup_runs_off_the_event_loop(self):
+        worker_threads = []
+        logger_warnings = []
+        dyno = SimpleNamespace(text=None)
+
+        async def edit(text):
+            dyno.text = text
+            return True
+
+        dyno.edit = edit
+
+        def slow_fetch(api_key):
+            worker_threads.append((api_key, threading.get_ident()))
+            time.sleep(0.1)
+            return {
+                "account_quota": 7200,
+                "quota_used": 3600,
+                "apps": [{"quota_used": 1800}],
+            }
+
+        async def is_heroku():
+            return True
+
+        async def status_card(_chat_id, _text):
+            return dyno
+
+        logger = SimpleNamespace(warning=lambda *args: logger_warnings.append(args))
+
+        usage = load_function(
+            HEROKU,
+            "usage_dynos",
+            {
+                "asyncio": asyncio,
+                "math": math,
+                "heroku3": object(),
+                "config": SimpleNamespace(HEROKU_API_KEY="test-token"),
+                "HAPP": object(),
+                "is_heroku": is_heroku,
+                "status_card": status_card,
+                "reply_note": None,
+                "logger": logger,
+                "_fetch_heroku_usage_data": slow_fetch,
+                "__name__": "heroku_usage_test",
+            },
+        )
+        message = SimpleNamespace(chat=SimpleNamespace(id=-1001))
+        localized = {"heroku_12": "Checking quota"}
+        task = asyncio.create_task(usage(object(), message, localized))
+        await asyncio.sleep(0.01)
+        self.assertFalse(task.done(), "the blocking quota request ran inside the event loop")
+        await task
+
+        self.assertEqual(worker_threads[0][0], "test-token")
+        self.assertNotEqual(worker_threads[0][1], threading.get_ident())
+        self.assertIn("Total Left", dyno.text)
+        self.assertIn("<code>50</code>", dyno.text)
+        self.assertEqual(logger_warnings, [])
 
 
 if __name__ == "__main__":

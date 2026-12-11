@@ -4,6 +4,8 @@ import threading
 import time
 import unittest
 from unittest.mock import patch
+
+import yaml
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -11,6 +13,14 @@ import keep_alive
 
 
 class KeepAliveTests(unittest.TestCase):
+    def test_health_snapshot_exposes_shutdown_diagnostic_fields(self):
+        snapshot = keep_alive.health_snapshot()
+        self.assertIn(snapshot["http_status"], {200, 503})
+        self.assertIn(snapshot["status"], {"starting", "stale", "degraded", "ok"})
+        self.assertIn("heartbeat_age_seconds", snapshot)
+        self.assertIn("unhealthy_components", snapshot)
+        self.assertIn("consecutive_failures", snapshot["keepalive"])
+
     def test_health_endpoint_tracks_readiness(self):
         server = keep_alive.start_server(host="127.0.0.1", port=0)
         url = f"http://127.0.0.1:{server.server_address[1]}/health"
@@ -307,12 +317,16 @@ class KeepAliveTests(unittest.TestCase):
 
         blueprint = Path(__file__).resolve().parents[1] / "render.yaml"
         content = blueprint.read_text(encoding="utf-8")
-        self.assertIn("healthCheckPath: /health", content)
-        self.assertIn("/etc/secrets/youtube-cookies.txt", content)
-        self.assertIn("plan: starter", content)
-        self.assertIn("KEEP_ALIVE_SELF_PING", content)
-        self.assertIn('value: "false"', content)
-        self.assertIn('value: "300"', content)
+        rendered = yaml.safe_load(content)
+        service = rendered["services"][0]
+        env = {item["key"]: item.get("value") for item in service.get("envVars", [])}
+        self.assertEqual(service["healthCheckPath"], "/health")
+        self.assertEqual(service["plan"], "starter")
+        self.assertEqual(env["KEEP_ALIVE_SELF_PING"], "true")
+        self.assertEqual(env["KEEP_ALIVE_SELF_PING_INTERVAL"], "300")
+        self.assertEqual(env["KEEP_ALIVE_PING_TIMEOUT"], "10")
+        self.assertEqual(env["KEEP_ALIVE_SELF_PING_START_DELAY"], "25")
+        self.assertEqual(env["YT_COOKIES"], "/etc/secrets/youtube-cookies.txt")
         example = Path(__file__).resolve().parents[1] / ".env.example"
         self.assertIn("KEEP_ALIVE_SELF_PING=false", example.read_text(encoding="utf-8"))
 

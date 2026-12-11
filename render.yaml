@@ -1,6 +1,6 @@
 # Render Blueprint for the unified Nyxa bot.
 # Choose a paid always-on instance for reliable long-running Telegram polling.
-# Self-ping is disabled by default; an always-on paid plan is recommended.
+# The Render-only self-ping is explicitly opted in as a best-effort fallback for idle spin-down.
 services:
   - type: web
     name: fiona
@@ -32,11 +32,13 @@ services:
       - key: PORT
         value: "10000"
       - key: KEEP_ALIVE_SELF_PING
-        value: "false"
+        value: "true"
       - key: KEEP_ALIVE_SELF_PING_INTERVAL
         value: "300"
       - key: KEEP_ALIVE_PING_TIMEOUT
         value: "10"
+      - key: KEEP_ALIVE_SELF_PING_START_DELAY
+        value: "25"
       - key: MEDIA_API_URL
         value: https://host-repository.vercel.app
       - key: MEDIA_API_KEY

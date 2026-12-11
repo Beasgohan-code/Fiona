@@ -1,4 +1,4 @@
-"""General-purpose, size-bounded media downloads through yt-dlp."""
+"""Interactive, size-bounded media downloads through yt-dlp."""
 from __future__ import annotations
 
 import asyncio
@@ -7,45 +7,68 @@ import ipaddress
 import logging
 import os
 import re
+import secrets
 import socket
 import tempfile
 import threading
+import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from cachetools import TTLCache
 from pyrogram import Client, filters
-from pyrogram.types import Message
+from pyrogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 
-from aoiwaifu.unit.rich_ui import edit_panel, reply_panel, rich_card
+from aoiwaifu.unit.rich_ui import edit_panel, premium_button, reply_panel, rich_card
+from fiona_shared.replies import fetch_replied_message
 
 logger = logging.getLogger(__name__)
 
 _MAX_URL_CHARS = 2048
+# Leave a safety margin below the cloud Bot API's per-file upload ceiling.
 _MAX_FILE_BYTES = 45 * 1024 * 1024
 _MAX_DOWNLOAD_SECONDS = 180
+_MAX_INSPECTION_SECONDS = 45
 _URL_VALIDATION_TIMEOUT_SECONDS = 8
 _SOCKET_TIMEOUT_SECONDS = 12
 _RATE_LIMIT_SECONDS = 30
+_WIZARD_TTL_SECONDS = 10 * 60
 _MAX_CONCURRENT_DOWNLOADS = 2
 _SUPPORTED_EXTENSIONS = frozenset(
     {
-        ".3gp", ".aac", ".aiff", ".avif", ".avi", ".flac", ".gif", ".heic",
-        ".jpeg", ".jpg", ".m4a", ".m4v", ".mkv", ".mov", ".mp3", ".mp4",
-        ".mpeg", ".mpg", ".oga", ".ogg", ".opus", ".png", ".ts", ".wav",
-        ".webm", ".webp", ".wma",
+        ".3g2", ".3gp", ".aac", ".aiff", ".asf", ".avif", ".avi", ".bmp", ".flac", ".flv",
+        ".gif", ".heic", ".jpeg", ".jpg", ".m2ts", ".m4a", ".m4v", ".mka", ".mkv",
+        ".mov", ".mp2", ".mp3", ".mp4", ".mpeg", ".mpg", ".mxf", ".oga", ".ogg",
+        ".opus", ".png", ".tif", ".tiff", ".ts", ".wav", ".webm", ".webp", ".wma", ".wmv",
     }
 )
+_IMAGE_EXTENSIONS = frozenset({".avif", ".gif", ".heic", ".jpeg", ".jpg", ".png", ".webp"})
+_VIDEO_QUALITIES = ("best", "2160", "1440", "1080", "720", "480", "360", "240", "144")
+_VIDEO_CONTAINERS = ("original", "mp4", "mkv", "webm")
+_AUDIO_CONTAINERS = ("original", "mp3", "m4a", "opus")
+_ALL_CONTAINERS = tuple(dict.fromkeys((*_VIDEO_CONTAINERS, *_AUDIO_CONTAINERS)))
 _URL_RE = re.compile(r"https?://[^\s<>\"']+", re.IGNORECASE)
 _TRAILING_URL_PUNCTUATION = ".,;:!?)]}"
 _RATE_LIMITED: TTLCache[tuple[int, int], bool] = TTLCache(maxsize=8192, ttl=_RATE_LIMIT_SECONDS)
+_SETTINGS_CACHE: TTLCache[str, dict] = TTLCache(maxsize=8192, ttl=60)
+_WIZARDS: TTLCache[str, dict] = TTLCache(maxsize=2048, ttl=_WIZARD_TTL_SECONDS)
+_WIZARD_BY_KEY: TTLCache[tuple[int, int], str] = TTLCache(maxsize=2048, ttl=_WIZARD_TTL_SECONDS)
 _BUSY: set[tuple[int, int]] = set()
 _ACTIVE_BY_KEY: dict[tuple[int, int], asyncio.Task] = {}
 _ACTIVE_HANDLERS: set[asyncio.Task] = set()
 _ACTIVE_CANCEL_EVENTS: set[threading.Event] = set()
 _BACKGROUND_WORKERS: set[asyncio.Task] = set()
+_BACKGROUND_INSPECTIONS: set[asyncio.Task] = set()
 _SHUTTING_DOWN = False
 _DOWNLOAD_SEMAPHORE: asyncio.Semaphore | None = None
+_SETTINGS_COLLECTION = None
+_DEFAULT_SETTINGS = {
+    "auto_links": False,
+    "media_type": "auto",
+    "quality": "best",
+    "container": "original",
+    "include_metadata": True,
+}
 
 
 class MediaDownloadError(ValueError):
@@ -56,14 +79,15 @@ def _extract_url(text: str | None) -> str | None:
     """Return the first plain HTTP(S) URL, trimming sentence punctuation."""
     if not text:
         return None
-    match = _URL_RE.search(str(text)[:_MAX_URL_CHARS + 1])
+    match = _URL_RE.search(str(text)[: _MAX_URL_CHARS + 1])
     if not match or len(match.group(0)) > _MAX_URL_CHARS:
         return None
-    return match.group(0).rstrip(_TRAILING_URL_PUNCTUATION)
+    url = match.group(0).rstrip(_TRAILING_URL_PUNCTUATION)
+    return url if len(url) <= _MAX_URL_CHARS else None
 
 
 def _hidden_link(message) -> str | None:
-    """Resolve a Telegram text-link entity when the replied-to link is hidden."""
+    """Resolve a Telegram text-link entity when the visible text hides its URL."""
     for entity_group in (
         getattr(message, "entities", None),
         getattr(message, "caption_entities", None),
@@ -78,12 +102,14 @@ def _hidden_link(message) -> str | None:
     return None
 
 
-def _request_from_message(message: Message) -> tuple[str | None, str]:
-    """Read a URL from command arguments or the message being replied to."""
+def _request_from_message(message: Message, replied=None) -> tuple[str | None, str]:
+    """Read a URL and optional media-type word from command/reply content."""
     command = list(getattr(message, "command", None) or ())
     command_args = command[1:] if command else []
     source = " ".join(str(part) for part in command_args).strip()
-    replied = getattr(message, "reply_to_message", None)
+    if replied is None:
+        replied = getattr(message, "reply_to_message", None)
+
     url = _extract_url(source)
     if url is None and replied is not None:
         replied_text = str(getattr(replied, "text", None) or getattr(replied, "caption", None) or "")
@@ -92,16 +118,22 @@ def _request_from_message(message: Message) -> tuple[str | None, str]:
     if url is None:
         url = _hidden_link(message)
 
-    kind = "video"
-    words = source.split()
-    for index, word in enumerate(words):
-        if word.casefold() in {"audio", "video"}:
-            kind = word.casefold()
-            del words[index]
-            if url is None:
-                url = _extract_url(" ".join(words))
+    kind = "auto"
+    words = [str(word).casefold().lstrip("-") for word in command_args]
+    for word in words:
+        if word in {"video", "audio", "image"}:
+            kind = word
+            break
+        if word in {"mp3", "m4a", "opus"}:
+            kind = "audio"
             break
     return url, kind
+
+
+async def _request_from_update(client, message: Message) -> tuple[str | None, str]:
+    """Fetch a replied-to message too when cbgram exposes only its message ID."""
+    replied = await fetch_replied_message(client, message)
+    return _request_from_message(message, replied)
 
 
 def _validate_public_url(url: str) -> tuple[bool, str]:
@@ -137,14 +169,21 @@ def _validate_public_url(url: str) -> tuple[bool, str]:
     try:
         addresses = [ipaddress.ip_address(host)]
     except ValueError:
-        # A single-label name is commonly a host on a private network, not a
-        # public media site. Requiring a dotted hostname fails closed.
         if "." not in host:
             return False, "Only public internet links are supported."
         try:
             host.encode("idna")
-            answers = socket.getaddrinfo(host, port or (443 if scheme == "https" else 80), type=socket.SOCK_STREAM)
-            addresses = list({ipaddress.ip_address(item[4][0].split("%", 1)[0]) for item in answers})
+            answers = socket.getaddrinfo(
+                host,
+                port or (443 if scheme == "https" else 80),
+                type=socket.SOCK_STREAM,
+            )
+            addresses = list(
+                {
+                    ipaddress.ip_address(item[4][0].split("%", 1)[0])
+                    for item in answers
+                }
+            )
         except (OSError, UnicodeError, ValueError):
             return False, "I couldn't verify that link as a public internet address."
 
@@ -153,10 +192,154 @@ def _validate_public_url(url: str) -> tuple[bool, str]:
     return True, ""
 
 
-def _clean_title(value) -> str:
+def _clean_title(value, limit: int = 120) -> str:
     title = re.sub(r"[\x00-\x1f\x7f]", " ", str(value or "Downloaded media"))
     title = re.sub(r"\s+", " ", title).strip()
-    return title[:120] or "Downloaded media"
+    return title[: max(1, int(limit))] or "Downloaded media"
+
+
+def _safe_number(value) -> int | None:
+    try:
+        number = int(float(value))
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if number >= 0 else None
+
+
+def _metadata_from_info(info: dict, url: str) -> dict:
+    """Keep only bounded, display-safe metadata and available video heights."""
+    formats = info.get("formats") or []
+    heights = set()
+    has_video = False
+    has_audio = False
+    for item in formats:
+        if not isinstance(item, dict):
+            continue
+        video_codec = item.get("vcodec")
+        audio_codec = item.get("acodec")
+        if video_codec and str(video_codec).casefold() != "none":
+            has_video = True
+            height = _safe_number(item.get("height"))
+            if height and height <= 16384:
+                heights.add(height)
+        if audio_codec and str(audio_codec).casefold() != "none":
+            has_audio = True
+    ext = str(info.get("ext") or "").casefold().lstrip(".")[:12]
+    if has_video:
+        media_kind = "video"
+    elif has_audio:
+        media_kind = "audio"
+    elif f".{ext}" in {".3g2", ".3gp", ".asf", ".avi", ".flv", ".m2ts", ".m4v", ".mkv", ".mov", ".mp4", ".mpeg", ".mpg", ".mxf", ".ts", ".webm", ".wmv"}:
+        media_kind = "video"
+    elif f".{ext}" in {".aac", ".aiff", ".flac", ".m4a", ".mka", ".mp2", ".mp3", ".oga", ".ogg", ".opus", ".wav", ".wma"}:
+        media_kind = "audio"
+    elif f".{ext}" in _IMAGE_EXTENSIONS or f".{ext}" in {".bmp", ".tif", ".tiff"}:
+        media_kind = "image"
+    else:
+        media_kind = "video"
+
+    try:
+        source_host = (urlsplit(str(info.get("webpage_url") or url)).hostname or "").casefold()
+    except ValueError:
+        source_host = ""
+    width = _safe_number(info.get("width"))
+    height = _safe_number(info.get("height"))
+    duration = _safe_number(info.get("duration"))
+    file_size = _safe_number(info.get("filesize") or info.get("filesize_approx"))
+    views = _safe_number(info.get("view_count"))
+    likes = _safe_number(info.get("like_count"))
+    fps = _safe_number(info.get("fps"))
+    upload_date = str(info.get("upload_date") or "")[:8]
+    description = _clean_title(info.get("description"), 280) if info.get("description") else ""
+    video_codec = _clean_title(info.get("vcodec"), 48) if info.get("vcodec") else ""
+    audio_codec = _clean_title(info.get("acodec"), 48) if info.get("acodec") else ""
+    language = _clean_title(info.get("language"), 32) if info.get("language") else ""
+    return {
+        "title": _clean_title(info.get("title") or info.get("id")),
+        "uploader": _clean_title(
+            info.get("uploader") or info.get("channel") or info.get("creator") or "",
+            80,
+        ) if (info.get("uploader") or info.get("channel") or info.get("creator")) else "",
+        "duration": duration,
+        "width": width,
+        "height": height,
+        "ext": ext or "unknown",
+        "format": _clean_title(info.get("format") or ext or "Source format", 100),
+        "filesize": file_size,
+        "view_count": views,
+        "like_count": likes,
+        "fps": fps,
+        "video_codec": video_codec,
+        "audio_codec": audio_codec,
+        "language": language,
+        "format_id": _clean_title(info.get("format_id"), 32) if info.get("format_id") else "",
+        "upload_date": upload_date,
+        "description": description,
+        "source_host": source_host[:120],
+        "media_kind": media_kind,
+        "available_heights": sorted(heights, reverse=True),
+    }
+
+
+def _inspect_media_sync(url: str) -> dict:
+    """Ask yt-dlp for one public item's metadata without downloading its media."""
+    try:
+        from yt_dlp import YoutubeDL
+    except ImportError as exc:
+        raise MediaDownloadError("The media downloader is unavailable because yt-dlp is not installed.") from exc
+
+    options = {
+        "quiet": True,
+        "no_warnings": True,
+        "no_color": True,
+        "noplaylist": True,
+        "playlistend": 1,
+        "skip_download": True,
+        "cachedir": False,
+        "socket_timeout": _SOCKET_TIMEOUT_SECONDS,
+        "retries": 0,
+        "fragment_retries": 0,
+        "extractor_retries": 0,
+        "writethumbnail": False,
+        "writeinfojson": False,
+        "writesubtitles": False,
+        "writeautomaticsub": False,
+    }
+    try:
+        with YoutubeDL(options) as downloader:
+            info = downloader.extract_info(url, download=False)
+    except Exception as exc:
+        message = str(exc).casefold()
+        if any(token in message for token in ("playlist", "album", "entries")):
+            raise MediaDownloadError("Playlists and albums aren't downloaded; send one media link at a time.") from exc
+        raise
+    if not isinstance(info, dict):
+        raise MediaDownloadError("The source didn't return a media item I can inspect.")
+    if info.get("_type") in {"playlist", "multi_video"} or info.get("entries") is not None:
+        raise MediaDownloadError("Playlists and albums aren't downloaded; send one media link at a time.")
+    return _metadata_from_info(info, url)
+
+
+def _format_selector(kind: str, quality: str) -> str:
+    quality = str(quality or "best").casefold().removesuffix("p")
+    if quality not in _VIDEO_QUALITIES:
+        quality = "best"
+    if kind == "audio":
+        return "bestaudio/best"
+    if kind == "image":
+        return "best"
+    if quality == "best":
+        return "bestvideo+bestaudio/best"
+    return f"bestvideo[height<={quality}]+bestaudio/best[height<={quality}]/best"
+
+
+def _normalize_container(kind: str, container: str) -> str:
+    container = str(container or "original").casefold().lstrip(".")
+    if kind == "audio":
+        return container if container in _AUDIO_CONTAINERS else "original"
+    if kind == "video":
+        return container if container in _VIDEO_CONTAINERS else "original"
+    return "original"
 
 
 def _download_options(
@@ -164,12 +347,17 @@ def _download_options(
     kind: str,
     cancel_event: threading.Event,
     on_progress=None,
+    quality: str = "best",
+    container: str = "original",
 ) -> dict:
-    """Return isolated yt-dlp options with conservative resource limits."""
+    """Return a per-request yt-dlp configuration with format and size guards."""
+    kind = kind if kind in {"video", "audio", "image"} else "video"
+    container = _normalize_container(kind, container)
+
     def progress_hook(progress: dict) -> None:
         if cancel_event.is_set():
             raise InterruptedError("Media download cancelled")
-        downloaded = int(progress.get("downloaded_bytes") or 0)
+        downloaded = _safe_number(progress.get("downloaded_bytes")) or 0
         if downloaded > _MAX_FILE_BYTES:
             raise MediaDownloadError("This media is larger than the 45 MiB upload limit.")
         if on_progress is not None:
@@ -177,14 +365,32 @@ def _download_options(
                 {
                     field: progress.get(field)
                     for field in (
-                        "status", "downloaded_bytes", "total_bytes",
-                        "total_bytes_estimate", "speed", "eta",
+                        "status",
+                        "downloaded_bytes",
+                        "total_bytes",
+                        "total_bytes_estimate",
+                        "speed",
+                        "eta",
                     )
                 }
             )
 
-    return {
-        "format": "bestaudio" if kind == "audio" else "best[ext=mp4]/best",
+    postprocessors = []
+    if kind == "audio" and container != "original":
+        postprocessors.append(
+            {
+                "key": "FFmpegExtractAudio",
+                "preferredcodec": container,
+                "preferredquality": "192",
+            }
+        )
+    elif kind == "video" and container != "original":
+        postprocessors.append(
+            {"key": "FFmpegVideoRemuxer", "preferedformat": container}
+        )
+
+    options = {
+        "format": _format_selector(kind, quality),
         "outtmpl": os.fspath(directory / "%(id)s.%(ext)s"),
         "noplaylist": True,
         "playlistend": 1,
@@ -199,12 +405,18 @@ def _download_options(
         "no_warnings": True,
         "no_color": True,
         "noprogress": True,
+        "cachedir": False,
         "writethumbnail": False,
         "writeinfojson": False,
         "writesubtitles": False,
         "writeautomaticsub": False,
         "progress_hooks": [progress_hook],
     }
+    if postprocessors:
+        options["postprocessors"] = postprocessors
+        if kind == "video":
+            options["merge_output_format"] = container
+    return options
 
 
 def _download_media_sync(
@@ -213,23 +425,25 @@ def _download_media_sync(
     kind: str,
     cancel_event: threading.Event,
     on_progress=None,
+    quality: str = "best",
+    container: str = "original",
 ) -> tuple[Path, str]:
-    """Run yt-dlp off the event loop and return exactly one verified media file."""
+    """Run yt-dlp off the event loop and return one verified media file."""
     try:
         from yt_dlp import YoutubeDL
     except ImportError as exc:
         raise MediaDownloadError("The media downloader is unavailable because yt-dlp is not installed.") from exc
 
-    options = _download_options(directory, kind, cancel_event, on_progress)
+    options = _download_options(directory, kind, cancel_event, on_progress, quality, container)
     with YoutubeDL(options) as downloader:
         info = downloader.extract_info(url, download=True)
     if not isinstance(info, dict):
         raise MediaDownloadError("The source did not return a downloadable media item.")
-
     if info.get("_type") in {"playlist", "multi_video"} or info.get("entries") is not None:
         raise MediaDownloadError("Playlists and albums aren't downloaded; send one media link at a time.")
     candidates = [
-        path for path in directory.iterdir()
+        path
+        for path in directory.iterdir()
         if path.is_file() and path.suffix.casefold() in _SUPPORTED_EXTENSIONS
     ]
     if not candidates:
@@ -249,21 +463,147 @@ def _download_media_sync(
     return media_path, _clean_title(info.get("title") or info.get("id"))
 
 
+def _format_duration(seconds) -> str | None:
+    number = _safe_number(seconds)
+    if number is None:
+        return None
+    hours, remainder = divmod(number, 3600)
+    minutes, seconds = divmod(remainder, 60)
+    return f"{hours}:{minutes:02d}:{seconds:02d}" if hours else f"{minutes}:{seconds:02d}"
+
+
+def _size_label(size) -> str | None:
+    number = _safe_number(size)
+    return f"{number / (1024 * 1024):.1f} MiB" if number is not None and number > 0 else None
+
+
+def _metadata_card(metadata: dict, settings: dict) -> str:
+    """Show a compact, escaped metadata preview before the user picks a format."""
+    fields = [f"<b>{html.escape(_clean_title(metadata.get('title')))}</b>"]
+    if metadata.get("uploader"):
+        fields.append(f"👤 {html.escape(_clean_title(metadata['uploader'], 80))}")
+    duration = _format_duration(metadata.get("duration"))
+    if duration:
+        fields.append(f"⏱ Duration · <code>{duration}</code>")
+    width, height = metadata.get("width"), metadata.get("height")
+    if width and height:
+        fields.append(f"📐 Resolution · <code>{int(width)}×{int(height)}</code>")
+    elif metadata.get("available_heights"):
+        fields.append(f"📐 Up to · <code>{max(metadata['available_heights'])}p</code>")
+    if metadata.get("fps"):
+        fields.append(f"🎞 Frame rate · <code>{int(metadata['fps'])} fps</code>")
+    codecs = [metadata.get("video_codec"), metadata.get("audio_codec")]
+    codecs = [html.escape(str(codec)) for codec in codecs if codec]
+    if codecs:
+        fields.append(f"🧩 Codec · <code>{' · '.join(codecs)}</code>")
+    format_detail = html.escape(_clean_title(metadata["format"], 70)) if metadata.get("format") else ""
+    if metadata.get("format_id"):
+        format_detail += f" · <code>{html.escape(str(metadata['format_id']))}</code>"
+    fields.append(
+        f"📦 Source · <code>{html.escape(str(metadata.get('ext') or 'unknown'))}</code>"
+        + (f" · {format_detail}" if format_detail else "")
+    )
+    size = _size_label(metadata.get("filesize"))
+    if size:
+        fields.append(f"💾 Approx. size · <code>{size}</code>")
+    views = _safe_number(metadata.get("view_count"))
+    if views is not None:
+        fields.append(f"👁 Views · <code>{views:,}</code>")
+    likes = _safe_number(metadata.get("like_count"))
+    if likes is not None:
+        fields.append(f"👍 Likes · <code>{likes:,}</code>")
+    if metadata.get("language"):
+        fields.append(f"🌐 Language · <code>{html.escape(str(metadata['language']))}</code>")
+    upload_date = str(metadata.get("upload_date") or "")
+    if len(upload_date) == 8 and upload_date.isdigit():
+        fields.append(f"📅 Uploaded · <code>{upload_date[:4]}-{upload_date[4:6]}-{upload_date[6:]}</code>")
+    if metadata.get("source_host"):
+        fields.append(f"🔗 Site · <code>{html.escape(str(metadata['source_host']))}</code>")
+    if metadata.get("description"):
+        description = html.escape(_clean_title(metadata["description"], 240))
+        fields.append(f"📝 {description}")
+    media_type = str(metadata.get("media_kind") or "video").title()
+    default = (
+        f"Saved default · {html.escape(str(settings.get('media_type', 'auto')).title())}"
+        f" · {html.escape(str(settings.get('quality', 'best')).upper())}"
+        f" · {html.escape(str(settings.get('container', 'original')).upper())}"
+    )
+    body = (
+        "<blockquote>" + "\n".join(fields) + "</blockquote>\n"
+        f"<i>Detected media · {html.escape(media_type)} · {default}</i>\n"
+        "<i>Choose a file type and quality below. One item only; max 45 MiB.</i>"
+    )
+    return rich_card("Media preview", body, "🎞️")
+
+
+def _quality_choices(metadata: dict) -> list[str]:
+    heights = metadata.get("available_heights") or []
+    max_height = max((int(height) for height in heights if _safe_number(height)), default=0)
+    choices = ["best"]
+    choices.extend(quality for quality in _VIDEO_QUALITIES[1:] if max_height >= int(quality))
+    return choices
+
+
+def _wizard_keyboard(token: str, metadata: dict, settings: dict) -> InlineKeyboardMarkup:
+    media_kind = str(metadata.get("media_kind") or "video")
+    rows = []
+    if media_kind == "image":
+        rows.append(
+            [
+                premium_button(
+                    "Download image · original",
+                    emoji="IMAGE",
+                    style="SUCCESS",
+                    callback_data=f"md:{token}:image:best:original",
+                )
+            ]
+        )
+    else:
+        if media_kind == "video":
+            container = _normalize_container("video", settings.get("container", "original"))
+            video_buttons = [
+                premium_button(
+                    f"Video · {'Best' if quality == 'best' else f'{quality}p'} · {container.upper() if container != 'original' else 'source'}",
+                    emoji="VIDEO",
+                    style="SUCCESS" if quality == settings.get("quality") else "PRIMARY",
+                    callback_data=f"md:{token}:video:{quality}:{container}",
+                )
+                for quality in _quality_choices(metadata)
+            ]
+            rows.extend(video_buttons[index : index + 2] for index in range(0, len(video_buttons), 2))
+
+        audio_container = _normalize_container("audio", settings.get("container", "original"))
+        audio_options = ["original", "mp3", "m4a", "opus"]
+        audio_buttons = [
+            premium_button(
+                f"Audio · {container.upper() if container != 'original' else 'source'}",
+                emoji="MUSIC_NOTE",
+                style="SUCCESS" if container == audio_container else "PRIMARY",
+                callback_data=f"md:{token}:audio:best:{container}",
+            )
+            for container in audio_options
+        ]
+        rows.extend(audio_buttons[index : index + 2] for index in range(0, len(audio_buttons), 2))
+
+    rows.append(
+        [
+            premium_button(
+                "Close",
+                emoji="CLOSE",
+                style="DANGER",
+                callback_data=f"md:{token}:close",
+            )
+        ]
+    )
+    return InlineKeyboardMarkup(rows)
+
+
 def _progress_summary(progress: dict) -> str:
     """Build a concise, safe progress line from numeric yt-dlp counters."""
     if str(progress.get("status") or "").casefold() == "finished":
         return "Download complete; preparing the file for upload…"
-    try:
-        downloaded = max(0, int(float(progress.get("downloaded_bytes") or 0)))
-    except (TypeError, ValueError, OverflowError):
-        downloaded = 0
-    try:
-        total = max(
-            0,
-            int(float(progress.get("total_bytes") or progress.get("total_bytes_estimate") or 0)),
-        )
-    except (TypeError, ValueError, OverflowError):
-        total = 0
+    downloaded = _safe_number(progress.get("downloaded_bytes")) or 0
+    total = _safe_number(progress.get("total_bytes") or progress.get("total_bytes_estimate")) or 0
     line = f"Downloading · {downloaded / (1024 * 1024):.1f} MiB"
     if total:
         percent = min(100, max(0, int(downloaded * 100 / total)))
@@ -347,6 +687,246 @@ def _semaphore() -> asyncio.Semaphore:
     return _DOWNLOAD_SEMAPHORE
 
 
+def _settings_collection():
+    global _SETTINGS_COLLECTION
+    if _SETTINGS_COLLECTION is None:
+        from aoiwaifu import db
+
+        _SETTINGS_COLLECTION = db["media_downloader_settings"]
+    return _SETTINGS_COLLECTION
+
+
+def _settings_id(key: tuple[int, int]) -> str:
+    return f"{int(key[0])}:{int(key[1])}"
+
+
+def _normalize_settings(values: dict | None) -> dict:
+    values = values or {}
+    settings = dict(_DEFAULT_SETTINGS)
+    settings["auto_links"] = bool(values.get("auto_links", settings["auto_links"]))
+    kind = str(values.get("media_type", settings["media_type"])).casefold()
+    settings["media_type"] = kind if kind in {"auto", "video", "audio", "image"} else "auto"
+    quality = str(values.get("quality", settings["quality"])).casefold().removesuffix("p")
+    settings["quality"] = quality if quality in _VIDEO_QUALITIES else "best"
+    container = str(values.get("container", settings["container"])).casefold().lstrip(".")
+    settings["container"] = container if container in _ALL_CONTAINERS else "original"
+    settings["include_metadata"] = bool(values.get("include_metadata", settings["include_metadata"]))
+    return settings
+
+
+async def _get_user_settings(key: tuple[int, int]) -> dict:
+    cache_key = _settings_id(key)
+    cached = _SETTINGS_CACHE.get(cache_key)
+    if cached is not None:
+        return dict(cached)
+    try:
+        document = await _settings_collection().find_one({"_id": cache_key})
+    except Exception as exc:
+        logger.warning("Could not read media-download settings (%s)", type(exc).__name__)
+        document = None
+    settings = _normalize_settings(document)
+    _SETTINGS_CACHE[cache_key] = dict(settings)
+    return settings
+
+
+async def _save_user_settings(key: tuple[int, int], **updates) -> dict:
+    cache_key = _settings_id(key)
+    settings = await _get_user_settings(key)
+    settings.update(updates)
+    settings = _normalize_settings(settings)
+    try:
+        await _settings_collection().update_one(
+            {"_id": cache_key},
+            {"$set": {**settings, "updated_at": int(time.time())}},
+            upsert=True,
+        )
+    except Exception as exc:
+        logger.warning("Could not save media-download settings (%s)", type(exc).__name__)
+        raise MediaDownloadError("I couldn't save that setting. Please try again later.") from exc
+    _SETTINGS_CACHE[cache_key] = dict(settings)
+    return settings
+
+
+def _settings_card(settings: dict) -> str:
+    auto = "ON" if settings["auto_links"] else "OFF"
+    media_type = settings["media_type"].title()
+    quality = "Best" if settings["quality"] == "best" else f"{settings['quality']}p"
+    container = settings["container"].upper()
+    metadata = "Full details" if settings["include_metadata"] else "Title and file size only"
+    body = (
+        "<blockquote><b>Automatic link detection</b>\n"
+        f"Auto-download · <b>{auto}</b> (only links you post in this chat)\n"
+        f"Media type · <code>{html.escape(media_type)}</code>\n"
+        f"Quality · <code>{html.escape(quality)}</code>\n"
+        f"Output format · <code>{html.escape(container)}</code>\n"
+        f"Caption metadata · <code>{html.escape(metadata)}</code></blockquote>\n"
+        "<i>Auto-download is off until you turn it on. Settings are saved per chat and account.</i>"
+    )
+    return rich_card("Download settings", body, "⚙️")
+
+
+def _settings_keyboard(chat_id: int, user_id: int, settings: dict) -> InlineKeyboardMarkup:
+    prefix = f"mds:{int(chat_id)}:{int(user_id)}:"
+    auto_label = "Auto links · ON" if settings["auto_links"] else "Auto links · OFF"
+    rows = [
+        [
+            premium_button(
+                auto_label,
+                emoji="LINK",
+                style="SUCCESS" if settings["auto_links"] else "DANGER",
+                callback_data=prefix + "auto",
+            )
+        ]
+    ]
+    type_buttons = [
+        premium_button(
+            f"{'✓ ' if settings['media_type'] == value else ''}{label}",
+            emoji=icon,
+            style="SUCCESS" if settings["media_type"] == value else "PRIMARY",
+            callback_data=prefix + f"kind:{value}",
+        )
+        for value, label, icon in (
+            ("auto", "Auto", "AUTOMATIC"),
+            ("video", "Video", "VIDEO"),
+            ("audio", "Audio", "MUSIC_NOTE"),
+            ("image", "Image", "IMAGE"),
+        )
+    ]
+    rows.extend(type_buttons[index : index + 2] for index in range(0, len(type_buttons), 2))
+
+    quality_buttons = [
+        premium_button(
+            f"{'✓ ' if settings['quality'] == quality else ''}{'Best' if quality == 'best' else f'{quality}p'}",
+            emoji="STAR" if quality == "best" else "VIDEO",
+            style="SUCCESS" if settings["quality"] == quality else "PRIMARY",
+            callback_data=prefix + f"quality:{quality}",
+        )
+        for quality in _VIDEO_QUALITIES
+    ]
+    rows.extend(quality_buttons[index : index + 4] for index in range(0, len(quality_buttons), 4))
+
+    media_type = settings["media_type"]
+    if media_type == "audio":
+        formats = _AUDIO_CONTAINERS
+    elif media_type in {"video", "image"}:
+        formats = _VIDEO_CONTAINERS if media_type == "video" else ("original",)
+    else:
+        formats = _ALL_CONTAINERS
+    format_buttons = [
+        premium_button(
+            f"{'✓ ' if settings['container'] == value else ''}{value.upper()}",
+            emoji="FILE" if value == "original" else "MUSIC_NOTE" if value in _AUDIO_CONTAINERS else "VIDEO",
+            style="SUCCESS" if settings["container"] == value else "PRIMARY",
+            callback_data=prefix + f"format:{value}",
+        )
+        for value in formats
+    ]
+    rows.extend(format_buttons[index : index + 4] for index in range(0, len(format_buttons), 4))
+    rows.append(
+        [
+            premium_button(
+                "Metadata · ON" if settings["include_metadata"] else "Metadata · OFF",
+                emoji="DOCUMENT_RULES",
+                style="SUCCESS" if settings["include_metadata"] else "PRIMARY",
+                callback_data=prefix + "metadata",
+            ),
+            premium_button("Done", emoji="CHECK_CIRCLE", style="SUCCESS", callback_data=prefix + "close"),
+        ]
+    )
+    return InlineKeyboardMarkup(rows)
+
+
+def _selection_from_args(args: list[str], settings: dict, detected_kind: str = "auto"):
+    selection = {
+        "kind": detected_kind if detected_kind != "auto" else settings["media_type"],
+        "quality": settings["quality"],
+        "container": settings["container"],
+        "include_metadata": settings["include_metadata"],
+    }
+    explicit = False
+    force_wizard = False
+    for raw in args:
+        word = str(raw).casefold().lstrip("-")
+        if "=" in word:
+            key, value = word.split("=", 1)
+            if key in {"quality", "q"}:
+                word = value
+            elif key in {"format", "container", "type"}:
+                word = value
+        if word in {"settings", "auto", "cancel", "now", "choose", "options"}:
+            if word == "now":
+                explicit = True
+            elif word in {"choose", "options"}:
+                force_wizard = True
+            continue
+        if word in {"video", "audio", "image"}:
+            selection["kind"] = word
+            explicit = True
+            continue
+        quality = word.removesuffix("p")
+        if quality in _VIDEO_QUALITIES:
+            selection["quality"] = quality
+            explicit = True
+            continue
+        container = word.lstrip(".")
+        if container in _ALL_CONTAINERS:
+            selection["container"] = container
+            if container in _AUDIO_CONTAINERS and container != "original":
+                selection["kind"] = "audio"
+            explicit = True
+    selection["kind"] = selection["kind"] if selection["kind"] in {"auto", "video", "audio", "image"} else "auto"
+    return selection, explicit, force_wizard
+
+
+def _resolve_selection(selection: dict, metadata: dict) -> dict:
+    resolved = dict(selection)
+    if resolved["kind"] == "auto":
+        resolved["kind"] = metadata.get("media_kind") or "video"
+    if resolved["kind"] not in {"video", "audio", "image"}:
+        resolved["kind"] = "video"
+    resolved["quality"] = str(resolved.get("quality") or "best").casefold().removesuffix("p")
+    if resolved["quality"] not in _VIDEO_QUALITIES:
+        resolved["quality"] = "best"
+    resolved["container"] = _normalize_container(resolved["kind"], resolved.get("container", "original"))
+    return resolved
+
+
+def _download_caption(title: str, metadata: dict, kind: str, quality: str, container: str, size: int, include_metadata: bool) -> str:
+    lines = [f"<b>{html.escape(_clean_title(title))}</b>"]
+    details = []
+    if include_metadata:
+        if metadata.get("uploader"):
+            details.append(f"👤 {html.escape(_clean_title(metadata['uploader'], 80))}")
+        duration = _format_duration(metadata.get("duration"))
+        if duration:
+            details.append(f"⏱ {duration}")
+        if metadata.get("width") and metadata.get("height"):
+            details.append(f"📐 {int(metadata['width'])}×{int(metadata['height'])}")
+        elif kind == "video" and quality != "best":
+            details.append(f"📐 up to {html.escape(quality)}p")
+        if metadata.get("fps"):
+            details.append(f"🎞 {int(metadata['fps'])} fps")
+        if metadata.get("view_count") is not None:
+            views = _safe_number(metadata.get("view_count"))
+            if views is not None:
+                details.append(f"👁 {views:,} views")
+        if metadata.get("source_host"):
+            details.append(f"🔗 {html.escape(str(metadata['source_host']))}")
+        if metadata.get("upload_date") and len(str(metadata["upload_date"])) == 8:
+            date = str(metadata["upload_date"])
+            if date.isdigit():
+                details.append(f"📅 {date[:4]}-{date[4:6]}-{date[6:]}")
+    if details:
+        lines.append(" · ".join(details))
+    format_label = container.upper() if container != "original" else "source format"
+    quality_label = "best available" if quality == "best" else f"up to {quality}p"
+    lines.append(
+        f"<code>{size / (1024 * 1024):.1f} MiB</code> · "
+        f"{html.escape(kind.title())} · {html.escape(quality_label)} · {html.escape(format_label)}"
+    )
+    return "\n".join(lines)
+
+
 def _defer_workspace_cleanup(
     worker: asyncio.Task,
     workspace: tempfile.TemporaryDirectory,
@@ -377,19 +957,82 @@ def _defer_workspace_cleanup(
     worker.add_done_callback(cleanup)
 
 
-async def _update_status(status, text: str) -> None:
+async def _update_status(status, text: str, reply_markup=None) -> None:
     if status is None:
         return
     try:
-        await edit_panel(status, text)
+        await edit_panel(status, text, reply_markup=reply_markup)
     except Exception:
         pass
 
 
-async def _download_and_send(client, message: Message, url: str, kind: str, key: tuple[int, int]) -> None:
-    status = None
-    workspace = tempfile.TemporaryDirectory(prefix="fiona-media-")
-    directory = Path(workspace.name).resolve()
+async def _inspect_request(url: str, status):
+    """Validate then inspect one link, keeping extractor work off the event loop."""
+    try:
+        valid, reason = await asyncio.wait_for(
+            asyncio.to_thread(_validate_public_url, url),
+            timeout=_URL_VALIDATION_TIMEOUT_SECONDS,
+        )
+    except asyncio.TimeoutError:
+        valid, reason = False, "I couldn't verify that link quickly enough. Try again later."
+    if not valid:
+        await _update_status(status, rich_card("Media downloader", html.escape(reason), "🔒"))
+        return None
+
+    semaphore = _semaphore()
+    await semaphore.acquire()
+    worker = asyncio.create_task(asyncio.to_thread(_inspect_media_sync, url))
+    _BACKGROUND_INSPECTIONS.add(worker)
+
+    def inspection_finished(task: asyncio.Task) -> None:
+        _BACKGROUND_INSPECTIONS.discard(task)
+        if not semaphore_released_ref[0]:
+            semaphore_released_ref[0] = True
+            try:
+                task.exception()
+            except (asyncio.CancelledError, Exception):
+                pass
+            semaphore.release()
+
+    semaphore_released_ref = [False]
+    worker.add_done_callback(inspection_finished)
+    try:
+        return await asyncio.wait_for(asyncio.shield(worker), timeout=_MAX_INSPECTION_SECONDS)
+    except asyncio.TimeoutError:
+        await _update_status(
+            status,
+            rich_card("Media downloader", "That site took too long to inspect. Try a different public link.", "⏳"),
+        )
+        return None
+    except MediaDownloadError as exc:
+        await _update_status(status, rich_card("Media downloader", html.escape(str(exc)), "⚠️"))
+        return None
+    except Exception as exc:
+        logger.warning("Media inspection failed (%s)", type(exc).__name__)
+        await _update_status(
+            status,
+            rich_card("Media downloader", "I couldn't read this link's media details. It may be private, unsupported, or temporarily unavailable.", "⚠️"),
+        )
+        return None
+    finally:
+        if worker.done() and not semaphore_released_ref[0]:
+            semaphore_released_ref[0] = True
+            semaphore.release()
+
+
+async def _download_and_send(
+    client,
+    message: Message,
+    url: str,
+    selection: dict,
+    key: tuple[int, int],
+    *,
+    metadata: dict,
+    status_message=None,
+) -> None:
+    status = status_message
+    workspace = None
+    directory = None
     cancel_event = threading.Event()
     progress_queue: asyncio.Queue = asyncio.Queue(maxsize=1)
     loop = asyncio.get_running_loop()
@@ -398,7 +1041,6 @@ async def _download_and_send(client, message: Message, url: str, kind: str, key:
         try:
             loop.call_soon_threadsafe(_publish_progress, progress_queue, progress)
         except RuntimeError:
-            # The plugin may be shutting down while a socket read is finishing.
             pass
 
     worker: asyncio.Task | None = None
@@ -411,7 +1053,27 @@ async def _download_and_send(client, message: Message, url: str, kind: str, key:
         _ACTIVE_HANDLERS.add(handler_task)
 
     try:
-        status = await reply_panel(message, rich_card("Media downloader", "Checking the link and preparing a private download workspace…", "📥"))
+        try:
+            workspace = tempfile.TemporaryDirectory(prefix="fiona-media-")
+        except OSError as exc:
+            logger.warning("Media workspace setup failed (%s)", type(exc).__name__)
+            await _update_status(
+                status,
+                rich_card("Media downloader", "I couldn't create a private download workspace. Please try again later.", "⚠️"),
+            )
+            return
+        directory = Path(workspace.name).resolve()
+        if status is None:
+            status = await reply_panel(
+                message,
+                rich_card("Media downloader", "Rechecking the public link and preparing a private download workspace…", "📥"),
+            )
+        else:
+            await _update_status(
+                status,
+                rich_card("Media downloader", "Preparing your selected format in a private workspace…", "📥"),
+            )
+
         try:
             valid, reason = await asyncio.wait_for(
                 asyncio.to_thread(_validate_public_url, url),
@@ -430,9 +1092,11 @@ async def _download_and_send(client, message: Message, url: str, kind: str, key:
                 _download_media_sync,
                 url,
                 directory,
-                kind,
+                selection["kind"],
                 cancel_event,
                 on_progress,
+                selection["quality"],
+                selection["container"],
             ),
             name=f"media-download-{key[0]}-{key[1]}",
         )
@@ -448,8 +1112,17 @@ async def _download_and_send(client, message: Message, url: str, kind: str, key:
             return
 
         size = media_path.stat().st_size
-        escaped_title = html.escape(title)
-        caption = f"<b>{escaped_title}</b>\n<code>{size / (1024 * 1024):.1f} MiB</code> · {kind} download"
+        downloaded_metadata = dict(metadata or {})
+        downloaded_metadata["ext"] = media_path.suffix.casefold().lstrip(".") or downloaded_metadata.get("ext", "unknown")
+        caption = _download_caption(
+            title,
+            downloaded_metadata,
+            selection["kind"],
+            selection["quality"],
+            selection["container"],
+            size,
+            selection["include_metadata"],
+        )
         filename = re.sub(r"[^A-Za-z0-9._-]+", "_", media_path.name)[:120] or "media.bin"
         await client.send_document(
             chat_id=message.chat.id,
@@ -459,7 +1132,10 @@ async def _download_and_send(client, message: Message, url: str, kind: str, key:
             parse_mode="html",
             reply_to_message_id=getattr(message, "id", None),
         )
-        await _update_status(status, rich_card("Media downloader", "Your media file is ready above. Temporary files were removed.", "✅"))
+        await _update_status(
+            status,
+            rich_card("Media downloader", "Your file is ready above. The temporary download was removed.", "✅"),
+        )
     except asyncio.CancelledError:
         cancel_event.set()
         if worker is not None and not worker.done() and workspace is not None:
@@ -476,14 +1152,17 @@ async def _download_and_send(client, message: Message, url: str, kind: str, key:
         if not _SHUTTING_DOWN:
             await _update_status(
                 status,
-                rich_card("Media downloader", "Cancellation requested. The private workspace will be removed when the worker exits.", "🛑"),
+                rich_card("Media downloader", "Cancellation requested. The private workspace will be removed when it is safe.", "🛑"),
             )
         raise
     except MediaDownloadError as exc:
         await _update_status(status, rich_card("Media downloader", html.escape(str(exc)), "⚠️"))
     except Exception as exc:
         logger.warning("Media download failed (%s)", type(exc).__name__)
-        await _update_status(status, rich_card("Media downloader", "I couldn't fetch that media. The link may be private, unsupported, blocked by its source, or too large.", "⚠️"))
+        await _update_status(
+            status,
+            rich_card("Media downloader", "I couldn't fetch or upload that media. It may be unsupported, blocked, or too large.", "⚠️"),
+        )
     finally:
         try:
             if not deferred_cleanup:
@@ -504,9 +1183,251 @@ async def _download_and_send(client, message: Message, url: str, kind: str, key:
                 _ACTIVE_HANDLERS.discard(handler_task)
 
 
+async def _start_download_request(
+    client,
+    message: Message,
+    url: str,
+    selection: dict,
+    key: tuple[int, int],
+    *,
+    show_wizard: bool,
+) -> None:
+    if key in _BUSY:
+        return await reply_panel(message, rich_card("Media downloader", "Your previous download is still running.", "⏳"))
+    if key in _RATE_LIMITED:
+        return await reply_panel(message, rich_card("Media downloader", "Please wait a few seconds before starting another request.", "⏳"))
+
+    _BUSY.add(key)
+    _RATE_LIMITED[key] = True
+    task = asyncio.current_task()
+    if task is not None:
+        _ACTIVE_BY_KEY[key] = task
+        _ACTIVE_HANDLERS.add(task)
+    download_started = False
+    status = None
+    try:
+        status = await reply_panel(
+            message,
+            rich_card("Media downloader", "Checking the public link and inspecting media details…", "🔎"),
+        )
+        metadata = await _inspect_request(url, status)
+        if metadata is None:
+            return
+
+        resolved = _resolve_selection(selection, metadata)
+        if show_wizard:
+            token = secrets.token_hex(6)
+            previous_token = _WIZARD_BY_KEY.get(key)
+            if previous_token:
+                previous = _WIZARDS.pop(previous_token, None)
+                if previous and previous.get("message") is not None:
+                    await _update_status(
+                        previous["message"],
+                        rich_card("Media preview", "Replaced by a newer download request.", "ℹ️"),
+                    )
+            _WIZARD_BY_KEY[key] = token
+            _WIZARDS[token] = {
+                "chat_id": int(message.chat.id),
+                "user_id": int(message.from_user.id),
+                "message_id": int(getattr(status, "id", 0) or 0),
+                "message": status,
+                "url": url,
+                "metadata": metadata,
+                "selection": resolved,
+            }
+            await _update_status(
+                status,
+                _metadata_card(metadata, selection.get("settings", _DEFAULT_SETTINGS)),
+                reply_markup=_wizard_keyboard(token, metadata, selection.get("settings", _DEFAULT_SETTINGS)),
+            )
+            return
+
+        download_started = True
+        await _download_and_send(
+            client,
+            message,
+            url,
+            resolved,
+            key,
+            metadata=metadata,
+            status_message=status,
+        )
+    except asyncio.CancelledError:
+        if not download_started and not _SHUTTING_DOWN:
+            await _update_status(
+                status,
+                rich_card("Media downloader", "Link inspection cancelled. No media file was downloaded.", "🛑"),
+            )
+        raise
+    except MediaDownloadError as exc:
+        await _update_status(status, rich_card("Media downloader", html.escape(str(exc)), "⚠️"))
+    except Exception as exc:
+        logger.warning("Media request setup failed (%s)", type(exc).__name__)
+        await _update_status(
+            status,
+            rich_card("Media downloader", "I couldn't prepare that request. Please try again later.", "⚠️"),
+        )
+    finally:
+        if not download_started:
+            _BUSY.discard(key)
+        if task is not None:
+            _ACTIVE_HANDLERS.discard(task)
+            if _ACTIVE_BY_KEY.get(key) is task:
+                _ACTIVE_BY_KEY.pop(key, None)
+
+
+def _settings_callback_data(chat_id: int, user_id: int, action: str, value: str | None = None) -> str:
+    data = f"mds:{int(chat_id)}:{int(user_id)}:{action}"
+    return f"{data}:{value}" if value is not None else data
+
+
+async def _show_settings(message, key: tuple[int, int]) -> None:
+    settings = await _get_user_settings(key)
+    await reply_panel(
+        message,
+        _settings_card(settings),
+        reply_markup=_settings_keyboard(key[0], key[1], settings),
+    )
+
+
+@Client.on_callback_query(filters.regex(r"^mds:-?\d+:\d+:"))
+async def download_settings_callback(_client, query: CallbackQuery) -> None:
+    match = re.fullmatch(r"mds:(-?\d+):(\d+):(auto|metadata|kind|quality|format|close)(?::([a-z0-9]+))?", str(getattr(query, "data", "")))
+    message = getattr(query, "message", None)
+    if match is None or message is None:
+        return await query.answer("These download settings are no longer available.", show_alert=True)
+    chat_id, user_id = int(match.group(1)), int(match.group(2))
+    if int(getattr(getattr(query, "from_user", None), "id", 0) or 0) != user_id:
+        return await query.answer("Open your own /download settings panel to change these options.", show_alert=True)
+    if int(getattr(getattr(message, "chat", None), "id", 0) or 0) != chat_id:
+        return await query.answer("These settings belong to another chat.", show_alert=True)
+
+    action, value = match.group(3), match.group(4)
+    key = (chat_id, user_id)
+    if action == "close":
+        await _update_status(message, rich_card("Download settings", "Settings saved for this chat.", "✅"))
+        return await query.answer("Done")
+    settings = await _get_user_settings(key)
+    try:
+        if action == "auto":
+            settings["auto_links"] = not settings["auto_links"]
+        elif action == "metadata":
+            settings["include_metadata"] = not settings["include_metadata"]
+        elif action == "kind" and value in {"auto", "video", "audio", "image"}:
+            settings["media_type"] = value
+            if value in {"video", "audio", "image"} and _normalize_container(value, settings["container"]) != settings["container"]:
+                settings["container"] = "original"
+        elif action == "quality" and value in _VIDEO_QUALITIES:
+            settings["quality"] = value
+        elif action == "format" and value in _ALL_CONTAINERS:
+            media_type = settings["media_type"]
+            if media_type == "video" and value not in _VIDEO_CONTAINERS:
+                return await query.answer("Choose a video container for this media type.", show_alert=True)
+            if media_type == "audio" and value not in _AUDIO_CONTAINERS:
+                return await query.answer("Choose an audio format for this media type.", show_alert=True)
+            if media_type == "image" and value != "original":
+                return await query.answer("Images are kept in their source format.", show_alert=True)
+            settings["container"] = value
+        else:
+            return await query.answer("That setting isn't supported.", show_alert=True)
+        settings = await _save_user_settings(key, **settings)
+    except MediaDownloadError as exc:
+        return await query.answer(str(exc), show_alert=True)
+    await _update_status(
+        message,
+        _settings_card(settings),
+        reply_markup=_settings_keyboard(chat_id, user_id, settings),
+    )
+    await query.answer("Saved")
+
+
+@Client.on_callback_query(filters.regex(r"^md:"))
+async def download_choice_callback(client, query: CallbackQuery) -> None:
+    data = str(getattr(query, "data", ""))
+    message = getattr(query, "message", None)
+    if message is None:
+        return await query.answer("This download choice is no longer available.", show_alert=True)
+    close_match = re.fullmatch(r"md:([a-f0-9]{12}):close", data)
+    token = close_match.group(1) if close_match else None
+    choice_match = re.fullmatch(
+        r"md:([a-f0-9]{12}):(video|audio|image):(best|2160|1440|1080|720|480|360|240|144):(original|mp4|mkv|webm|mp3|m4a|opus)",
+        data,
+    )
+    if choice_match:
+        token = choice_match.group(1)
+    session = _WIZARDS.get(token) if token else None
+    if session is None:
+        return await query.answer("This media preview expired. Send the link again.", show_alert=True)
+    user_id = int(getattr(getattr(query, "from_user", None), "id", 0) or 0)
+    chat_id = int(getattr(getattr(message, "chat", None), "id", 0) or 0)
+    if user_id != session["user_id"] or chat_id != session["chat_id"]:
+        return await query.answer("Only the person who requested this preview can choose its format.", show_alert=True)
+    if int(getattr(message, "id", 0) or 0) != session["message_id"]:
+        return await query.answer("This preview message doesn't match the request.", show_alert=True)
+    if close_match:
+        _WIZARDS.pop(token, None)
+        key = (session["chat_id"], session["user_id"])
+        if _WIZARD_BY_KEY.get(key) == token:
+            _WIZARD_BY_KEY.pop(key, None)
+        await _update_status(message, rich_card("Media preview", "Preview closed. No file was downloaded.", "ℹ️"))
+        return await query.answer("Closed")
+
+    match = choice_match
+    kind, quality, container = match.group(2), match.group(3), match.group(4)
+    key = (session["chat_id"], session["user_id"])
+    if key in _BUSY:
+        return await query.answer("Another download is already running for you here.", show_alert=True)
+    _WIZARDS.pop(token, None)
+    if _WIZARD_BY_KEY.get(key) == token:
+        _WIZARD_BY_KEY.pop(key, None)
+    _BUSY.add(key)
+    task = asyncio.current_task()
+    if task is not None:
+        _ACTIVE_BY_KEY[key] = task
+        _ACTIVE_HANDLERS.add(task)
+    selection = _resolve_selection(
+        {
+            "kind": kind,
+            "quality": quality,
+            "container": container,
+            "include_metadata": session["selection"].get("include_metadata", True),
+        },
+        session["metadata"],
+    )
+    await query.answer("Starting your selected download…")
+    try:
+        await _download_and_send(
+            client,
+            message,
+            session["url"],
+            selection,
+            key,
+            metadata=session["metadata"],
+            status_message=message,
+        )
+    finally:
+        if task is not None:
+            _ACTIVE_HANDLERS.discard(task)
+            if _ACTIVE_BY_KEY.get(key) is task:
+                _ACTIVE_BY_KEY.pop(key, None)
+
+
+def _quick_usage() -> str:
+    return (
+        "<b>Download controls</b>\n"
+        "• <code>/download &lt;URL&gt;</code> — inspect metadata, then choose video quality or audio format\n"
+        "• <code>/download &lt;URL&gt; video 720 mp4</code> or <code>/download &lt;URL&gt; audio mp3</code> — download directly\n"
+        "• Reply to a message or hidden link with <code>/download</code>; <code>/download now</code> uses saved defaults\n"
+        "• <code>/download settings</code> — quality, file type, output format, metadata, and opt-in auto-links\n"
+        "• <code>/download auto on|off</code> — toggle link detection for links you post in this chat\n"
+        "• <code>/download cancel</code> — cancel your active request\n\n"
+        "One public media item per request · 45 MiB upload cap · site support depends on yt-dlp and the source."
+    )
+
+
 @Client.on_message(filters.command(["download", "dl"]) & (filters.group | filters.private))
 async def media_download_command(client, message: Message) -> None:
-    """Download one public audio, video, or image link via yt-dlp."""
+    """Inspect, configure, or download one public yt-dlp-supported media link."""
     if _SHUTTING_DOWN:
         return
     user = getattr(message, "from_user", None)
@@ -516,7 +1437,30 @@ async def media_download_command(client, message: Message) -> None:
 
     key = (int(chat.id), int(user.id))
     command = list(getattr(message, "command", None) or ())
-    if len(command) > 1 and str(command[1]).casefold() == "cancel":
+    subcommand = str(command[1]).casefold() if len(command) > 1 else ""
+
+    if subcommand in {"settings", "prefs", "options"}:
+        return await _show_settings(message, key)
+    if subcommand == "auto":
+        if len(command) < 3 or str(command[2]).casefold() not in {"on", "off"}:
+            return await _show_settings(message, key)
+        try:
+            settings = await _save_user_settings(key, auto_links=str(command[2]).casefold() == "on")
+        except MediaDownloadError as exc:
+            return await reply_panel(
+                message,
+                rich_card("Download settings", html.escape(str(exc)), "⚠️"),
+            )
+        state = "on" if settings["auto_links"] else "off"
+        return await reply_panel(
+            message,
+            rich_card(
+                "Automatic link downloads",
+                f"Auto-download is now <b>{state}</b> for links you post in this chat. Change the quality and file type with <code>/download settings</code>.",
+                "🔗",
+            ),
+        )
+    if subcommand == "cancel":
         active = _ACTIVE_BY_KEY.get(key)
         if active is None or active.done() or active is asyncio.current_task():
             return await reply_panel(message, rich_card("Media downloader", "You don't have an active download to cancel.", "ℹ️"))
@@ -524,42 +1468,44 @@ async def media_download_command(client, message: Message) -> None:
         _ACTIVE_BY_KEY.pop(key, None)
         return await reply_panel(message, rich_card("Media downloader", "Cancellation requested. I’ll remove the temporary file when it is safe to do so.", "🛑"))
 
-    url, kind = _request_from_message(message)
+    url, detected_kind = await _request_from_update(client, message)
     if not url:
-        return await reply_panel(
-            message,
-            rich_card(
-                "Media downloader",
-                "Use <code>/download &lt;public link&gt; [video|audio]</code>, <code>/dl</code> as an alias, or reply to a message containing a link. Downloads are limited to 45 MiB per file.",
-                "📥",
-            ),
-        )
+        return await reply_panel(message, rich_card("Media downloader", _quick_usage(), "📥"))
+    settings = await _get_user_settings(key)
+    args = command[1:]
+    selection, direct, force_wizard = _selection_from_args(args, settings, detected_kind)
+    show_wizard = force_wizard or not direct
+    selection["settings"] = settings
+    await _start_download_request(client, message, url, selection, key, show_wizard=show_wizard)
 
-    if key in _BUSY:
-        return await reply_panel(message, rich_card("Media downloader", "Your previous download is still running.", "⏳"))
-    if key in _RATE_LIMITED:
-        return await reply_panel(message, rich_card("Media downloader", "Please wait a few seconds before starting another download.", "⏳"))
 
-    _BUSY.add(key)
-    _RATE_LIMITED[key] = True
-    handler_task = asyncio.current_task()
-    if handler_task is not None:
-        _ACTIVE_BY_KEY[key] = handler_task
-    try:
-        await _download_and_send(client, message, url, kind, key)
-    except asyncio.CancelledError:
-        raise
-    except Exception as exc:
-        _BUSY.discard(key)
-        _RATE_LIMITED.pop(key, None)
-        logger.warning("Media download setup failed (%s)", type(exc).__name__)
-        await reply_panel(
-            message,
-            rich_card("Media downloader", "I couldn't start that download. Please try again later.", "⚠️"),
-        )
-    finally:
-        if handler_task is not None and _ACTIVE_BY_KEY.get(key) is handler_task:
-            _ACTIVE_BY_KEY.pop(key, None)
+@Client.on_message((filters.group | filters.private) & (filters.text | filters.caption), group=25)
+async def auto_link_download_command(client, message: Message) -> None:
+    """Opt-in listener that downloads one detected link from the sender's message."""
+    if _SHUTTING_DOWN:
+        return
+    user = getattr(message, "from_user", None)
+    chat = getattr(message, "chat", None)
+    if user is None or chat is None or getattr(user, "is_bot", False):
+        return
+    text = str(getattr(message, "text", None) or getattr(message, "caption", None) or "")
+    if not text or text.lstrip().startswith("/"):
+        return
+    url = _extract_url(text) or _hidden_link(message)
+    if not url:
+        return
+    key = (int(chat.id), int(user.id))
+    settings = await _get_user_settings(key)
+    if not settings["auto_links"]:
+        return
+    selection = {
+        "kind": settings["media_type"],
+        "quality": settings["quality"],
+        "container": settings["container"],
+        "include_metadata": settings["include_metadata"],
+        "settings": settings,
+    }
+    await _start_download_request(client, message, url, selection, key, show_wizard=False)
 
 
 async def startup(_client=None) -> None:
@@ -581,5 +1527,8 @@ async def shutdown(_client=None) -> None:
     if handlers:
         await asyncio.gather(*handlers, return_exceptions=True)
     _RATE_LIMITED.clear()
+    _WIZARDS.clear()
+    _WIZARD_BY_KEY.clear()
+    _SETTINGS_CACHE.clear()
     _ACTIVE_BY_KEY.clear()
     _ACTIVE_HANDLERS.clear()

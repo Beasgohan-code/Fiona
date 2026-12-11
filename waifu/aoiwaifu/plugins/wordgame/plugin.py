@@ -7,6 +7,7 @@ import random
 import secrets
 import time
 
+from cachetools import TTLCache
 from pyrogram import Client, filters
 from pyrogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 
@@ -31,18 +32,24 @@ from aoiwaifu.unit.word_game_logic import (
 # Rounds and scoreboards are intentionally in-memory; they reset when the bot
 # restarts. Locks serialize all game actions within each chat.
 XO_IDLE_SECONDS = 15 * 60
-_ACTIVE_ROUNDS: dict[int, dict] = {}
-_SCORES: dict[int, dict[int, dict[str, object]]] = {}
-_XO_GAMES: dict[int, dict] = {}
-_CHAT_LOCKS: dict[int, asyncio.Lock] = {}
+_MAX_TRACKED_CHATS = 2048
+_LOCK_STRIPES = 512
+_ACTIVE_ROUNDS: TTLCache[int, dict] = TTLCache(
+    maxsize=_MAX_TRACKED_CHATS, ttl=WORDGAME_ROUND_SECONDS + 60
+)
+_MAX_SCORE_ROWS = 50_000
+_SCORES: TTLCache[tuple[int, int], dict[str, object]] = TTLCache(
+    maxsize=_MAX_SCORE_ROWS, ttl=30 * 24 * 60 * 60
+)
+_XO_GAMES: TTLCache[int, dict] = TTLCache(
+    maxsize=_MAX_TRACKED_CHATS, ttl=XO_IDLE_SECONDS + 60
+)
+# Fixed lock striping prevents arbitrary chat IDs from growing an unbounded map.
+_CHAT_LOCKS = tuple(asyncio.Lock() for _ in range(_LOCK_STRIPES))
 
 
 def _chat_lock(chat_id: int) -> asyncio.Lock:
-    lock = _CHAT_LOCKS.get(chat_id)
-    if lock is None:
-        lock = asyncio.Lock()
-        _CHAT_LOCKS[chat_id] = lock
-    return lock
+    return _CHAT_LOCKS[int(chat_id) % _LOCK_STRIPES]
 
 
 def _is_group(message: Message) -> bool:
@@ -264,6 +271,8 @@ async def _xo_command(message: Message, action: str) -> None:
         if game is None:
             game = _new_xo_game(user)
             _XO_GAMES[chat_id] = game
+        else:
+            _XO_GAMES[chat_id] = game  # Refresh the bounded idle cache.
         await reply_panel(message, _xo_card(game), reply_markup=_xo_keyboard(game))
 
 
@@ -335,7 +344,11 @@ async def wordgame_command(_, message: Message):
 
         if action == "scores":
             scores = sorted(
-                _SCORES.get(chat_id, {}).values(),
+                (
+                    score
+                    for (score_chat_id, _user_id), score in _SCORES.items()
+                    if score_chat_id == int(chat_id)
+                ),
                 key=lambda score: (
                     -int(score["points"]),
                     str(score["name"]).casefold(),
@@ -396,10 +409,10 @@ async def handle_wordgame_guess(_, message: Message):
             return
 
         name = _display_name(message)
-        chat_scores = _SCORES.setdefault(chat_id, {})
-        current_score = chat_scores.get(user.id, {"points": 0})
-        chat_scores[user.id] = {
-            "user_id": user.id,
+        score_key = (int(chat_id), int(user.id))
+        current_score = _SCORES.get(score_key, {"points": 0})
+        _SCORES[score_key] = {
+            "user_id": int(user.id),
             "name": name,
             "points": int(current_score.get("points", 0)) + 1,
         }
@@ -516,6 +529,8 @@ async def handle_xo_callback(_, query: CallbackQuery):
                 game["turn"] = "O" if mark == "X" else "X"
 
         await edit_panel(message, _xo_card(game), reply_markup=_xo_keyboard(game))
+        if _XO_GAMES.get(chat_id) is game:
+            _XO_GAMES[chat_id] = game  # Refresh the bounded idle cache.
         await query.answer()
 
 
@@ -524,4 +539,3 @@ async def shutdown(_client=None) -> None:
     """Drop active rounds and boards while retaining in-memory score rows if re-enabled."""
     _ACTIVE_ROUNDS.clear()
     _XO_GAMES.clear()
-    _CHAT_LOCKS.clear()

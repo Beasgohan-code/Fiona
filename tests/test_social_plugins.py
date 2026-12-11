@@ -96,12 +96,14 @@ class _FakeDatabase:
 
 
 class _FakeMessage:
-    def __init__(self, *, command, user_id=1, first_name="Sender", chat_id=-1001, chat_type="supergroup", reply_to=None):
+    def __init__(self, *, command, user_id=1, first_name="Sender", chat_id=-1001, chat_type="supergroup", reply_to=None, reply_id=None, reply_header=None):
         self.command = command
         self.text = " ".join(command)
         self.from_user = types.SimpleNamespace(id=user_id, first_name=first_name, is_bot=False)
         self.chat = types.SimpleNamespace(id=chat_id, type=types.SimpleNamespace(value=chat_type))
         self.reply_to_message = reply_to
+        self.reply_to_message_id = reply_id
+        self.reply_to = reply_header
         self.id = 555
         self.replies = []
         self.edits = []
@@ -165,8 +167,16 @@ class _FakeHTTPClient:
 class _FakeChatClient:
     me = types.SimpleNamespace(id=900, username="NyxaBot")
 
+    def __init__(self, replied_message=None):
+        self.replied_message = replied_message
+        self.fetch_calls = []
+
     async def get_chat_member(self, _chat_id, _user_id):
         return types.SimpleNamespace(status=types.SimpleNamespace(value="administrator"))
+
+    async def get_messages(self, chat_id, message_id, *, replies):
+        self.fetch_calls.append((chat_id, message_id, replies))
+        return self.replied_message
 
 
 @contextmanager
@@ -200,7 +210,16 @@ def _plugin_environment(path: Path, *, chatbot=False):
         return await message.reply_text(content, **kwargs)
 
     rich_ui.reply_panel = reply_panel
+    rich_ui.edit_panel = lambda message, text, reply_markup=None: message.edit_text(text, reply_markup=reply_markup)
     rich_ui.rich_card = lambda title, body, emoji=None: f"{title}\n{body}"
+    rich_ui.rich_showcase_panel = lambda title, body, emoji=None: f"<h4>{emoji or ''} {title}</h4>\n{body}"
+    rich_ui.rich_progress_bar = lambda current, maximum, width=12: f"[{int(current)}/{int(maximum)}]"
+    rich_ui.premium_button = lambda text, emoji=None, style=None, **kwargs: _InlineKeyboardButton(
+        text,
+        callback_data=kwargs.get("callback_data"),
+        emoji=emoji,
+        style=style,
+    )
     rich_ui.user_mention = lambda user, fallback="User": f"<user:{getattr(user, 'id', 0)}>"
 
     cachetools = types.ModuleType("cachetools")
@@ -268,6 +287,71 @@ class FunPluginTests(unittest.IsolatedAsyncioTestCase):
 
             await module.shutdown()
             self.assertEqual(len(module._PENDING_REQUESTS), 0)
+
+    async def test_kiss_hydrates_missing_reply_and_renders_a_consent_card(self):
+        with _plugin_environment(FUN_PATH) as (module, _database):
+            target = types.SimpleNamespace(id=2, first_name="Target", is_bot=False)
+            replied_message = types.SimpleNamespace(from_user=target, empty=False)
+            client = _FakeChatClient(replied_message)
+            message = _FakeMessage(command=["kiss"], user_id=1, reply_id=444)
+
+            await module.social_request_command(client, message)
+
+            self.assertEqual(client.fetch_calls, [(-1001, 444, 0)])
+            card = message.replies[-1][0]
+            self.assertIn("Kiss invitation", card)
+            self.assertIn("Your choice, your comfort", card)
+            self.assertIn("expires in 15 minutes", card)
+            accept, pass_button = message.reply_markup.inline_keyboard[0]
+            self.assertEqual((accept.text, accept.kwargs["style"]), ("Accept", "SUCCESS"))
+            self.assertEqual((pass_button.text, pass_button.kwargs["style"]), ("Pass", "DANGER"))
+            token = accept.callback_data.split(":")[1]
+            self.assertIn("accepted the kiss", module._PENDING_REQUESTS[token]["accepted_text"])
+
+    async def test_direct_reaction_hydrates_missing_reply(self):
+        with _plugin_environment(FUN_PATH) as (module, _database):
+            target = types.SimpleNamespace(id=2, first_name="Target", is_bot=False)
+            client = _FakeChatClient(types.SimpleNamespace(from_user=target, empty=False))
+            message = _FakeMessage(command=["highfive"], user_id=1, reply_id=666)
+
+            await module.direct_reaction_command(client, message)
+
+            self.assertEqual(client.fetch_calls, [(-1001, 666, 0)])
+            self.assertIn("Highfive moment", message.replies[-1][0])
+            self.assertIn("high-fived", message.replies[-1][0])
+
+    async def test_couple_reply_fetches_member_and_shows_match_meter(self):
+        with _plugin_environment(FUN_PATH) as (module, _database):
+            target = types.SimpleNamespace(id=2, first_name="Target", is_bot=False)
+            client = _FakeChatClient(types.SimpleNamespace(from_user=target, empty=False))
+            message = _FakeMessage(command=["couple"], user_id=1, reply_id=555)
+
+            await module.couple_command(client, message)
+
+            self.assertEqual(client.fetch_calls, [(-1001, 555, 0)])
+            card = message.replies[-1][0]
+            self.assertIn("Your playful pairing", card)
+            self.assertIn("Playful match meter", card)
+            self.assertIn('href="tg://user?id=1"', card)
+            self.assertIn('href="tg://user?id=2"', card)
+            self.assertIn("<b>×</b>", card)
+            self.assertIn("[", card)
+            self.assertIn("relationship test", card)
+
+    async def test_couple_detects_reply_header_without_parsed_reply_id(self):
+        with _plugin_environment(FUN_PATH) as (module, _database):
+            target = types.SimpleNamespace(id=2, first_name="Target", is_bot=False)
+            client = _FakeChatClient(types.SimpleNamespace(from_user=target, empty=False))
+            message = _FakeMessage(
+                command=["couple"],
+                user_id=1,
+                reply_header=types.SimpleNamespace(reply_to_msg_id=777),
+            )
+
+            await module.couple_command(client, message)
+
+            self.assertEqual(client.fetch_calls, [(-1001, 777, 0)])
+            self.assertIn("Your playful pairing", message.replies[-1][0])
 
 
 class ChatbotPluginTests(unittest.IsolatedAsyncioTestCase):

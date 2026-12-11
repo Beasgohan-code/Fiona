@@ -353,6 +353,12 @@ def _health_snapshot() -> tuple[int, dict[str, Any]]:
     }
 
 
+def health_snapshot() -> dict[str, Any]:
+    """Return a point-in-time readiness snapshot for lifecycle diagnostics."""
+    status, payload = _health_snapshot()
+    return {"http_status": status, **payload}
+
+
 def _liveness_snapshot() -> dict[str, Any]:
     now = time.monotonic()
     with _state_lock:
@@ -554,4 +560,4 @@ def stop_server(server: _HealthServer | None) -> None:
     server.server_close()
 
 
-__all__ = ["beat", "set_ready", "start_server", "stop_server", "set_selftest"]
+__all__ = ["beat", "health_snapshot", "set_ready", "start_server", "stop_server", "set_selftest"]

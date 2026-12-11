@@ -66,12 +66,14 @@ class _FakeStore(types.ModuleType):
 
 
 class _FakeMessage:
-    def __init__(self, *, text=None, command=None, user_id=12, first_name="Voter", target=None, target_id=None, target_name="Target", target_is_bot=False, chat_id=-10042, chat_type="supergroup"):
+    def __init__(self, *, text=None, command=None, user_id=12, first_name="Voter", target=None, target_id=None, target_name="Target", target_is_bot=False, chat_id=-10042, chat_type="supergroup", reply_id=None):
         self.text = text
         self.command = command or []
         self.chat = types.SimpleNamespace(id=chat_id, type=types.SimpleNamespace(value=chat_type))
         self.from_user = types.SimpleNamespace(id=user_id, first_name=first_name, is_bot=False)
         self.reply_to_message = None
+        self.reply_to_message_id = reply_id
+        self.reply_to = None
         if target is not None or target_id is not None:
             target_user = target or types.SimpleNamespace(id=target_id, first_name=target_name, is_bot=target_is_bot)
             self.reply_to_message = types.SimpleNamespace(from_user=target_user)
@@ -80,6 +82,16 @@ class _FakeMessage:
     async def reply_text(self, text, **kwargs):
         self.replies.append((text, kwargs))
         return self
+
+
+class _FakeReplyClient:
+    def __init__(self, target):
+        self.target = target
+        self.calls = []
+
+    async def get_messages(self, chat_id, message_id, *, replies):
+        self.calls.append((chat_id, message_id, replies))
+        return types.SimpleNamespace(from_user=self.target)
 
 
 def _load_module():
@@ -149,6 +161,12 @@ class KarmaHandlerTests(unittest.IsolatedAsyncioTestCase):
         await module.karma_command(None, reply_message)
         self.assertEqual(store.get_calls[-1]["user_id"], 9)
 
+        reply_id_message = _FakeMessage(command=["karma"], user_id=5, reply_id=88)
+        reply_client = _FakeReplyClient(target)
+        await module.karma_command(reply_client, reply_id_message)
+        self.assertEqual(reply_client.calls, [(-10042, 88, 0)])
+        self.assertEqual(store.get_calls[-1]["user_id"], 9)
+
     async def test_topkarma_renders_a_group_scoped_table(self):
         module, _, store = _load_module()
         store.scores = [{"user_id": 14, "name": "A & B", "karma": 3}]
@@ -171,6 +189,12 @@ class KarmaHandlerTests(unittest.IsolatedAsyncioTestCase):
         await module.karma_vote_handler(None, negative)
         self.assertEqual(store.vote_calls[-1]["vote"], -1)
         self.assertIn("−1", negative.replies[-1][0])
+
+        id_only = _FakeMessage(text="++", user_id=12, reply_id=91)
+        reply_client = _FakeReplyClient(target)
+        await module.karma_vote_handler(reply_client, id_only)
+        self.assertEqual(reply_client.calls, [(-10042, 91, 0)])
+        self.assertEqual(store.vote_calls[-1]["target_id"], 21)
 
     async def test_self_vote_anonymous_sender_and_bot_target_are_ignored_safely(self):
         module, _, store = _load_module()

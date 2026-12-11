@@ -67,7 +67,7 @@ HELP_DATA = {
             "Friendly group interactions with clear consent controls:\n\n"
             "• Reply to someone or use `/hug @username`, `/kiss @username`, or `/cuddle @username` to send a request; only the recipient can accept or decline\n"
             "• `/pat`, `/highfive`, `/slap`, and `/bonk` are lighthearted direct reactions\n"
-            "• `/couple` shows a playful daily pairing from recently active group members; `/couple @username` pairs you with a named member\n"
+            "• `/couple` shows today's playful pairing; reply to a member with `/couple` or use `/couple @username` to see your own match meter\n"
             "• Couple pairings and compatibility are just for fun and are not a real relationship test"
         ),
     },
@@ -85,12 +85,14 @@ HELP_DATA = {
     "media_downloader": {
         "HELP_NAME": "Media Downloader",
         "HELP": (
-            "Fetch one media file from a supported public URL using yt-dlp:\n\n"
-            "• `/download <URL>` or `/dl <URL>` — download a video or image; add `audio` for audio-only\n"
-            "• Reply to a message containing a public link with `/download`; use `/download cancel` to stop your active request\n"
-            "• Downloads run off the event loop with progress updates; each uses an isolated temporary folder and a 45 MiB limit\n"
-            "• One item per request, with a short cooldown; playlists and login-only pages aren't supported, and site coverage varies\n"
-            "• Private/login-only pages, playlists, and unsupported extractors are not guaranteed; source-site availability and yt-dlp support vary"
+            "Download one public media item with a guided format picker:\n\n"
+            "• `/download <URL>` or `/dl <URL>` — inspect title, creator, duration, size, resolution, date, and available metadata, then choose video quality or audio format\n"
+            "• Reply to a message or hidden link with `/download`; direct forms include `/download <URL> video 720 mp4` and `/download <URL> audio mp3`\n"
+            "• `/download settings` — choose media type, quality, output format, and caption details; preferences are saved per chat and account\n"
+            "• `/download auto on` opts you in to detecting links you post in that chat; it is off by default. Use `/download auto off` to stop it\n"
+            "• Reply with `/download now` to use saved defaults, or use `/download cancel` to stop an active request\n"
+            "• Downloads run off the event loop with progress updates, private temporary folders, and a 45 MiB per-file safety cap\n"
+            "• Uses installed yt-dlp extractors on a best-effort basis; private pages, playlists, and every site are not guaranteed"
         ),
     },
     "afk": {
@@ -178,7 +180,7 @@ HELP_DATA = {
             "• `/streak` — View your current and longest daily reward streak\n"
             "• `/spin` — Claim one 24-hour coin spin\n"
             "• `/jackpot` — Roll 3 jackpot dice: score 16+ (6-6-4 or better) for a 2,000-coin jackpot, otherwise win 5× your dice score (2 plays per day)\n"
-            "• `/sets` — Collection sets: view per-anime completion, finish a set for 2,500 coins & a permanent badge\n"
+            "• `/sets` — Interactive set dashboard with in-progress/completed tabs, pagination, character progress, and a 2,500-coin reward plus permanent badge per completed set\n"
             "• `/weekly` — Claim your weekly coin reward\n"
             "• `/bio` — Put Nyxa's @username in your Telegram bio, run `/bio`: one-time +8 ⭐ + 20,000 💰\n"
             "• `/exchange <stars>` (alias `/exch`) — Convert Stars to coins (1 ⭐ = 1,000 💰, min 100 ⭐)\n"

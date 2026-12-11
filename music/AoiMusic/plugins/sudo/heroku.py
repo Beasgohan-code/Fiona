@@ -1,8 +1,9 @@
 
 #
+import asyncio
 import base64
 import html
-import asyncio
+import logging
 import math
 import os
 import re
@@ -49,6 +50,7 @@ from AoiMusic.utils.rich_msg import send_note, send_rich
 from AoiMusic.utils.rich_msg import reply_note, rich_esc, status_card
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+logger = logging.getLogger(__name__)
 
 
 def _restart_cmd() -> list[str]:
@@ -275,6 +277,43 @@ async def set_var(client, message, _):
         await _restart_process()
 
 
+def _fetch_heroku_usage_data(api_key: str) -> dict | None:
+    """Fetch account quota from Heroku; call this helper in a worker thread."""
+    if heroku3 is None:
+        raise RuntimeError("heroku3 is not installed")
+    api_key = str(api_key or "").strip()
+    if not api_key:
+        raise ValueError("HEROKU_API_KEY is not configured")
+
+    account_id = str(heroku3.from_key(api_key).account().id or "").strip()
+    if not account_id:
+        raise ValueError("Heroku account ID is missing")
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Linux; Android 10; SM-G975F) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) "
+            "Chrome/80.0.3987.149 Mobile Safari/537.36"
+        ),
+        "Authorization": f"Bearer {api_key}",
+        "Accept": "application/vnd.heroku+json; version=3.account-quotas",
+    }
+    path = "/accounts/" + quote(account_id, safe="") + "/actions/get-quota"
+    response = requests.get(
+        "https://api.heroku.com" + path,
+        headers=headers,
+        timeout=(5, 15),
+    )
+    try:
+        if response.status_code != 200:
+            return None
+        payload = response.json()
+    finally:
+        response.close()
+    if not isinstance(payload, dict):
+        raise ValueError("Heroku returned an invalid quota response")
+    return payload
+
+
 @app.on_message(command("USAGE_COMMAND") & SUDOERS)
 @language
 async def usage_dynos(client, message, _):
@@ -286,48 +325,54 @@ async def usage_dynos(client, message, _):
         return await reply_note(message, _["heroku_11"])
     dyno = await status_card(message.chat.id, _["heroku_12"])
     if heroku3 is None:
-        return await reply_note(message, 'heroku3 is not installed.')
-    Heroku = heroku3.from_key(config.HEROKU_API_KEY)
-    account_id = Heroku.account().id
-    useragent = (
-        "Mozilla/5.0 (Linux; Android 10; SM-G975F) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) "
-        "Chrome/80.0.3987.149 Mobile Safari/537.36"
-    )
-    headers = {
-        "User-Agent": useragent,
-        "Authorization": f"Bearer {config.HEROKU_API_KEY}",
-        "Accept": "application/vnd.heroku+json; version=3.account-quotas",
-    }
-    path = "/accounts/" + account_id + "/actions/get-quota"
-    r = requests.get("https://api.heroku.com" + path, headers=headers, timeout=15)
-    if r.status_code != 200:
+        return await reply_note(message, "heroku3 is not installed.")
+    try:
+        result = await asyncio.to_thread(
+            _fetch_heroku_usage_data,
+            config.HEROKU_API_KEY,
+        )
+    except Exception as exc:
+        logger.warning("Heroku quota request failed (%s)", type(exc).__name__)
         return await dyno.edit("Unable to fetch.")
-    result = r.json()
-    quota = result["account_quota"]
-    quota_used = result["quota_used"]
-    remaining_quota = quota - quota_used
-    percentage = math.floor(remaining_quota / quota * 100)
+    if result is None:
+        return await dyno.edit("Unable to fetch.")
+
+    try:
+        quota = float(result["account_quota"])
+        quota_used = float(result["quota_used"])
+        apps = result["apps"]
+        if not isinstance(apps, list) or quota <= 0 or quota_used < 0:
+            raise ValueError("invalid Heroku quota fields")
+        app_quota_used = 0.0
+        if apps:
+            if not isinstance(apps[0], dict):
+                raise ValueError("invalid Heroku app quota fields")
+            app_quota_used = float(apps[0].get("quota_used", 0) or 0)
+        if (
+            not math.isfinite(quota)
+            or not math.isfinite(quota_used)
+            or not math.isfinite(app_quota_used)
+            or app_quota_used < 0
+        ):
+            raise ValueError("invalid Heroku quota values")
+    except (KeyError, TypeError, ValueError, OverflowError):
+        logger.warning("Heroku returned invalid quota data")
+        return await dyno.edit("Unable to fetch.")
+
+    remaining_quota = max(0.0, quota - quota_used)
+    percentage = min(100, math.floor(remaining_quota / quota * 100))
     minutes_remaining = remaining_quota / 60
     hours = math.floor(minutes_remaining / 60)
     minutes = math.floor(minutes_remaining % 60)
-    App = result["apps"]
-    try:
-        App[0]["quota_used"]
-    except IndexError:
-        AppQuotaUsed = 0
-        AppPercentage = 0
-    else:
-        AppQuotaUsed = App[0]["quota_used"] / 60
-        AppPercentage = math.floor(App[0]["quota_used"] * 100 / quota)
-    AppHours = math.floor(AppQuotaUsed / 60)
-    AppMinutes = math.floor(AppQuotaUsed % 60)
-    await asyncio.sleep(1.5)
+    app_quota_minutes = app_quota_used / 60
+    app_percentage = math.floor(min(1.0, app_quota_used / quota) * 100)
+    app_hours = math.floor(app_quota_minutes / 60)
+    app_minutes = math.floor(app_quota_minutes % 60)
     text = f"""
 <b>Dyno usage</b>
 
 <u>Usage:</u>
-Total used: <code>{AppHours}</code><b>h</b>  <code>{AppMinutes}</code><b>m</b>  [<code>{AppPercentage}</code><b>%</b>]
+Total used: <code>{app_hours}</code><b>h</b>  <code>{app_minutes}</code><b>m</b>  [<code>{app_percentage}</code><b>%</b>]
 
 <u>Remaining Quota</u>
 Total Left: <code>{hours}</code><b>h</b>  <code>{minutes}</code><b>m</b>  [<code>{percentage}</code><b>%</b>]"""

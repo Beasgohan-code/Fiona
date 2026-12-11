@@ -41,18 +41,21 @@ The event loop sends a heartbeat every 30 seconds. `/health` and `/ready` return
 or assistant session is disconnected; the JSON response identifies unhealthy
 components. `/live` and `/ping` stay 200 while the HTTP process can respond. A
 lightweight watchdog logs each stale-heartbeat and component failure/recovery
-transition without force-restarting the bot. The launcher also records whether
-Render requested a graceful stop with SIGTERM or a local interrupt with SIGINT.
-Tune detection with `KEEP_ALIVE_MAX_AGE` (default 120 seconds) and
-`KEEP_ALIVE_WATCHDOG_INTERVAL` (default 30 seconds). On Render, a low-rate
-public `/live` self-ping is enabled by default using `RENDER_EXTERNAL_URL`;
-`KEEP_ALIVE_SELF_PING_INTERVAL` defaults to 300 seconds and
-`KEEP_ALIVE_PING_TIMEOUT` to 10 seconds. The first self-ping is delayed by
-`KEEP_ALIVE_SELF_PING_START_DELAY` seconds (default 25) so a freshly booted
-instance is not pinged before Render can route to it. Override the target with
-`KEEP_ALIVE_PING_URL`, or disable it with `KEEP_ALIVE_SELF_PING=false`. This is
-best-effort only: use an always-on paid web instance for reliable bot uptime;
-a health check or self-ping cannot override the hosting provider's sleep limits.
+transition without force-restarting the bot. The runtime records whether a
+SIGTERM or SIGINT triggered shutdown and logs the pre-cleanup readiness,
+heartbeat age, unhealthy components, and self-ping failures. This health context
+helps distinguish an unhealthy process from an otherwise responsive process,
+but cannot identify which host/operator action sent a signal. Tune detection
+with `KEEP_ALIVE_MAX_AGE` (default 120 seconds) and
+`KEEP_ALIVE_WATCHDOG_INTERVAL` (default 30 seconds). Self-pinging is opt-in:
+`.env.example` and local deployments keep it off, while the supplied Render
+Blueprint explicitly sets `KEEP_ALIVE_SELF_PING=true` and uses
+`RENDER_EXTERNAL_URL` to request `/live` every 300 seconds. The request timeout
+is 10 seconds and the first ping waits 25 seconds so Render can route to a new
+instance. Override the target with `KEEP_ALIVE_PING_URL`, or turn the ping off
+with `KEEP_ALIVE_SELF_PING=false`. This is best-effort only: an always-on paid
+web instance is still recommended for reliable bot uptime, and no health check
+or self-ping can override host limits or a manual stop/redeploy.
 
 BUNDLED BOT ARTWORK
 -------------------

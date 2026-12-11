@@ -78,19 +78,31 @@ class _FakeDatabase:
 
 
 class _FakeMessage:
-    def __init__(self, *, command=None, text=None, user_id=7, chat_id=-1007, reply=None):
+    def __init__(self, *, command=None, text=None, user_id=7, chat_id=-1007, reply=None, reply_id=None):
         self.command = command or []
         self.text = text
         self.caption = None
         self.from_user = types.SimpleNamespace(id=user_id, first_name="Member", is_bot=False)
         self.chat = types.SimpleNamespace(id=chat_id)
         self.reply_to_message = reply
+        self.reply_to_message_id = reply_id
+        self.reply_to = None
         self.id = 44
         self.replies = []
 
     async def reply_text(self, text, **kwargs):
         self.replies.append((text, kwargs))
         return self
+
+
+class _FakeReplyClient:
+    def __init__(self, replied):
+        self.replied = replied
+        self.calls = []
+
+    async def get_messages(self, chat_id, message_id, *, replies):
+        self.calls.append((chat_id, message_id, replies))
+        return self.replied
 
 
 class _FakeAdminClient:
@@ -312,6 +324,25 @@ class StickerPluginTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(client.documents[0]["file_name"], "sticker.png")
         self.assertEqual(client.documents[0]["sent_bytes"], b"fake-png")
         self.assertFalse(Path(client.documents[0]["document"]).exists())
+
+    async def test_reply_id_only_sticker_is_fetched_for_info(self):
+        module = self._load()
+        sticker = types.SimpleNamespace(
+            file_id="id-only-file",
+            file_unique_id="id-only-unique",
+            set_name="",
+            emoji="🎨",
+            width=512,
+            height=512,
+            is_animated=False,
+            is_video=False,
+            type=types.SimpleNamespace(value="regular"),
+        )
+        client = _FakeReplyClient(types.SimpleNamespace(sticker=sticker))
+        message = _FakeMessage(command=["stickerinfo"], reply_id=87)
+        await module.sticker_info_command(client, message)
+        self.assertEqual(client.calls, [(-1007, 87, 0)])
+        self.assertIn("id-only-file", message.replies[-1][0])
 
     async def test_animated_stickers_are_not_misrepresented_as_static_png(self):
         module = self._load()

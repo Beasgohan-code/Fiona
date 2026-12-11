@@ -15,6 +15,18 @@ LOGIC_PATH = ROOT / "waifu/aoiwaifu/unit/word_game_logic.py"
 HANDLER_PATH = ROOT / "waifu/aoiwaifu/plugins/wordgame/plugin.py"
 
 
+class _TTLCache(dict):
+    def __init__(self, maxsize=0, ttl=0):
+        super().__init__()
+        self.maxsize = maxsize
+        self.ttl = ttl
+
+    def __setitem__(self, key, value):
+        if key not in self and self.maxsize and len(self) >= self.maxsize:
+            self.pop(next(iter(self)))
+        super().__setitem__(key, value)
+
+
 def _load_logic():
     spec = importlib.util.spec_from_file_location("word_game_logic_under_test", LOGIC_PATH)
     module = importlib.util.module_from_spec(spec)
@@ -94,6 +106,8 @@ def _load_wordgame():
     pyrogram.handlers = handlers
     pyrogram.types = types_module
 
+    cachetools = types.ModuleType("cachetools")
+    cachetools.TTLCache = _TTLCache
     aoiwaifu = types.ModuleType("aoiwaifu")
     aoiwaifu.__path__ = []
     aoiwaifu.app = fake_app
@@ -125,6 +139,7 @@ def _load_wordgame():
         "pyrogram.enums": pyrogram.enums,
         "pyrogram.handlers": handlers,
         "pyrogram.types": types_module,
+        "cachetools": cachetools,
         "aoiwaifu": aoiwaifu,
         "aoiwaifu.unit": unit,
         "aoiwaifu.unit.rich_ui": rich_ui,
@@ -213,6 +228,14 @@ class WordGameLogicTests(unittest.TestCase):
 
 
 class WordGameHandlerTests(unittest.IsolatedAsyncioTestCase):
+    async def test_transient_rounds_and_lock_pool_have_fixed_capacity(self):
+        with _load_wordgame() as (module, _fake_app):
+            self.assertEqual(module._ACTIVE_ROUNDS.maxsize, module._MAX_TRACKED_CHATS)
+            self.assertEqual(module._XO_GAMES.maxsize, module._MAX_TRACKED_CHATS)
+            self.assertEqual(module._SCORES.maxsize, module._MAX_SCORE_ROWS)
+            self.assertEqual(len(module._CHAT_LOCKS), module._LOCK_STRIPES)
+            self.assertIs(module._chat_lock(42), module._chat_lock(42))
+
     async def test_one_group_command_starts_round_accepts_text_and_keeps_score(self):
         with _load_wordgame() as (module, fake_app):
             def fixed_round(_rng, now):
@@ -247,7 +270,7 @@ class WordGameHandlerTests(unittest.IsolatedAsyncioTestCase):
             winner = _FakeMessage(text="Apple!", user_id=19, first_name="A & B")
             await module.handle_wordgame_guess(None, winner)
             self.assertNotIn(42, module._ACTIVE_ROUNDS)
-            self.assertEqual(module._SCORES[42][19]["points"], 1)
+            self.assertEqual(module._SCORES[(42, 19)]["points"], 1)
             self.assertIn("A &amp; B", winner.replies[0][0])
 
             scores = _FakeMessage(command=["wordgame", "scores"])
@@ -259,7 +282,7 @@ class WordGameHandlerTests(unittest.IsolatedAsyncioTestCase):
             replay = _FakeMessage(text="apple", user_id=19, first_name="A & B")
             await module.handle_wordgame_guess(None, replay)
             self.assertEqual(replay.replies, [])
-            self.assertEqual(module._SCORES[42][19]["points"], 1)
+            self.assertEqual(module._SCORES[(42, 19)]["points"], 1)
 
     async def test_xo_lobby_enforces_turns_wins_and_allows_rematch(self):
         with _load_wordgame() as (module, _fake_app):

@@ -14,6 +14,10 @@ YOUTUBE = ROOT / "music/AoiMusic/platforms/Youtube.py"
 SKIP = ROOT / "music/AoiMusic/plugins/admins/skip.py"
 STOP = ROOT / "music/AoiMusic/plugins/admins/stop.py"
 PURGE = ROOT / "music/AoiMusic/plugins/manage/purge.py"
+SEEKER = ROOT / "music/AoiMusic/plugins/misc/seeker.py"
+CLEANMODE = ROOT / "music/AoiMusic/plugins/misc/cleanmode.py"
+AUTOLEAVE = ROOT / "music/AoiMusic/plugins/misc/autoleave.py"
+PLAY = ROOT / "music/AoiMusic/plugins/play/play.py"
 GIFT = ROOT / "waifu/aoiwaifu/modules/gift.py"
 
 
@@ -39,6 +43,22 @@ class BackgroundTaskTests(unittest.TestCase):
             self.assertIn("from AoiMusic.utils.background import spawn", src)
             self.assertNotIn("asyncio.create_task(", src)
             self.assertIn("spawn(", src)
+
+    def test_play_plugin_fire_and_forget_tasks_use_tracked_spawn(self):
+        source = PLAY.read_text(encoding="utf-8")
+        self.assertIn("from AoiMusic.utils.background import spawn", source)
+        self.assertEqual(source.count("spawn("), 2)
+        # The remaining direct task is intentionally held and awaited locally.
+        self.assertEqual(source.count("asyncio.create_task("), 1)
+
+    def test_periodic_music_plugin_tasks_use_tracked_spawn(self):
+        expected_counts = {SEEKER: 3, CLEANMODE: 1, AUTOLEAVE: 1}
+        for path, count in expected_counts.items():
+            with self.subTest(plugin=path.name):
+                source = path.read_text(encoding="utf-8")
+                self.assertIn("from AoiMusic.utils.background import spawn", source)
+                self.assertNotIn("asyncio.create_task(", source)
+                self.assertEqual(source.count("spawn("), count)
 
     def test_gift_auto_cancel_is_tracked(self):
         src = GIFT.read_text(encoding="utf-8")

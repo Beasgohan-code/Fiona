@@ -17,8 +17,9 @@ _IMPLEMENTATION = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(_IMPLEMENTATION)
 
 beat = _IMPLEMENTATION.beat
+health_snapshot = _IMPLEMENTATION.health_snapshot
 set_ready = _IMPLEMENTATION.set_ready
 start_server = _IMPLEMENTATION.start_server
 stop_server = _IMPLEMENTATION.stop_server
 
-__all__ = ["beat", "set_ready", "start_server", "stop_server"]
+__all__ = ["beat", "health_snapshot", "set_ready", "start_server", "stop_server"]

@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 NOTES_FILTERS = ROOT / "music/AoiMusic/plugins/manage/notes_filters.py"
 PURGE = ROOT / "music/AoiMusic/plugins/manage/purge.py"
 MANAGE_HELPERS = ROOT / "music/AoiMusic/utils/manage_helpers.py"
+REPLY_HELPERS = ROOT / "fiona_shared/replies.py"
 _HANDLER_NAMES = {"save_note_cmd", "save_filter_cmd"}
 _HELPER_NAMES = {
     "_extract_media",
@@ -22,20 +23,18 @@ _HELPER_NAMES = {
 
 
 def _load_fetch_replied_message():
-    tree = ast.parse(MANAGE_HELPERS.read_text(encoding="utf-8"))
+    tree = ast.parse(REPLY_HELPERS.read_text(encoding="utf-8"))
     function = next(
         node
         for node in tree.body
         if isinstance(node, ast.AsyncFunctionDef) and node.name == "fetch_replied_message"
     )
     namespace = {
-        "Client": object,
-        "Message": object,
-        "Optional": Optional,
-        "LOGGER": SimpleNamespace(warning=lambda *_args: None),
+        "Any": object,
+        "logger": SimpleNamespace(warning=lambda *_args: None),
     }
     exec(
-        compile(ast.Module(body=[function], type_ignores=[]), str(MANAGE_HELPERS), "exec"),
+        compile(ast.Module(body=[function], type_ignores=[]), str(REPLY_HELPERS), "exec"),
         namespace,
     )
     return namespace["fetch_replied_message"]

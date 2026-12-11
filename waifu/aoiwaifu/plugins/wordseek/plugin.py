@@ -7,6 +7,7 @@ import logging
 import random
 import time
 
+from cachetools import TTLCache
 from pyrogram import Client, filters
 from pyrogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
@@ -28,23 +29,28 @@ logger = logging.getLogger(__name__)
 
 IDLE_RESET_SECONDS = 60 * 60
 GAME_IDLE_TIMEOUT_SECONDS = IDLE_RESET_SECONDS
-PERIODS = {"today", "week", "month", "year", "all"}
-_ACTIVE_GAMES: dict[int, dict] = {}
-_CHAT_PROGRESS: dict[int, dict] = {}
-_RECENT_WORDS: dict[int, list[str]] = {}
-_LOCAL_SCORE_EVENTS: list[dict] = []
-_INVALID_NOTICE_AT: dict[int, float] = {}
-_SUGGESTION_LAST_SUBMITTED: dict[int, float] = {}
 _SUGGESTION_COOLDOWN_SECONDS = 60 * 60
-_CHAT_LOCKS: dict[int, asyncio.Lock] = {}
+_MAX_TRACKED_CHATS = 4096
+_LOCK_STRIPES = 512
+PERIODS = {"today", "week", "month", "year", "all"}
+# Bound idle chat/user state as well as the already capped local score journal.
+_ACTIVE_GAMES: TTLCache[int, dict] = TTLCache(
+    maxsize=_MAX_TRACKED_CHATS, ttl=GAME_IDLE_TIMEOUT_SECONDS + 60
+)
+_CHAT_PROGRESS: TTLCache[int, dict] = TTLCache(
+    maxsize=_MAX_TRACKED_CHATS, ttl=2 * IDLE_RESET_SECONDS
+)
+_RECENT_WORDS: TTLCache[int, list[str]] = TTLCache(maxsize=_MAX_TRACKED_CHATS, ttl=24 * 60 * 60)
+_LOCAL_SCORE_EVENTS: list[dict] = []
+_INVALID_NOTICE_AT: TTLCache[int, float] = TTLCache(maxsize=_MAX_TRACKED_CHATS, ttl=30)
+_SUGGESTION_LAST_SUBMITTED: TTLCache[int, float] = TTLCache(
+    maxsize=8192, ttl=_SUGGESTION_COOLDOWN_SECONDS
+)
+_CHAT_LOCKS = tuple(asyncio.Lock() for _ in range(_LOCK_STRIPES))
 
 
 def _lock_for(chat_id: int) -> asyncio.Lock:
-    lock = _CHAT_LOCKS.get(int(chat_id))
-    if lock is None:
-        lock = asyncio.Lock()
-        _CHAT_LOCKS[int(chat_id)] = lock
-    return lock
+    return _CHAT_LOCKS[int(chat_id) % _LOCK_STRIPES]
 
 
 def _expire_idle_game(chat_id: int, game: dict, now: float | None = None) -> bool:
@@ -141,11 +147,6 @@ async def _submit_word_suggestion(client: Client, message: Message, args: list[s
         return
 
     _SUGGESTION_LAST_SUBMITTED[int(user.id)] = now
-    if len(_SUGGESTION_LAST_SUBMITTED) > 5000:
-        cutoff = now - _SUGGESTION_COOLDOWN_SECONDS * 2
-        for user_id, seen in list(_SUGGESTION_LAST_SUBMITTED.items()):
-            if seen < cutoff:
-                _SUGGESTION_LAST_SUBMITTED.pop(user_id, None)
 
     submitter_name = " ".join(str(getattr(user, "first_name", None) or "User").split())[:48]
     owner_notice = (
@@ -401,6 +402,7 @@ async def _start_game(message: Message, length: int) -> None:
     progress = _CHAT_PROGRESS.setdefault(chat_id, {"wins": 0, "last_played": now})
     if now - float(progress.get("last_played", now)) >= IDLE_RESET_SECONDS:
         progress["wins"] = 0
+    _CHAT_PROGRESS[chat_id] = progress  # Refresh the bounded progression cache.
     level = wordseek_level(progress.get("wins", 0))
     try:
         recent = await word_game_store.wordseek_get_history(chat_id)
@@ -562,6 +564,7 @@ async def wordseek_command(client: Client, message: Message):
             index = random.SystemRandom().choice(available)
             game["hints"].add(index)
             game["last_activity"] = time.monotonic()
+            _ACTIVE_GAMES[chat_id] = game  # Refresh the idle cache after valid activity.
             await reply_panel(
                 message,
                 rich_card(
@@ -664,6 +667,7 @@ async def handle_wordseek_guess(_, message: Message):
 
         game["last_activity"] = time.monotonic()
         game["guesses"].append(guess)
+        _ACTIVE_GAMES[chat_id] = game  # Refresh the bounded idle cache after a valid guess.
         if guess == game["word"]:
             game["status"] = "solved"
             _ACTIVE_GAMES.pop(chat_id, None)
@@ -672,6 +676,7 @@ async def handle_wordseek_guess(_, message: Message):
             progress = _CHAT_PROGRESS.setdefault(chat_id, {"wins": 0, "last_played": time.time()})
             progress["wins"] = int(progress.get("wins", 0)) + 1
             progress["last_played"] = time.time()
+            _CHAT_PROGRESS[chat_id] = progress  # Refresh progression expiry after a solve.
             _LOCAL_SCORE_EVENTS.append(
                 {
                     "chat_id": chat_id,
@@ -721,4 +726,3 @@ async def handle_wordseek_guess(_, message: Message):
 async def shutdown(_client=None) -> None:
     """Discard active puzzles when the plugin is stopped; persisted scores remain intact."""
     _ACTIVE_GAMES.clear()
-    _CHAT_LOCKS.clear()

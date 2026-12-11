@@ -303,7 +303,13 @@ async def run() -> None:
     from AoiMusic.utils.database import get_banned_users, get_gbanned
     from AoiMusic.utils.premium import install_text_entities_patch, validate_db
     from AoiMusic.utils.premium_emoji import patch_pyrogram_premium_emoji
-    from AoiMusic.core.keep_alive import beat, set_ready, start_server, stop_server
+    from AoiMusic.core.keep_alive import (
+        beat,
+        health_snapshot,
+        set_ready,
+        start_server,
+        stop_server,
+    )
     from aoiwaifu.unit.event_logger import send_event_logs
     from aoiwaifu.unit.plugin_manager import plugin_manager
 
@@ -596,6 +602,17 @@ async def run() -> None:
             logger_name="Nyxa.Lifecycle",
         )
         shutdown_trigger = await _wait_for_shutdown_signal(LOGGER("Nyxa"))
+        shutdown_health = health_snapshot()
+        LOGGER("Nyxa").info(
+            "Shutdown signal context: trigger=%s, health=%s, ready=%s, "
+            "heartbeat_age=%.3fs, unhealthy_components=%s, self_ping_failures=%s",
+            shutdown_trigger,
+            shutdown_health.get("status"),
+            shutdown_health.get("ready"),
+            float(shutdown_health.get("heartbeat_age_seconds", 0.0)),
+            shutdown_health.get("unhealthy_components"),
+            (shutdown_health.get("keepalive") or {}).get("consecutive_failures", 0),
+        )
     finally:
         shutdown_started_at = time.monotonic()
         set_ready(False)

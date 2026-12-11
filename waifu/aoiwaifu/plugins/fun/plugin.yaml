@@ -1,13 +1,13 @@
 name: fun
 version: 1.0.0
 author: Fiona
-description: Consent-first hug, kiss, cuddle and playful reaction commands, plus a daily group pairing
+description: Polished consent-first hug, kiss and cuddle invitations, friendly reactions, and playful couple cards
 entry: plugin.py
 enabled_by_default: true
 tags: [fun, social, group]
 commands:
   - name: couple
-    description: Show a playful daily pair from recently active group members
+    description: Show today's playful pair, or reply to a member for a personal match card
   - name: hug
     description: Send a hug request that the recipient can accept or decline
   - name: kiss

@@ -11,7 +11,7 @@ import types
 import unittest
 from contextlib import contextmanager
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 PLUGIN_PATH = ROOT / "waifu/aoiwaifu/plugins/media_downloader/plugin.py"
@@ -34,6 +34,22 @@ class _ClientDecorator:
 
         return decorate
 
+    @staticmethod
+    def on_callback_query(filters=None, group=0):
+        return _ClientDecorator.on_message(filters, group)
+
+
+class _InlineKeyboardButton:
+    def __init__(self, text, callback_data=None, **kwargs):
+        self.text = text
+        self.callback_data = callback_data
+        self.kwargs = kwargs
+
+
+class _InlineKeyboardMarkup:
+    def __init__(self, inline_keyboard):
+        self.inline_keyboard = inline_keyboard
+
 
 class _TTLCache(dict):
     def __init__(self, maxsize=0, ttl=0):
@@ -43,22 +59,68 @@ class _TTLCache(dict):
 
 
 class _FakeMessage:
-    def __init__(self, command, *, reply_to=None):
+    def __init__(self, command, *, reply_to=None, reply_id=None, text=None):
         self.command = command
         self.from_user = types.SimpleNamespace(id=42, is_bot=False)
         self.chat = types.SimpleNamespace(id=-10042)
         self.reply_to_message = reply_to
+        self.reply_to_message_id = reply_id
+        self.reply_to = None
         self.id = 7
+        self.text = text if text is not None else " ".join(command or ())
+        self.caption = None
+        self.entities = []
+        self.caption_entities = []
         self.replies = []
         self.edits = []
+        self.reply_markup = None
 
     async def reply_text(self, text, **kwargs):
         self.replies.append((text, kwargs))
+        self.reply_markup = kwargs.get("reply_markup")
         return self
 
     async def edit_text(self, text, **kwargs):
         self.edits.append((text, kwargs))
+        self.reply_markup = kwargs.get("reply_markup")
         return self
+
+
+class _FakeQuery:
+    def __init__(self, message, data, user_id=42):
+        self.message = message
+        self.data = data
+        self.from_user = types.SimpleNamespace(id=user_id)
+        self.matches = []
+        self.answers = []
+
+    async def answer(self, text=None, show_alert=False):
+        self.answers.append((text, show_alert))
+
+
+class _FakeSettingsCollection:
+    def __init__(self):
+        self.documents = {}
+
+    async def find_one(self, query):
+        document = self.documents.get(query["_id"])
+        return dict(document) if document else None
+
+    async def update_one(self, query, update, upsert=False):
+        key = query["_id"]
+        if key not in self.documents and not upsert:
+            return types.SimpleNamespace(matched_count=0)
+        document = self.documents.setdefault(key, {"_id": key})
+        document.update(update.get("$set", {}))
+        return types.SimpleNamespace(matched_count=1)
+
+
+class _FakeDatabase:
+    def __init__(self):
+        self.collections = {}
+
+    def __getitem__(self, name):
+        return self.collections.setdefault(name, _FakeSettingsCollection())
 
 
 class _FakeClient:
@@ -69,35 +131,69 @@ class _FakeClient:
         self.documents.append(kwargs)
 
 
+def _sample_metadata():
+    return {
+        "title": "Sample title",
+        "uploader": "Sample creator",
+        "duration": 90,
+        "width": 1280,
+        "height": 720,
+        "ext": "mp4",
+        "format": "720p",
+        "filesize": 1024 * 1024,
+        "view_count": 1234,
+        "upload_date": "20260102",
+        "description": "Sample description",
+        "source_host": "example.org",
+        "media_kind": "video",
+        "available_heights": [1080, 720, 480],
+    }
+
+
 @contextmanager
 def _loaded_plugin():
     pyrogram = types.ModuleType("pyrogram")
     pyrogram.Client = _ClientDecorator
     pyrogram.filters = types.SimpleNamespace(
         command=lambda _commands: _Filter(),
+        regex=lambda _pattern: _Filter(),
         group=_Filter(),
         private=_Filter(),
+        text=_Filter(),
+        caption=_Filter(),
     )
     pyrogram_types = types.ModuleType("pyrogram.types")
     pyrogram_types.Message = object
+    pyrogram_types.CallbackQuery = object
+    pyrogram_types.InlineKeyboardMarkup = _InlineKeyboardMarkup
     pyrogram.types = pyrogram_types
     cachetools = types.ModuleType("cachetools")
     cachetools.TTLCache = _TTLCache
     rich_ui = types.ModuleType("aoiwaifu.unit.rich_ui")
     rich_ui.rich_card = lambda title, body, emoji=None: f"{title}: {body}"
+    rich_ui.premium_button = lambda text, emoji=None, style=None, **kwargs: _InlineKeyboardButton(
+        text, callback_data=kwargs.get("callback_data"), emoji=emoji, style=style
+    )
 
-    async def reply_panel(message, text, **_kwargs):
-        return await message.reply_text(text)
+    async def reply_panel(message, text, **kwargs):
+        return await message.reply_text(text, **kwargs)
 
-    async def edit_panel(message, text, **_kwargs):
-        return await message.edit_text(text)
+    async def edit_panel(message, text, **kwargs):
+        return await message.edit_text(text, **kwargs)
 
     rich_ui.reply_panel = reply_panel
     rich_ui.edit_panel = edit_panel
+    aoiwaifu = types.ModuleType("aoiwaifu")
+    aoiwaifu.__path__ = []
+    aoiwaifu.db = _FakeDatabase()
+    unit = types.ModuleType("aoiwaifu.unit")
+    unit.__path__ = []
     stubs = {
         "pyrogram": pyrogram,
         "pyrogram.types": pyrogram_types,
         "cachetools": cachetools,
+        "aoiwaifu": aoiwaifu,
+        "aoiwaifu.unit": unit,
         "aoiwaifu.unit.rich_ui": rich_ui,
     }
     module = types.ModuleType("media_downloader_under_test")
@@ -122,7 +218,7 @@ class MediaDownloaderTests(unittest.IsolatedAsyncioTestCase):
                 ["dl"],
                 reply_to=types.SimpleNamespace(text="Here: https://example.org/reel/7"),
             )
-            self.assertEqual(plugin._request_from_message(plain), ("https://example.org/reel/7", "video"))
+            self.assertEqual(plugin._request_from_message(plain), ("https://example.org/reel/7", "auto"))
 
             hidden = _FakeMessage(
                 ["dl"],
@@ -133,11 +229,240 @@ class MediaDownloaderTests(unittest.IsolatedAsyncioTestCase):
                     caption_entities=[],
                 ),
             )
-            self.assertEqual(plugin._request_from_message(hidden), ("https://example.org/photo/9", "video"))
+            self.assertEqual(plugin._request_from_message(hidden), ("https://example.org/photo/9", "auto"))
 
             command_link = _FakeMessage(["download", "Open clip"])
             command_link.entities = [types.SimpleNamespace(type="text_link", url="https://example.org/clip/4")]
-            self.assertEqual(plugin._request_from_message(command_link), ("https://example.org/clip/4", "video"))
+            self.assertEqual(plugin._request_from_message(command_link), ("https://example.org/clip/4", "auto"))
+
+    def test_reply_id_only_is_hydrated_and_command_options_are_parsed(self):
+        with _loaded_plugin() as plugin:
+            target = types.SimpleNamespace(text="Here is https://example.org/clip/8", caption=None)
+            calls = []
+
+            async def get_messages(chat_id, message_id, *, replies):
+                calls.append((chat_id, message_id, replies))
+                return target
+
+            client = types.SimpleNamespace(get_messages=get_messages)
+            message = _FakeMessage(["download"], reply_id=88)
+            url, kind = asyncio.run(plugin._request_from_update(client, message))
+            self.assertEqual(url, "https://example.org/clip/8")
+            self.assertEqual(kind, "auto")
+            self.assertEqual(calls, [(-10042, 88, 0)])
+
+            settings = dict(plugin._DEFAULT_SETTINGS)
+            selection, direct, force_wizard = plugin._selection_from_args(
+                ["https://example.org/clip/8", "audio", "720p", "mp3"], settings
+            )
+            self.assertTrue(direct)
+            self.assertFalse(force_wizard)
+            self.assertEqual(
+                (selection["kind"], selection["quality"], selection["container"]),
+                ("audio", "720", "mp3"),
+            )
+
+    def test_options_offer_quality_caps_and_explicit_output_containers(self):
+        with _loaded_plugin() as plugin, tempfile.TemporaryDirectory() as temp_dir:
+            workspace = Path(temp_dir)
+            cancel = threading.Event()
+            video = plugin._download_options(
+                workspace, "video", cancel, quality="720", container="mp4"
+            )
+            self.assertIn("height<=720", video["format"])
+            self.assertEqual(video["merge_output_format"], "mp4")
+            self.assertEqual(video["postprocessors"][0]["key"], "FFmpegVideoRemuxer")
+
+            audio = plugin._download_options(
+                workspace, "audio", cancel, quality="best", container="mp3"
+            )
+            self.assertEqual(audio["postprocessors"][0]["preferredcodec"], "mp3")
+            self.assertEqual(plugin._normalize_container("video", "mp3"), "original")
+            self.assertEqual(plugin._normalize_container("audio", "mkv"), "original")
+
+    def test_metadata_inspection_summarizes_formats_and_escapes_untrusted_details(self):
+        with _loaded_plugin() as plugin:
+            class FakeYoutubeDL:
+                def __init__(self, options):
+                    self.options = options
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *_args):
+                    return None
+
+                def extract_info(self, url, download=False):
+                    self.url = url
+                    self.download = download
+                    return {
+                        "title": "<script>alert(1)</script>",
+                        "uploader": "Channel & Co",
+                        "duration": 65,
+                        "ext": "mp4",
+                        "format": "1080p",
+                        "width": 1920,
+                        "height": 1080,
+                        "filesize_approx": 1024 * 1024,
+                        "view_count": 1234,
+                        "like_count": 56,
+                        "fps": 30,
+                        "format_id": "bestvideo+audio",
+                        "vcodec": "h264",
+                        "acodec": "aac",
+                        "language": "en",
+                        "upload_date": "20260102",
+                        "description": "<img src=x>",
+                        "formats": [
+                            {"height": 1080, "vcodec": "h264", "acodec": "none"},
+                            {"height": 720, "vcodec": "h264", "acodec": "none"},
+                            {"vcodec": "none", "acodec": "aac"},
+                        ],
+                    }
+
+            fake_ytdlp = types.ModuleType("yt_dlp")
+            fake_ytdlp.YoutubeDL = FakeYoutubeDL
+            with patch.dict(sys.modules, {"yt_dlp": fake_ytdlp}):
+                info = plugin._inspect_media_sync("https://example.org/watch/1")
+            self.assertEqual(info["media_kind"], "video")
+            self.assertEqual(info["available_heights"], [1080, 720])
+            card = plugin._metadata_card(info, plugin._normalize_settings(None))
+            self.assertIn("&lt;script&gt;", card)
+            self.assertIn("Channel &amp; Co", card)
+            self.assertIn("1080p", card)
+            self.assertIn("30 fps", card)
+            self.assertIn("1,234", card)
+            self.assertIn("&lt;img", card)
+            self.assertNotIn("<script>", card)
+            audio = plugin._metadata_from_info(
+                {"ext": "webm", "formats": [{"vcodec": "none", "acodec": "opus"}]},
+                "https://example.org/audio",
+            )
+            image = plugin._metadata_from_info({"ext": "jpg"}, "https://example.org/image")
+            self.assertEqual(audio["media_kind"], "audio")
+            self.assertEqual(image["media_kind"], "image")
+
+    async def test_inspection_uses_a_bounded_slot_and_releases_it_once(self):
+        with _loaded_plugin() as plugin:
+            status = _FakeMessage(["status"])
+            with patch.object(plugin, "_validate_public_url", return_value=(True, "")), patch.object(
+                plugin, "_inspect_media_sync", return_value=_sample_metadata()
+            ):
+                info = await plugin._inspect_request("https://example.org/video", status)
+                await asyncio.sleep(0)
+            self.assertEqual(info["title"], "Sample title")
+            self.assertEqual(plugin._semaphore()._value, plugin._MAX_CONCURRENT_DOWNLOADS)
+
+    async def test_preview_offers_quality_choices_and_only_requester_can_select(self):
+        with _loaded_plugin() as plugin:
+            client = _FakeClient()
+            message = _FakeMessage(["download", "https://example.org/video"])
+            settings = await plugin._get_user_settings((-10042, 42))
+            selection = {
+                "kind": "auto",
+                "quality": "best",
+                "container": "original",
+                "include_metadata": True,
+                "settings": settings,
+            }
+            with patch.object(
+                plugin, "_inspect_request", new_callable=AsyncMock, return_value=_sample_metadata()
+            ):
+                await plugin._start_download_request(
+                    client, message, "https://example.org/video", selection, (-10042, 42), show_wizard=True
+                )
+
+            self.assertFalse(plugin._BUSY)
+            buttons = [button for row in message.reply_markup.inline_keyboard for button in row]
+            quality_button = next(button for button in buttons if ":video:720:" in button.callback_data)
+            self.assertIn("720p", quality_button.text)
+            self.assertIn("Media preview", message.edits[-1][0])
+            token = quality_button.callback_data.split(":")[1]
+            query = _FakeQuery(message, quality_button.callback_data, user_id=43)
+            await plugin.download_choice_callback(client, query)
+            self.assertTrue(query.answers[-1][1])
+            self.assertIn(token, plugin._WIZARDS)
+
+            query = _FakeQuery(message, quality_button.callback_data)
+            with patch.object(plugin, "_download_and_send", new_callable=AsyncMock) as download:
+                await plugin.download_choice_callback(client, query)
+            download.assert_awaited_once()
+            self.assertEqual(download.await_args.args[3]["quality"], "720")
+            self.assertNotIn(token, plugin._WIZARDS)
+            plugin._BUSY.clear()
+
+    async def test_new_preview_replaces_the_requesters_previous_wizard(self):
+        with _loaded_plugin() as plugin:
+            client = _FakeClient()
+            key = (-10042, 42)
+            settings = await plugin._get_user_settings(key)
+            selection = {
+                "kind": "auto",
+                "quality": "best",
+                "container": "original",
+                "include_metadata": True,
+                "settings": settings,
+            }
+            first_message = _FakeMessage(["download", "https://example.org/one"])
+            second_message = _FakeMessage(["download", "https://example.org/two"])
+            with patch.object(
+                plugin, "_inspect_request", new_callable=AsyncMock, return_value=_sample_metadata()
+            ):
+                await plugin._start_download_request(
+                    client, first_message, "https://example.org/one", selection, key, show_wizard=True
+                )
+                previous_token = plugin._WIZARD_BY_KEY[key]
+                plugin._RATE_LIMITED.clear()
+                await plugin._start_download_request(
+                    client, second_message, "https://example.org/two", selection, key, show_wizard=True
+                )
+
+            current_token = plugin._WIZARD_BY_KEY[key]
+            self.assertNotEqual(previous_token, current_token)
+            self.assertNotIn(previous_token, plugin._WIZARDS)
+            self.assertIn(current_token, plugin._WIZARDS)
+            self.assertIn("Replaced by a newer download request", first_message.edits[-1][0])
+
+    async def test_settings_callback_is_scoped_and_updates_interactive_controls(self):
+        with _loaded_plugin() as plugin:
+            message = _FakeMessage(["settings"])
+            wrong_user = _FakeQuery(message, "mds:-10042:42:kind:audio", user_id=43)
+            await plugin.download_settings_callback(None, wrong_user)
+            self.assertTrue(wrong_user.answers[-1][1])
+            self.assertEqual((await plugin._get_user_settings((-10042, 42)))["media_type"], "auto")
+
+            owner = _FakeQuery(message, "mds:-10042:42:kind:audio")
+            await plugin.download_settings_callback(None, owner)
+            settings = await plugin._get_user_settings((-10042, 42))
+            self.assertEqual(settings["media_type"], "audio")
+            self.assertEqual(owner.answers[-1], ("Saved", False))
+            self.assertIsNotNone(message.reply_markup)
+
+    async def test_settings_persist_and_auto_link_is_opt_in(self):
+        with _loaded_plugin() as plugin:
+            key = (-10042, 42)
+            self.assertFalse((await plugin._get_user_settings(key))["auto_links"])
+            saved = await plugin._save_user_settings(
+                key, auto_links=True, media_type="audio", quality="720", container="mp3"
+            )
+            self.assertTrue(saved["auto_links"])
+            self.assertEqual((saved["media_type"], saved["quality"], saved["container"]), ("audio", "720", "mp3"))
+
+            metadata = _sample_metadata()
+            message = _FakeMessage([], text="New clip https://example.org/clip/9")
+            with patch.object(
+                plugin, "_inspect_request", new_callable=AsyncMock, return_value=metadata
+            ), patch.object(plugin, "_download_and_send", new_callable=AsyncMock) as download:
+                await plugin.auto_link_download_command(_FakeClient(), message)
+            download.assert_awaited_once()
+            selection = download.await_args.args[3]
+            self.assertEqual((selection["kind"], selection["quality"], selection["container"]), ("audio", "720", "mp3"))
+            plugin._BUSY.clear()
+
+            await plugin.shutdown()
+            await plugin.startup()
+            off_settings = await plugin._get_user_settings((-10042, 7))
+            self.assertFalse(off_settings["auto_links"])
 
     def test_url_validation_rejects_private_targets_and_credentials(self):
         with _loaded_plugin() as plugin:
@@ -178,7 +503,7 @@ class MediaDownloaderTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("cookiefile", options)
             self.assertNotIn("downloads/", options["outtmpl"])
             audio_options = plugin._download_options(workspace, "audio", cancel)
-            self.assertEqual(audio_options["format"], "bestaudio")
+            self.assertEqual(audio_options["format"], "bestaudio/best")
 
     def test_progress_summary_handles_estimates_and_untrusted_numeric_fields(self):
         with _loaded_plugin() as plugin:
@@ -281,16 +606,16 @@ class MediaDownloaderTests(unittest.IsolatedAsyncioTestCase):
             target = Path(temp_dir) / "prepared.mp4"
             target.write_bytes(b"bounded media")
             client = _FakeClient()
-            message = _FakeMessage(["download", "https://example.org/video.mp4"])
+            message = _FakeMessage(["download", "https://example.org/video.mp4", "video"])
 
-            def fake_download(_url, workspace, _kind, _cancel_event, _on_progress=None):
+            def fake_download(_url, workspace, _kind, _cancel_event, _on_progress=None, _quality="best", _container="original"):
                 path = Path(workspace) / "prepared.mp4"
                 path.write_bytes(target.read_bytes())
                 return path, "Prepared media"
 
             with patch.object(plugin, "_validate_public_url", return_value=(True, "")), patch.object(
-                plugin, "_download_media_sync", side_effect=fake_download
-            ):
+                plugin, "_inspect_request", new_callable=AsyncMock, return_value=_sample_metadata()
+            ), patch.object(plugin, "_download_media_sync", side_effect=fake_download):
                 await plugin.media_download_command(client, message)
 
             self.assertEqual(len(client.documents), 1)
@@ -317,9 +642,9 @@ class MediaDownloaderTests(unittest.IsolatedAsyncioTestCase):
             release_worker = threading.Event()
             worker_result = {}
             client = _FakeClient()
-            request = _FakeMessage(["download", "https://example.org/slow.mp4"])
+            request = _FakeMessage(["download", "https://example.org/slow.mp4", "video"])
 
-            def slow_download(_url, workspace, _kind, _cancel_event, _on_progress=None):
+            def slow_download(_url, workspace, _kind, _cancel_event, _on_progress=None, _quality="best", _container="original"):
                 directory = Path(workspace)
                 worker_result["directory"] = directory
                 (directory / "partial.mp4.part").write_bytes(b"partial")
@@ -329,8 +654,8 @@ class MediaDownloaderTests(unittest.IsolatedAsyncioTestCase):
                 return directory / "finished.mp4", "Late media"
 
             with patch.object(plugin, "_validate_public_url", return_value=(True, "")), patch.object(
-                plugin, "_download_media_sync", side_effect=slow_download
-            ):
+                plugin, "_inspect_request", new_callable=AsyncMock, return_value=_sample_metadata()
+            ), patch.object(plugin, "_download_media_sync", side_effect=slow_download):
                 active = asyncio.create_task(plugin.media_download_command(client, request))
                 self.assertTrue(await asyncio.to_thread(started.wait, 2))
                 directory = worker_result["directory"]
@@ -353,12 +678,14 @@ class MediaDownloaderTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_workspace_setup_failure_releases_user_lock_and_allows_retry(self):
         with _loaded_plugin() as plugin:
-            message = _FakeMessage(["download", "https://example.org/video.mp4"])
-            with patch.object(plugin.tempfile, "TemporaryDirectory", side_effect=OSError("disk full")):
+            message = _FakeMessage(["download", "https://example.org/video.mp4", "video"])
+            with patch.object(plugin.tempfile, "TemporaryDirectory", side_effect=OSError("disk full")), patch.object(
+                plugin, "_inspect_request", new_callable=AsyncMock, return_value=_sample_metadata()
+            ):
                 await plugin.media_download_command(_FakeClient(), message)
             self.assertFalse(plugin._BUSY)
-            self.assertFalse(plugin._RATE_LIMITED)
-            self.assertIn("couldn't start", message.replies[-1][0])
+            self.assertTrue(plugin._RATE_LIMITED)
+            self.assertIn("private download workspace", message.edits[-1][0])
 
     async def test_timeout_keeps_workspace_until_background_worker_exits(self):
         with _loaded_plugin() as plugin:
@@ -366,7 +693,7 @@ class MediaDownloaderTests(unittest.IsolatedAsyncioTestCase):
             release_worker = threading.Event()
             worker_result = {}
 
-            def slow_download(_url, workspace, _kind, _cancel_event, _on_progress=None):
+            def slow_download(_url, workspace, _kind, _cancel_event, _on_progress=None, _quality="best", _container="original"):
                 directory = Path(workspace)
                 worker_result["directory"] = directory
                 (directory / "partial.mp4.part").write_bytes(b"partial")
@@ -376,10 +703,12 @@ class MediaDownloaderTests(unittest.IsolatedAsyncioTestCase):
                 return directory / "finished.mp4", "Late media"
 
             client = _FakeClient()
-            message = _FakeMessage(["dl", "https://example.org/slow.mp4"])
+            message = _FakeMessage(["dl", "https://example.org/slow.mp4", "video"])
             with patch.object(plugin, "_validate_public_url", return_value=(True, "")), patch.object(
-                plugin, "_download_media_sync", side_effect=slow_download
-            ), patch.object(plugin, "_MAX_DOWNLOAD_SECONDS", 0.01):
+                plugin, "_inspect_request", new_callable=AsyncMock, return_value=_sample_metadata()
+            ), patch.object(plugin, "_download_media_sync", side_effect=slow_download), patch.object(
+                plugin, "_MAX_DOWNLOAD_SECONDS", 0.01
+            ):
                 await plugin.media_download_command(client, message)
 
             self.assertTrue(await asyncio.to_thread(started.wait, 2))

@@ -11,9 +11,17 @@ from datetime import datetime, timezone
 
 from cachetools import TTLCache
 from pyrogram import Client, filters
-from pyrogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from pyrogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 
-from aoiwaifu.unit.rich_ui import reply_panel, rich_card, user_mention
+from aoiwaifu.unit.rich_ui import (
+    edit_panel,
+    premium_button,
+    reply_panel,
+    rich_card,
+    rich_progress_bar,
+    rich_showcase_panel,
+)
+from fiona_shared.replies import fetch_replied_message
 
 
 _REQUESTED_ACTIONS = {
@@ -30,7 +38,8 @@ _DIRECT_ACTIONS = {
 _MAX_RECENT_MEMBERS = 200
 _MAX_TRACKED_CHATS = 1500
 _MEMBER_ACTIVE_SECONDS = 7 * 24 * 60 * 60
-_PENDING_REQUESTS: TTLCache[str, dict] = TTLCache(maxsize=2000, ttl=15 * 60)
+_REQUEST_TTL_SECONDS = 15 * 60
+_PENDING_REQUESTS: TTLCache[str, dict] = TTLCache(maxsize=2000, ttl=_REQUEST_TTL_SECONDS)
 _COUPLE_OF_DAY: TTLCache[tuple[int, str], tuple[int, int, str, str, int]] = TTLCache(
     maxsize=5000, ttl=24 * 60 * 60
 )
@@ -64,6 +73,13 @@ def _record_member(chat_id: int, user) -> None:
         _RECENT_MEMBERS.popitem(last=False)
 
 
+def _compatibility_score(chat_id: int, first_id: int, second_id: int, date_key: str | None = None) -> int:
+    date_key = date_key or datetime.now(timezone.utc).date().isoformat()
+    low_id, high_id = sorted((int(first_id), int(second_id)))
+    seed = hashlib.sha256(f"{chat_id}:{date_key}:{low_id}:{high_id}".encode("utf-8")).digest()
+    return 50 + int.from_bytes(seed[:2], "big") % 51
+
+
 def _pick_couple(chat_id: int, members: list[tuple[int, str]]) -> tuple[int, int, str, str, int] | None:
     if len(members) < 2:
         return None
@@ -81,14 +97,14 @@ def _pick_couple(chat_id: int, members: list[tuple[int, str]]) -> tuple[int, int
     second_index = int.from_bytes(seed[8:16], "big") % len(remaining)
     second_id, second_name = remaining[second_index]
     # Keep the score playful rather than presenting it as a real compatibility test.
-    compatibility = 50 + int.from_bytes(seed[16:18], "big") % 51
+    compatibility = _compatibility_score(chat_id, first_id, second_id, date_key)
     pair = (first_id, second_id, first_name, second_name, compatibility)
     _COUPLE_OF_DAY[cache_key] = pair
     return pair
 
 
 async def _resolve_target(client, message: Message, args: list[str]):
-    reply = getattr(message, "reply_to_message", None)
+    reply = await fetch_replied_message(client, message)
     target = getattr(reply, "from_user", None)
     if target is not None:
         return target
@@ -108,29 +124,85 @@ async def _resolve_target(client, message: Message, args: list[str]):
     return target
 
 
+def _request_card(request: dict) -> str:
+    sender = _html_mention(request["sender_id"], request["sender_name"])
+    target = _html_mention(request["target_id"], request["target_name"])
+    body = (
+        f"<blockquote><b>To</b> · {target}\n<b>From</b> · {sender}\n\n"
+        f"{sender} would like to {html.escape(request['request_text'])}.</blockquote>\n"
+        "<aside><b>Your choice, your comfort.</b> Accept only if you want to; passing is always okay.</aside>\n"
+        f"<i>Only the recipient can respond · this invite expires in {_REQUEST_TTL_SECONDS // 60} minutes.</i>"
+    )
+    return rich_showcase_panel(f"{request['action'].title()} invitation", body, request["emoji"])
+
+
+def _request_result_card(request: dict, accepted: bool) -> str:
+    sender = _html_mention(request["sender_id"], request["sender_name"])
+    target = _html_mention(request["target_id"], request["target_name"])
+    if accepted:
+        title = f"{request['action'].title()} accepted"
+        detail = html.escape(request["accepted_text"])
+        body = (
+            f"<blockquote>{target} <b>{detail}</b> from {sender}.</blockquote>\n"
+            "<aside>A clear, mutual moment — keep it kind. 💛</aside>"
+        )
+    else:
+        title = "A gentle no"
+        body = (
+            f"<blockquote>{target} passed on the {html.escape(request['action'])} request from {sender}.</blockquote>\n"
+            "<aside>No pressure. Thanks for being clear. 💛</aside>"
+        )
+    return rich_showcase_panel(title, body, request["emoji"])
+
+
+def _request_keyboard(token: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        [[
+            premium_button(
+                "Accept",
+                emoji="CHECK_CIRCLE",
+                style="SUCCESS",
+                callback_data=f"fun:{token}:accept",
+            ),
+            premium_button(
+                "Pass",
+                emoji="CLOSE",
+                style="DANGER",
+                callback_data=f"fun:{token}:decline",
+            ),
+        ]]
+    )
+
+
 async def _send_action_request(client, message: Message, action: str, args: list[str]) -> None:
     sender = getattr(message, "from_user", None)
     target = await _resolve_target(client, message, args)
     if sender is None or target is None:
         await reply_panel(
             message,
-            rich_card(
-                "Fun reactions",
-                f"Reply to a group member or use <code>/{action} @username</code>.",
+            rich_showcase_panel(
+                "A little kindness",
+                f"Reply to a group member with <code>/{action}</code>, or use <code>/{action} @username</code>.",
                 "💌",
             ),
         )
         return
     if getattr(sender, "is_bot", False) or getattr(target, "is_bot", False):
-        await reply_panel(message, rich_card("Fun reactions", "Choose two real group members for this action.", "⚠️"))
+        await reply_panel(
+            message,
+            rich_showcase_panel("Human connection only", "Choose two real group members for this action.", "⚠️"),
+        )
         return
     if int(sender.id) == int(target.id):
-        await reply_panel(message, rich_card("Fun reactions", "You can't send this request to yourself.", "⚠️"))
+        await reply_panel(
+            message,
+            rich_showcase_panel("Send kindness outward", "Choose another member for this request.", "💛"),
+        )
         return
 
     token = secrets.token_hex(6)
     emoji, request_text, accepted_text = _REQUESTED_ACTIONS[action]
-    _PENDING_REQUESTS[token] = {
+    request = {
         "chat_id": int(message.chat.id),
         "sender_id": int(sender.id),
         "sender_name": str(getattr(sender, "first_name", None) or "Member")[:48],
@@ -141,26 +213,23 @@ async def _send_action_request(client, message: Message, action: str, args: list
         "request_text": request_text,
         "accepted_text": accepted_text,
     }
-    markup = InlineKeyboardMarkup(
-        [[
-            InlineKeyboardButton("Accept", callback_data=f"fun:{token}:accept"),
-            InlineKeyboardButton("No thanks", callback_data=f"fun:{token}:decline"),
-        ]]
-    )
-    text = (
-        f"{emoji} {_html_mention(target.id, target.first_name)} — "
-        f"{_html_mention(sender.id, sender.first_name)} would like to {request_text}.\n"
-        "Accept only if you want to."
-    )
+    _PENDING_REQUESTS[token] = request
     try:
-        sent = await message.reply_text(text, parse_mode="html", reply_markup=markup)
+        sent = await reply_panel(
+            message,
+            _request_card(request),
+            reply_markup=_request_keyboard(token),
+        )
         request = _PENDING_REQUESTS.get(token)
         if request is not None:
             request["message_id"] = int(getattr(sent, "id", 0) or 0)
             _PENDING_REQUESTS[token] = request
     except Exception:
         _PENDING_REQUESTS.pop(token, None)
-        await reply_panel(message, rich_card("Fun reactions", "I couldn't send that request. Please try again.", "⚠️"))
+        await reply_panel(
+            message,
+            rich_showcase_panel("Fun reactions", "I couldn't send that request. Please try again.", "⚠️"),
+        )
 
 
 @Client.on_message(filters.command(["hug", "kiss", "cuddle"]) & filters.group)
@@ -187,20 +256,12 @@ async def social_request_callback(_client, query: CallbackQuery) -> None:
         return await query.answer("This button belongs to another chat.", show_alert=True)
 
     _PENDING_REQUESTS.pop(token, None)
-    action = match.group(2)
-    sender = _html_mention(request["sender_id"], request["sender_name"])
-    target = _html_mention(request["target_id"], request["target_name"])
-    if action == "accept":
-        text = f"{request['emoji']} {target} {html.escape(request['accepted_text'])} from {sender}!"
-        answer = "Accepted 💛"
-    else:
-        text = f"{request['emoji']} {target} declined the request from {sender}. No worries!"
-        answer = "No problem."
+    accepted = match.group(2) == "accept"
     try:
-        await query.message.edit_text(text, parse_mode="html", reply_markup=None)
+        await edit_panel(query.message, _request_result_card(request, accepted), reply_markup=None)
     except Exception:
         pass
-    await query.answer(answer)
+    await query.answer("Accepted 💛" if accepted else "No problem.")
 
 
 @Client.on_message(filters.command(["pat", "highfive", "slap", "bonk"]) & filters.group)
@@ -219,46 +280,79 @@ async def direct_reaction_command(client, message: Message) -> None:
     if getattr(sender, "is_bot", False) or getattr(target, "is_bot", False) or int(sender.id) == int(target.id):
         return await reply_panel(message, rich_card("Fun reactions", "Choose another human group member.", "⚠️"))
     emoji, verb = _DIRECT_ACTIONS[action]
-    text = f"{emoji} {_html_mention(sender.id, sender.first_name)} {verb} {_html_mention(target.id, target.first_name)}!"
-    await message.reply_text(text, parse_mode="html")
+    body = (
+        f"<blockquote>{_html_mention(sender.id, sender.first_name)} "
+        f"{html.escape(verb)} {_html_mention(target.id, target.first_name)}!</blockquote>\n"
+        "<aside>A lighthearted group reaction — keep it friendly.</aside>"
+    )
+    await reply_panel(message, rich_showcase_panel(f"{action.title()} moment", body, emoji))
+
+
+def _couple_card(pair: tuple[int, int, str, str, int], *, daily: bool) -> str:
+    first_id, second_id, first_name, second_name, compatibility = pair
+    title = "Couple of the day" if daily else "Your playful pairing"
+    mode = "Today's group duo" if daily else "Your chosen duo"
+    body = (
+        f"<blockquote><b>{mode}</b>\n"
+        f"{_html_mention(first_id, first_name)} <b>×</b> {_html_mention(second_id, second_name)}</blockquote>\n"
+        f"<b>Playful match meter</b> · <code>{compatibility}%</code>\n"
+        f"{rich_progress_bar(compatibility, 100, width=10)}\n"
+        "<i>Just a game — this isn't a real compatibility or relationship test.</i>"
+    )
+    return rich_showcase_panel(title, body, "💞")
 
 
 @Client.on_message(filters.command(["couple"]) & filters.group)
 async def couple_command(client, message: Message) -> None:
-    """Show a lightweight daily pair from members recently active in this group."""
+    """Show today's playful pair, or pair the caller with a replied-to member."""
     sender = getattr(message, "from_user", None)
     if sender is None or getattr(sender, "is_bot", False):
         return
     chat_id = int(message.chat.id)
     _record_member(chat_id, sender)
-    if len((message.command or [])) > 1:
-        target = await _resolve_target(client, message, (message.command or [])[1:])
+    args = (message.command or [])[1:]
+    reply_header = getattr(message, "reply_to", None)
+    has_reply = bool(
+        getattr(message, "reply_to_message", None)
+        or getattr(message, "reply_to_message_id", None)
+        or getattr(reply_header, "reply_to_msg_id", None)
+    )
+
+    if args or has_reply:
+        target = await _resolve_target(client, message, args)
         if target is None or getattr(target, "is_bot", False) or int(target.id) == int(sender.id):
             return await reply_panel(
                 message,
-                rich_card("Couple of the day", "Reply to another member or use <code>/couple @username</code>.", "💞"),
-            )
-        pair = (int(sender.id), int(target.id), str(sender.first_name or "Member"), str(target.first_name or "Member"), 50)
-    else:
-        members = _RECENT_MEMBERS.get(chat_id, OrderedDict())
-        candidates = [(uid, name) for uid, (name, _seen) in members.items()]
-        pair = _pick_couple(chat_id, candidates)
-        if pair is None:
-            return await reply_panel(
-                message,
-                rich_card(
-                    "Couple of the day",
-                    "I need at least two active group members. Ask a few people to say hello, then try again.",
+                rich_showcase_panel(
+                    "Choose your duo",
+                    "Reply to another group member, or use <code>/couple @username</code>.",
                     "💞",
                 ),
             )
-    first_id, second_id, first_name, second_name, compatibility = pair
-    body = (
-        f"{_html_mention(first_id, first_name)} <b>×</b> {_html_mention(second_id, second_name)}\n"
-        f"Compatibility: <code>{compatibility}%</code>\n"
-        "Just a playful group pairing — not a real compatibility test."
-    )
-    await reply_panel(message, rich_card("Couple of the day", body, "💞"))
+        _record_member(chat_id, target)
+        pair = (
+            int(sender.id),
+            int(target.id),
+            str(getattr(sender, "first_name", None) or "Member"),
+            str(getattr(target, "first_name", None) or "Member"),
+            _compatibility_score(chat_id, sender.id, target.id),
+        )
+        return await reply_panel(message, _couple_card(pair, daily=False))
+
+    members = _RECENT_MEMBERS.get(chat_id, OrderedDict())
+    candidates = [(uid, name) for uid, (name, _seen) in members.items()]
+    pair = _pick_couple(chat_id, candidates)
+    if pair is None:
+        return await reply_panel(
+            message,
+            rich_showcase_panel(
+                "Couple of the day",
+                "I need at least two recently active members. Ask a few people to say hello, then try again.\n"
+                "Or reply to one member with <code>/couple</code>.",
+                "💞",
+            ),
+        )
+    await reply_panel(message, _couple_card(pair, daily=True))
 
 
 @Client.on_message(filters.group & filters.text, group=30)

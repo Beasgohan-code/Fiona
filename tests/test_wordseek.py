@@ -24,6 +24,18 @@ def _load_logic():
     return module
 
 
+class _TTLCache(dict):
+    def __init__(self, maxsize=0, ttl=0):
+        super().__init__()
+        self.maxsize = maxsize
+        self.ttl = ttl
+
+    def __setitem__(self, key, value):
+        if key not in self and self.maxsize and len(self) >= self.maxsize:
+            self.pop(next(iter(self)))
+        super().__setitem__(key, value)
+
+
 class _Filter:
     def __and__(self, other):
         return self
@@ -192,6 +204,8 @@ def _load_handler():
     rich_ui.sans_bold = lambda text: text
     rich_ui.user_mention = lambda user, *args, **kwargs: f"<user:{user.id}>"
 
+    cachetools = types.ModuleType("cachetools")
+    cachetools.TTLCache = _TTLCache
     aoiwaifu = types.ModuleType("aoiwaifu")
     aoiwaifu.__path__ = []
     aoiwaifu.app = fake_app
@@ -206,6 +220,7 @@ def _load_handler():
         "pyrogram": pyrogram,
         "pyrogram.handlers": handlers,
         "pyrogram.types": pyrogram_types,
+        "cachetools": cachetools,
         "aoiwaifu": aoiwaifu,
         "aoiwaifu.unit": unit,
         "aoiwaifu.unit.rich_ui": rich_ui,
@@ -281,6 +296,15 @@ class WordSeekMechanicsTests(unittest.TestCase):
 
 
 class WordSeekHandlerTests(unittest.IsolatedAsyncioTestCase):
+    async def test_transient_chat_state_and_lock_pool_are_bounded(self):
+        with _load_handler() as (module, _fake_app, _store):
+            self.assertEqual(module._ACTIVE_GAMES.maxsize, module._MAX_TRACKED_CHATS)
+            self.assertEqual(module._CHAT_PROGRESS.maxsize, module._MAX_TRACKED_CHATS)
+            self.assertEqual(module._RECENT_WORDS.maxsize, module._MAX_TRACKED_CHATS)
+            self.assertEqual(module._SUGGESTION_LAST_SUBMITTED.maxsize, 8192)
+            self.assertEqual(len(module._CHAT_LOCKS), module._LOCK_STRIPES)
+            self.assertIs(module._lock_for(-10042), module._lock_for(-10042))
+
     async def test_single_command_starts_and_scores_a_shared_word_puzzle(self):
         with _load_handler() as (module, fake_app, store):
             self.assertEqual(len(module.wordseek_command.handlers), 1)

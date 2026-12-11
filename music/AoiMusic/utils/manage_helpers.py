@@ -25,6 +25,7 @@ from AoiMusic.misc import SUDOERS
 from AoiMusic.utils.manage_db import get_chat_settings, get_connection
 from AoiMusic.utils.manage_ui import notice_block
 from AoiMusic.utils.premium_emoji import pbtn, pe
+from fiona_shared.replies import fetch_replied_message
 
 LOGGER = logging.getLogger(__name__)
 NO_PREVIEW = LinkPreviewOptions(is_disabled=True)
@@ -77,51 +78,6 @@ async def mgmt_reply(
                 type(fallback_exc).__name__,
             )
             return None
-
-
-async def fetch_replied_message(client: Client, message: Message) -> Optional[Message]:
-    """Resolve a reply object, fetching by its message ID if cbgram omitted it."""
-    replied = getattr(message, "reply_to_message", None)
-    if replied is not None and not getattr(replied, "empty", False):
-        return replied
-
-    reply_header = getattr(message, "reply_to", None)
-    if getattr(reply_header, "reply_to_ephemeral", False):
-        return None
-    # A cross-chat reply needs a different peer; never look up its ID in this chat.
-    if getattr(reply_header, "reply_to_peer_id", None) is not None:
-        return None
-
-    reply_id = getattr(message, "reply_to_message_id", None)
-    if reply_id is None:
-        reply_id = getattr(reply_header, "reply_to_msg_id", None)
-    try:
-        reply_id = int(reply_id)
-    except (TypeError, ValueError):
-        return None
-    if reply_id <= 0:
-        return None
-
-    chat_id = getattr(getattr(message, "chat", None), "id", None)
-    get_messages = getattr(client, "get_messages", None)
-    if chat_id is None or not callable(get_messages):
-        return None
-
-    try:
-        # Fetch the target directly; replies=0 avoids resolving its reply chain.
-        replied = await get_messages(chat_id, reply_id, replies=0)
-    except Exception as exc:
-        LOGGER.warning(
-            "Could not fetch replied message in chat %s by id %s (%s)",
-            chat_id,
-            reply_id,
-            type(exc).__name__,
-        )
-        return None
-
-    if replied is None or getattr(replied, "empty", False):
-        return None
-    return replied
 
 
 async def resolve_chat_id(message: Message) -> Optional[int]:
@@ -254,24 +210,39 @@ async def extract_user_and_reason(
 
 
 _TIME_RE = re.compile(r"^(\d+)([smhdw])$", re.IGNORECASE)
+_MAX_TIMED_ACTION_SECONDS = 366 * 24 * 60 * 60
 
 
 def parse_time(time_str: str) -> Tuple[Optional[datetime], int, str]:
-    """Parse duration like '30m', '2h', '7d', '1w'. Returns (until_dt, seconds, human_label)."""
+    """Parse a bounded duration like '30m'; invalid input never escapes as an exception."""
     if not time_str:
         return None, 0, ""
-    m = _TIME_RE.match(time_str.strip())
+    m = _TIME_RE.fullmatch(str(time_str).strip())
     if not m:
         return None, 0, ""
-    val = int(m.group(1))
-    unit = m.group(2).lower()
-    mult = {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}[unit]
-    names = {"s": "sec", "m": "min", "h": "hr", "d": "day", "w": "week"}
-    secs = val * mult
-    if secs < 35:
-        secs = 35
-    until = datetime.now(timezone.utc) + timedelta(seconds=secs)
-    return until, secs, f"{val} {names[unit]}{'s' if val != 1 else ''}"
+    raw_value = m.group(1)
+    if len(raw_value) > 9:
+        return None, 0, ""
+    try:
+        val = int(raw_value)
+        unit = m.group(2).lower()
+        mult = {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}[unit]
+        requested_seconds = val * mult
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return None, 0, ""
+    if requested_seconds > _MAX_TIMED_ACTION_SECONDS:
+        return None, 0, ""
+    secs = max(35, requested_seconds)
+    try:
+        until = datetime.now(timezone.utc) + timedelta(seconds=secs)
+    except (OverflowError, ValueError):
+        return None, 0, ""
+    if requested_seconds < 35:
+        label = f"{secs} secs"
+    else:
+        names = {"s": "sec", "m": "min", "h": "hr", "d": "day", "w": "week"}
+        label = f"{val} {names[unit]}{'s' if val != 1 else ''}"
+    return until, secs, label
 
 
 def format_duration(seconds: int) -> str:

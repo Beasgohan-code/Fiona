@@ -6,6 +6,7 @@ import html
 import logging
 import secrets
 import time
+from cachetools import TTLCache
 from pyrogram import Client, filters
 from pyrogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 from pymongo import ReturnDocument
@@ -32,30 +33,30 @@ TRIVIA_REWARD = 500
 MAX_BET = 100_000
 COINFLIP_COOLDOWN_SECONDS = 12
 DICE_COOLDOWN_SECONDS = 20
+_MAX_ACTIVE_TRIVIA_GAMES = 4096
+_LOCK_STRIPES = 256
 
-_TRIVIA_GAMES: dict[str, dict] = {}
-_TRIVIA_RECENT: dict[int, list[int]] = {}
-_TRIVIA_LOCKS: dict[str, asyncio.Lock] = {}
-_TRIVIA_TIMEOUTS: dict[str, asyncio.Task] = {}
-_USER_LOCKS: dict[int, asyncio.Lock] = {}
-_GAME_COOLDOWNS: dict[tuple[int, str], float] = {}
+# TTL and size limits bound transient state even when chat IDs/users rotate
+# faster than their next command. Fixed lock stripes avoid a lock per user/game.
+_TRIVIA_GAMES: TTLCache[str, dict] = TTLCache(
+    maxsize=_MAX_ACTIVE_TRIVIA_GAMES, ttl=TRIVIA_ROUND_SECONDS + 60
+)
+_TRIVIA_RECENT: TTLCache[int, list[int]] = TTLCache(maxsize=4096, ttl=24 * 60 * 60)
+_TRIVIA_TIMEOUTS: TTLCache[str, asyncio.Task] = TTLCache(
+    maxsize=_MAX_ACTIVE_TRIVIA_GAMES, ttl=TRIVIA_ROUND_SECONDS + 60
+)
+_USER_LOCKS = tuple(asyncio.Lock() for _ in range(_LOCK_STRIPES))
+_TRIVIA_LOCKS = tuple(asyncio.Lock() for _ in range(_LOCK_STRIPES))
+_GAME_COOLDOWNS: TTLCache[tuple[int, str], float] = TTLCache(maxsize=50_000, ttl=60)
 _RNG = secrets.SystemRandom()
 
 
 def _user_lock(user_id: int) -> asyncio.Lock:
-    lock = _USER_LOCKS.get(int(user_id))
-    if lock is None:
-        lock = asyncio.Lock()
-        _USER_LOCKS[int(user_id)] = lock
-    return lock
+    return _USER_LOCKS[int(user_id) % _LOCK_STRIPES]
 
 
 def _trivia_lock(game_id: str) -> asyncio.Lock:
-    lock = _TRIVIA_LOCKS.get(game_id)
-    if lock is None:
-        lock = asyncio.Lock()
-        _TRIVIA_LOCKS[game_id] = lock
-    return lock
+    return _TRIVIA_LOCKS[int(game_id, 16) % _LOCK_STRIPES]
 
 
 def _name(user) -> str:
@@ -137,7 +138,6 @@ def _clean_trivia_games(now: float) -> None:
     for game_id, game in list(_TRIVIA_GAMES.items()):
         if float(game.get("expires_at", 0)) < now - 60:
             _TRIVIA_GAMES.pop(game_id, None)
-            _TRIVIA_LOCKS.pop(game_id, None)
             task = _TRIVIA_TIMEOUTS.pop(game_id, None)
             if task is not None and not task.done():
                 task.cancel()
@@ -195,8 +195,9 @@ async def trivia_command(_, message: Message):
     recent = _TRIVIA_RECENT.get(chat_id, [])
     question_id, (question, options, answer_index) = trivia_question(_RNG, recent)
     _TRIVIA_RECENT[chat_id] = (recent + [question_id])[-8:]
-    game_id = secrets.token_hex(4)
     now = time.monotonic()
+    _clean_trivia_games(now)
+    game_id = secrets.token_hex(4)
     _TRIVIA_GAMES[game_id] = {
         "chat_id": chat_id,
         "user_id": user_id,
@@ -208,7 +209,6 @@ async def trivia_command(_, message: Message):
         "expires_at": now + TRIVIA_ROUND_SECONDS,
         "status": "active",
     }
-    _clean_trivia_games(now)
     try:
         sent_message = await reply_panel(
             message,
@@ -526,6 +526,4 @@ async def shutdown(_client=None) -> None:
     _TRIVIA_TIMEOUTS.clear()
     _TRIVIA_GAMES.clear()
     _TRIVIA_RECENT.clear()
-    _TRIVIA_LOCKS.clear()
-    _USER_LOCKS.clear()
     _GAME_COOLDOWNS.clear()

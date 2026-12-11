@@ -67,7 +67,7 @@ The `/eval` handlers use Python `exec`; the `/sh` handlers run administrator-sup
 ### AUD-10 — Public health listener and self-ping URL
 
 **Priority:** Medium · **Status:** Defaults hardened; public bind is intentional<br>
-The health listener binds to `0.0.0.0` so Render/container probes can reach it; `/health` is readiness and `/live` is liveness. Optional self-pinging now requires an explicit `KEEP_ALIVE_SELF_PING=true` opt-in and is false in `.env.example` and `render.yaml`; an automatically supplied `RENDER_EXTERNAL_URL` no longer enables recurring requests by itself. Targets must be absolute HTTP(S), have a valid host/port, contain no whitespace/control characters or embedded credentials, and are reduced to the liveness path. The configured host remains operator-controlled (there is no DNS/IP allowlist), so only enable it with a trusted target. Self-ping is best-effort and does not replace an always-on hosting plan. Narrow Bandit suppressions explain the public bind and validated URL.
+The health listener binds to `0.0.0.0` so Render/container probes can reach it; `/health` is readiness and `/live` is liveness. Optional self-pinging requires an explicit `KEEP_ALIVE_SELF_PING=true` opt-in; it remains off in `.env.example` and is explicitly enabled only by the supplied Render Blueprint as a best-effort guard against idle spin-down. An automatically supplied `RENDER_EXTERNAL_URL` alone never enables recurring requests. Targets must be absolute HTTP(S), have a valid host/port, contain no whitespace/control characters or embedded credentials, and are reduced to the liveness path. The configured host remains operator-controlled (there is no DNS/IP allowlist), so only enable it with a trusted target. Self-ping does not replace an always-on hosting plan. Shutdown logs now include the pre-cleanup readiness, heartbeat age, unhealthy components, and self-ping failure count as health context; this does not identify who sent SIGTERM. Narrow Bandit suppressions explain the public bind and validated URL.
 
 ### AUD-11 — Dependency and CI supply-chain reproducibility
 
@@ -99,6 +99,26 @@ The `/ping` handler's status collection synchronously called `psutil.cpu_percent
 **Priority:** Medium · **Status:** Fixed<br>
 Telegram applies `AllChatAdministrators` ahead of `AllGroupChats`. The merged bot previously installed a moderation-only admin scope, so a group administrator's BotFather menu hid the ordinary group commands such as `/play`, `/harem`, and `/help`. The admin scope now includes the complete group command menu plus the highest-use moderation actions, staying within Telegram's 100-command limit. The complete admin command catalog remains separate; regression tests ensure scope coverage and command registration.
 
+### AUD-17 — Plugin transient state growth and queue-panel collisions
+
+**Priority:** Medium · **Status:** Fixed for the audited hotspots; broader plugin review remains in progress<br>
+The arcade, wordgame, and wordseek plugins now use bounded TTL caches and fixed lock stripes; wordgame score rows are capped globally rather than hiding an unbounded per-chat user dictionary inside a bounded outer cache. Music queue refresh state is keyed by chat, track, and message (so the same video in two chats cannot cancel the other chat's panel timer) and expires. Music markup, call-presence, mute, and auto-leave schedules have explicit size/TTL limits. Regression tests cover capacity, expiry policy, panel-key isolation, and the callback paths.
+
+### AUD-18 — Blocking quota lookup and worker-thread progress edits
+
+**Priority:** Medium · **Status:** Fixed<br>
+The SUDOERS Heroku quota command performed `heroku3` and `requests` network calls synchronously inside an async handler. It now performs the bounded (5-second connect / 15-second read) request in a worker thread, closes the response, validates the returned quota shape, and returns a controlled status on failure. Speedtest progress emitted from a worker now uses `loop.call_soon_threadsafe` and tracked tasks before touching Pyrogram; fire-and-forget play/seeker/cleanmode/autoleave tasks also use the shared task tracker. Tests exercise the event-loop handoff and network timeout/cleanup contract.
+
+### AUD-19 — Harem rarity filtering on native video captions
+
+**Priority:** Medium · **Status:** Fixed<br>
+The rarity picker and the filtered collection page previously went through the generic rich-panel editor even when the current panel was a native video or other captioned media message. Harem edits now detect media and start with the dedicated native caption editor; text/Richgram panels retain the existing edit path. The picker, selection, empty-result, page, and error updates all share that media-aware route. Unit tests cover video-caption routing and keep ordinary text panels on the shared renderer; live Telegram delivery remains an operator verification.
+
+### AUD-20 — Unbounded moderation duration parsing
+
+**Priority:** Low · **Status:** Fixed<br>
+The shared `/tban`, `/tmute`, and timed flood-mode parser could let huge user-provided durations raise during integer/timedelta conversion, and its 35-second minimum was displayed as the shorter requested value. It now bounds input parsing, rejects durations above 366 days, catches invalid/overflowing values, and reports the actual enforced minimum. Regression tests cover normal, subminimum, malformed, and pathological values.
+
 ## Validation evidence
 
 - Clean test-only environment installed exclusively from `requirements/test.lock.txt` (PyYAML and Pillow): **877 tests run, 869 passed, 8 skipped**. `ResourceWarning` was promoted to an error. This ran on Python 3.11.2, below the declared >=3.11.5 floor; it validates unit behavior and the test lock, not deployment compatibility.
@@ -106,13 +126,15 @@ Telegram applies `AllChatAdministrators` ahead of `AllGroupChats`. The merged bo
 - GitHub Actions run [48725999564](https://github.com/Beasgohan-code/Fiona/actions/runs/48725999564) passed all five jobs: unit tests on Python 3.11 and 3.12, deployment import rehearsal with the runtime lock and default-off execution assertion, Ruff, and Bandit plus the full hash-locked `pip-audit`. The CI actions were also upgraded to SHA-pinned Node 24 releases.
 - Focused eval-output suite: **5 passed**, covering the fail-closed execution gate, shared capture/cancellation, truncation, component import paths, and temporary-file cleanup. Health suite: **12 passed**, including explicit self-ping opt-in and invalid-target rejection. System-stats latency suite: **2 passed**. Process-safety suite: **17 passed**. Notes/filter reply-content suite: **7 passed**. Command-guard suite: **12 passed** with `ResourceWarning` treated as an error.
 - Ruff, bytecode compilation, all 66 tracked YAML files, and `git diff --check`: passed locally. The hash-locked CI tool environment also passed Ruff and the Bandit medium/high gate locally. The runtime lock's package hashes were generated with uv 0.13.14.
-- No live Telegram or production database calls were made. The real reply-command delivery check remains an operator-run staging task documented in `docs/LIVE_TELEGRAM_CHECKLIST.md`.
+- Latest current-branch validation after AUD-17 through AUD-20: **949 tests passed, 11 skipped**; full Ruff and `compileall` passed; Render/workflow YAML parsing and `git diff --check` passed. Tests ran on this sandbox's Python 3.11.2, below the declared >=3.11.5 floor; the earlier supported-runtime CI evidence remains the deployment-compatibility check.
+- No live Telegram or production database calls were made. The real reply-command delivery and video-caption interaction still need operator-run staging verification documented in `docs/LIVE_TELEGRAM_CHECKLIST.md`.
 
 ## Remediation order
 
 1. **Complete:** close the test file/resource warning (AUD-08), bound privileged subprocesses (AUD-05), and contain optional plugin import/install failures (AUD-06).
 2. **Complete and CI-verified:** install unit-test, runtime, and CI-tool dependencies from separate hash-locked files; supported Python 3.11/3.12 tests, deployment imports, Ruff, and security audit all pass (AUD-07/AUD-11).
-3. **Complete in code:** default Waifu arbitrary execution and health self-ping off; document the remaining trusted-admin and operator-configured-target boundaries (AUD-09/AUD-10).
+3. **Complete in code:** keep Waifu arbitrary execution default-off; self-ping requires explicit opt-in and is enabled only by the supplied Render Blueprint as a best-effort guard. Document the remaining trusted-admin and operator-configured-target boundaries (AUD-09/AUD-10).
 4. **Complete in code:** harden `/save`/`/filter` content handling and add an actionable staging checklist; **pending operator verification:** confirm actual Telegram delivery and persistence (AUD-13).
 5. **Complete and CI-verified:** fix eval output races and restore process streams safely; import rehearsal asserts the default-off gate (AUD-14).
 6. **Complete:** remove the synchronous half-second CPU sample from `/ping` (AUD-15) and expose the full group command menu to group administrators (AUD-16); verify deployed latency after release.
+7. **In progress:** continue the plugin-by-plugin reliability review. The current pass fixes bounded transient state, tracked tasks, thread-safe progress updates, timed moderation input, Heroku quota I/O, and harem video-caption edits (AUD-17 through AUD-20); it is not a claim that all 81 plugin modules have received a complete manual review.

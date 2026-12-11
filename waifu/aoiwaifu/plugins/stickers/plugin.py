@@ -13,6 +13,7 @@ from pyrogram import Client, filters
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from aoiwaifu.unit.rich_ui import reply_panel, rich_card
+from fiona_shared.replies import fetch_replied_message
 
 logger = logging.getLogger(__name__)
 _MAX_DOWNLOAD_BYTES = 2 * 1024 * 1024
@@ -21,11 +22,11 @@ _MAX_IMAGE_PIXELS = _MAX_IMAGE_SIDE * _MAX_IMAGE_SIDE
 _STICKER_SET_NAME = re.compile(r"^[A-Za-z0-9_]{1,64}$")
 
 
-def _sticker_from_message(message: Message):
+async def _sticker_from_message(client, message: Message):
     direct = getattr(message, "sticker", None)
     if direct is not None:
         return direct
-    replied = getattr(message, "reply_to_message", None)
+    replied = await fetch_replied_message(client, message)
     return getattr(replied, "sticker", None)
 
 
@@ -49,8 +50,8 @@ def _pack_markup(sticker) -> InlineKeyboardMarkup | None:
     return InlineKeyboardMarkup([[InlineKeyboardButton("Open sticker pack", url=url)]])
 
 
-async def _need_sticker(message: Message):
-    sticker = _sticker_from_message(message)
+async def _need_sticker(client, message: Message):
+    sticker = await _sticker_from_message(client, message)
     if sticker is None:
         await reply_panel(
             message,
@@ -60,9 +61,9 @@ async def _need_sticker(message: Message):
 
 
 @Client.on_message(filters.command(["stickerid"]) & (filters.group | filters.private))
-async def sticker_id_command(_client, message: Message) -> None:
+async def sticker_id_command(client, message: Message) -> None:
     """Show the file IDs for a replied-to or directly sent sticker."""
-    sticker = await _need_sticker(message)
+    sticker = await _need_sticker(client, message)
     if sticker is None:
         return
     file_id = html.escape(str(getattr(sticker, "file_id", "") or ""))
@@ -72,9 +73,9 @@ async def sticker_id_command(_client, message: Message) -> None:
 
 
 @Client.on_message(filters.command(["stickerinfo", "stinfo"]) & (filters.group | filters.private))
-async def sticker_info_command(_client, message: Message) -> None:
+async def sticker_info_command(client, message: Message) -> None:
     """Show sticker format, dimensions, emoji, pack and Telegram file IDs."""
-    sticker = await _need_sticker(message)
+    sticker = await _need_sticker(client, message)
     if sticker is None:
         return
     emoji = html.escape(str(getattr(sticker, "emoji", None) or "—"))
@@ -102,7 +103,7 @@ async def sticker_info_command(_client, message: Message) -> None:
 @Client.on_message(filters.command(["getsticker"]) & (filters.group | filters.private))
 async def get_sticker_command(client, message: Message) -> None:
     """Export a static sticker as a PNG document using a cleaned temporary directory."""
-    sticker = await _need_sticker(message)
+    sticker = await _need_sticker(client, message)
     if sticker is None:
         return
     if getattr(sticker, "is_animated", False) or getattr(sticker, "is_video", False):

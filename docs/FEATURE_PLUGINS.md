@@ -37,7 +37,9 @@ This is a feature adaptation, not a wholesale replacement of the three upstream 
 
 ## General media downloader
 
-`/download <URL> [video|audio]` (`/dl` alias) accepts a public HTTP(S) URL or a reply to a message with a plain/hidden URL; `/download cancel` cancels that sender's active request. It uses yt-dlp's installed extractors, so availability depends on the source site's current support and access rules; it does not guarantee every site works. `/song` remains the existing music/YouTube path. Each request downloads one media item; playlists/albums and login-only pages are not supported. Files run in a unique temporary directory, network work runs off the asyncio event loop, and the bot provides throttled progress updates while enforcing a 45 MiB file limit, short socket/request timeouts, two concurrent downloads, per-user cooldowns, public-address checks, and cleanup after upload/failure. It does not use cookies or clear the shared music downloads folder. Supported source sites and file sizes remain subject to Telegram, yt-dlp, and the source site's policies.
+`/download <URL>` (`/dl` alias) accepts a public HTTP(S) URL or a reply to a message with a plain/hidden URL, inspects available metadata, then opens a picker for video quality or audio format. Direct forms include `/download <URL> video 720 mp4` and `/download <URL> audio mp3`; `/download now` uses saved defaults when replying to a link. The settings panel chooses media type, quality, output container, caption metadata, and opt-in automatic link detection. Auto-download is off by default and watches only links posted by the opted-in user in that chat; `/download auto on|off` toggles it. Metadata previews include available title, creator, duration, size, resolution, upload date, view count, source, and description; caption details can be turned off.
+
+The downloader uses the installed yt-dlp extractor set, so it supports many public sites but cannot promise every site, private/login-only pages, or future source changes. `/song` remains the existing music/YouTube path. Each request downloads one item; playlists/albums are rejected. Files run in a unique temporary directory, network work runs off the asyncio event loop, and throttled progress updates accompany a 45 MiB file cap, short socket/request timeouts, two concurrent downloads, per-user cooldowns, public-address checks, and cleanup after upload/failure. It does not use cookies or clear the shared music downloads folder. The upload cap stays below the cloud Bot API limit; larger files require different Telegram Bot API infrastructure and are not promised by this plugin.
 
 ## Bundled plugins
 
@@ -49,9 +51,9 @@ This is a feature adaptation, not a wholesale replacement of the three upstream 
 | `karma` | Group-scoped member karma, replaceable votes, and leaderboard |
 | `wordfilter` | Up to 100 per-group literal terms/phrases, normalized safely, admin-configurable and reversible |
 | `stickers` | Sticker metadata, pack links, file IDs, and safe static-sticker PNG export |
-| `fun` | Consent-based `/hug`, `/kiss`, and `/cuddle` requests; `/pat`, `/highfive`, `/slap`, `/bonk`, and playful `/couple` |
+| `fun` | Consent-first `/hug`, `/kiss`, and `/cuddle` invitation cards with recipient-only accept/pass buttons; `/pat`, `/highfive`, `/slap`, `/bonk`, and `/couple` match cards (reply to a member for a personal pairing) |
 | `chatbot` | Stateless one-shot questions and optional group mention/reply assistance; per-group opt-in checks use a short fail-closed cache, and `/ask` can use one explicitly replied-to text message |
-| `media_downloader` | `/download` and `/dl` fetch one video, audio, or image from public yt-dlp-supported URLs; isolated temporary workspaces, a 45 MiB cap, concurrency/rate limits, and cleanup |
+| `media_downloader` | Guided metadata preview and video-quality/audio/container picker; persistent per-chat defaults; opt-in auto-link downloads; public yt-dlp extractors, isolated workspaces, and guarded uploads |
 
 `/afk [reason]` and `brb [reason]` are available through the existing AoiMusic feature loader. AFK status is global per user, replies to mentions/replies, and clears when the user next speaks in a group.
 

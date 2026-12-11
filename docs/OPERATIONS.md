@@ -16,9 +16,18 @@ comparing logs with the current checkout; the configured deployment branch can c
 3. `/health` on the service URL returns 200 only when the bot client **and**
    the assistant session are connected and startup completed; otherwise it
    returns 503 with the reason in JSON. `/live` only says the process is up.
-   `Received SIGTERM; beginning graceful shutdown.` is a normal host restart or
-   deploy signal, not a crash. A clean stop logs `Shutdown cleanup completed`
-   after its cleanup steps; failures are reported with the step names.
+   `Received SIGTERM; beginning graceful shutdown.` means the host or operator
+   requested this process to stop; Nyxa cannot cancel a platform SIGTERM. The
+   `Shutdown signal context` log records readiness, heartbeat age, unhealthy
+   components, and self-ping failures immediately before cleanup; it helps
+   assess process health but does not identify who sent the signal. A clean stop
+   logs `Shutdown cleanup completed` after its cleanup steps; failures are
+   reported with the step names. If this repeats after almost
+   exactly 15 minutes, check the Render service's plan and Events first: Free
+   web services sleep after inactivity. The checked-in Blueprint explicitly
+   opts into a five-minute `/live` self-ping, but deployments made outside the
+   Blueprint or with `KEEP_ALIVE_SELF_PING=false` will not have that guard.
+   Self-ping is best-effort; an always-on paid instance is the reliable option.
 4. `/selftest` renders the boot-time self-test as a small dark status page
    (overall HEALTHY/DEGRADED badge, every recorded field, collapsible raw
    JSON). Add `?format=json` for the machine-readable snapshot: languages,
