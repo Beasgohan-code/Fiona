@@ -16,6 +16,7 @@ from __future__ import annotations
 import html
 import json
 import logging
+import math
 import os
 import threading
 import time
@@ -40,8 +41,10 @@ _self_ping_state: dict[str, Any] = {
     "mode": None,
     "running": False,
     "last_success_at": None,
+    "last_attempt_at": None,
     "consecutive_failures": 0,
     "last_error": None,
+    "next_attempt_seconds": None,
 }
 _DEFAULT_HEARTBEAT_TIMEOUT = 120
 _DEFAULT_SELF_PING_INTERVAL = 300
@@ -81,13 +84,15 @@ def _self_ping_timeout() -> int:
         value = int(os.getenv("KEEP_ALIVE_PING_TIMEOUT", str(_DEFAULT_SELF_PING_TIMEOUT)))
     except (TypeError, ValueError):
         return _DEFAULT_SELF_PING_TIMEOUT
-    return max(1, value)
+    return min(60, max(1, value))
 
 
 def _self_ping_start_delay() -> float:
     try:
         value = float(os.getenv("KEEP_ALIVE_SELF_PING_START_DELAY", str(_DEFAULT_SELF_PING_START_DELAY)))
     except (TypeError, ValueError):
+        return _DEFAULT_SELF_PING_START_DELAY
+    if not math.isfinite(value):
         return _DEFAULT_SELF_PING_START_DELAY
     if value < 0:
         return 0.0
@@ -138,24 +143,34 @@ def _self_ping_loop(stop_event: threading.Event, target: str, timeout: int) -> N
     # pinging immediately just logs a spurious failure at every start.
     stop_event.wait(_self_ping_start_delay())
     while not stop_event.is_set():
+        with _state_lock:
+            _self_ping_state["last_attempt_at"] = datetime.now(timezone.utc).isoformat()
         try:
             # The configured target is restricted to HTTP(S) by _self_ping_target.
             with urlopen(request, timeout=timeout) as response:  # nosec B310
                 if not 200 <= response.status < 400:
                     raise RuntimeError(f"HTTP_{response.status}")
             with _state_lock:
+                previous_failures = _self_ping_state["consecutive_failures"]
                 _self_ping_state.update(
                     last_success_at=datetime.now(timezone.utc).isoformat(),
                     consecutive_failures=0,
                     last_error=None,
                 )
+            if previous_failures:
+                log.info("Nyxa self-ping recovered after %s failure(s)", previous_failures)
+            delay = _self_ping_interval()
         except Exception as exc:
             detail = str(getattr(exc, "code", "") or type(exc).__name__)
             with _state_lock:
                 _self_ping_state["consecutive_failures"] += 1
-                _self_ping_state["last_error"] = type(exc).__name__
-            log.warning("Nyxa self-ping failed (%s: %s)", type(exc).__name__, detail)
-        stop_event.wait(_self_ping_interval())
+                failures = _self_ping_state["consecutive_failures"]
+                _self_ping_state["last_error"] = f"HTTP_{detail}" if detail.isdigit() else type(exc).__name__
+            delay = min(_self_ping_interval(), 30 * 2 ** min(failures - 1, 10))
+            log.warning("Nyxa self-ping failed (%s: %s); retrying in %ss", type(exc).__name__, detail, delay)
+        with _state_lock:
+            _self_ping_state["next_attempt_seconds"] = delay
+        stop_event.wait(delay)
 
 
 class _HealthServer(ThreadingHTTPServer):
@@ -574,8 +589,10 @@ def start_server(host: str | None = None, port: int | None = None) -> _HealthSer
             "mode": None,
             "running": False,
             "last_success_at": None,
+            "last_attempt_at": None,
             "consecutive_failures": 0,
             "last_error": None,
+            "next_attempt_seconds": None,
         }
     server = _HealthServer((host, port), _Handler)
     thread = threading.Thread(
@@ -618,6 +635,11 @@ def start_server(host: str | None = None, port: int | None = None) -> _HealthSer
                 _self_ping_state["mode"] = ping_mode
             ping_thread.start()
             target_host = urlsplit(target).hostname or "configured-host"
+            if ping_mode == "local":
+                log.warning(
+                    "Self-ping is local only; it does not generate public hosting traffic. "
+                    "Set KEEP_ALIVE_PING_URL to this service's public URL if needed."
+                )
             log.info(
                 "Nyxa public self-ping enabled (mode=%s, host=%s, interval=%ss)",
                 ping_mode,

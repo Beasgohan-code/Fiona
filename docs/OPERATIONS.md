@@ -28,8 +28,18 @@ comparing logs with the current checkout; the configured deployment branch can c
    opts into a five-minute `/live` self-ping using the service's current
    `RENDER_EXTERNAL_URL`, but deployments made outside the Blueprint or with
    `KEEP_ALIVE_SELF_PING=false` will not have that guard. The stop notification
-   reports whether pings were enabled, the last success, and failures. Self-ping
-   is best-effort; an always-on paid instance is the reliable option.
+   reports whether pings were enabled, the last success, and failures. For an
+   existing web service, set `KEEP_ALIVE_SELF_PING=true` in the service's actual
+   environment and redeploy/restart; `render.yaml` does not automatically
+   update services not managed by that Blueprint. Leave `KEEP_ALIVE_PING_URL`
+   blank on Render to use `RENDER_EXTERNAL_URL`, or provide the service's own
+   trusted public URL on another host. Check `/live` → `keepalive.mode`: `local`
+   means the ping never leaves the instance and does not generate public traffic.
+   Transient failures retry at 30, 60, 120 seconds and so on, capped at the
+   configured normal interval; `/live` reports the last attempt, failure and
+   next delay. Self-ping is best-effort, cannot restart a stopped process or
+   override hosting policy, and should only be enabled where permitted; an
+   always-on plan is the reliable option.
 4. `/selftest` renders the boot-time self-test as a small dark status page
    (overall HEALTHY/DEGRADED badge, every recorded field, collapsible raw
    JSON). Add `?format=json` for the machine-readable snapshot: languages,

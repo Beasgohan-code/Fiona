@@ -355,6 +355,22 @@ class FunPluginTests(unittest.IsolatedAsyncioTestCase):
 
 
 class ChatbotPluginTests(unittest.IsolatedAsyncioTestCase):
+    async def test_reply_id_is_fetched_for_ask_and_bot_reply(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (module, _database):
+            replied = types.SimpleNamespace(text="Explain this", from_user=types.SimpleNamespace(id=99))
+            client = _FakeChatClient(replied)
+            client.me = types.SimpleNamespace(id=99, username="ExampleBot")
+            await module._set_enabled(-1001, True)
+            ask = _FakeMessage(command=["ask"], reply_id=444)
+            await module.chatbot_ask_command(client, ask)
+            self.assertEqual(client.fetch_calls[-1], (-1001, 444, 0))
+            self.assertEqual(_FakeHTTPClient.last_request[1]["json"]["messages"][-1]["content"], "Explain this")
+            module._COOLDOWNS.clear()
+            followup = _FakeMessage(command=["thanks"], reply_id=444)
+            await module.chatbot_mention_handler(client, followup)
+            self.assertEqual(_FakeHTTPClient.last_request[1]["json"]["messages"][-1]["content"], "thanks")
+            await module.shutdown()
+
     async def test_reply_is_escaped_and_fits_telegram_utf16_limit(self):
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (module, _database):
             escaped = module._escape_reply_text("<" * 2000 + "😀" * 1500 + "&")

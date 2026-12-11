@@ -522,7 +522,7 @@ class MediaDownloaderTests(unittest.IsolatedAsyncioTestCase):
                 result = await plugin._inspect_request("https://example.org/video", status)
             self.assertIsNone(result)
             visible_error = html.unescape(status.edits[-1][0])
-            self.assertIn("⚠️ Media downloader", visible_error)
+            self.assertIn("⚠️ ᴍᴇᴅɪᴀ ᴅᴏᴡɴʟᴏᴀᴅᴇʀ", visible_error)
             self.assertIn(cases[-1][1], visible_error)
             self.assertNotIn("<secret>", visible_error)
 
@@ -549,7 +549,7 @@ class MediaDownloaderTests(unittest.IsolatedAsyncioTestCase):
             buttons = [button for row in message.reply_markup.inline_keyboard for button in row]
             quality_button = next(button for button in buttons if ":video:720:" in button.callback_data)
             self.assertIn("720p", quality_button.text)
-            self.assertIn("Media preview", message.edits[-1][0])
+            self.assertIn("ᴍᴇᴅɪᴀ ᴘʀᴇᴠɪᴇᴡ", message.edits[-1][0])
             token = quality_button.callback_data.split(":")[1]
             query = _FakeQuery(message, quality_button.callback_data, user_id=43)
             await plugin.download_choice_callback(client, query)
@@ -560,6 +560,7 @@ class MediaDownloaderTests(unittest.IsolatedAsyncioTestCase):
             with patch.object(plugin, "_download_and_send", new_callable=AsyncMock) as download:
                 await plugin.download_choice_callback(client, query)
             download.assert_awaited_once()
+            self.assertIs(download.await_args.args[1], message)
             self.assertEqual(download.await_args.args[3]["quality"], "720")
             self.assertNotIn(token, plugin._WIZARDS)
             plugin._BUSY.clear()
@@ -847,9 +848,73 @@ class MediaDownloaderTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(client.videos[0]["supports_streaming"])
             self.assertFalse(uploaded_path.exists(), "temporary media should be removed after sending")
             self.assertIn("Prepared media", client.videos[0]["caption"])
-            self.assertTrue(any("Upload · Step 3/3" in edit[0] for edit in message.edits))
-            self.assertIn("Download complete", message.edits[-1][0])
+            self.assertTrue(any("ᴜᴘʟᴏᴀᴅ · ꜱᴛᴇᴘ 3/3" in edit[0] for edit in message.edits))
+            self.assertIn("ᴅᴏᴡɴʟᴏᴀᴅ ᴄᴏᴍᴘʟᴇᴛᴇ", message.edits[-1][0])
             self.assertFalse(plugin._BUSY)
+
+    async def test_audio_probe_and_silent_video_upload(self):
+        with _loaded_plugin() as plugin, tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "clip.mp4"
+            path.write_bytes(b"video")
+            message = _FakeMessage(["download"])
+            cases = [
+                ('{"streams":[{"codec_type":"video"}]}', True),
+                ('{"streams":[{"codec_type":"video"},{"codec_type":"audio"}]}', False),
+                ('{"streams":[]}', None),
+                ('invalid json', None),
+            ]
+            for output, expected in cases:
+                with self.subTest(output=output), patch.object(
+                    plugin.subprocess, "run", return_value=types.SimpleNamespace(stdout=output)
+                ) as run:
+                    self.assertIs(plugin._video_is_silent(path), expected)
+                    self.assertIn("file,pipe", run.call_args.args[0])
+                    self.assertEqual(run.call_args.kwargs["timeout"], 5)
+            with patch.object(plugin.subprocess, "run", side_effect=FileNotFoundError):
+                self.assertIsNone(plugin._video_is_silent(path))
+            for result in (True, False, None):
+                client = _FakeClient()
+                with patch.object(plugin, "_video_is_silent", return_value=result):
+                    await plugin._send_downloaded_media(client, message, path, path.name, "caption", "video")
+                self.assertEqual(client.videos[0].get("no_sound"), True if result is True else None)
+
+    async def test_video_metadata_thumbnail_and_thumbnail_rejection_retry(self):
+        with _loaded_plugin() as plugin, tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "clip.mp4"
+            path.write_bytes(b"video")
+            thumb = Path(temp_dir) / "telegram-preview.jpg"
+            output = '{"streams":[{"codec_type":"video","width":640,"height":360}],"format":{"duration":"12.5"}}'
+            with patch.object(plugin.subprocess, "run", return_value=types.SimpleNamespace(stdout=output)):
+                info = plugin._probe_video(path)
+            self.assertEqual(info, {"silent": True, "width": 640, "height": 360, "duration": 12})
+
+            def generate(args, **_kwargs):
+                thumb.write_bytes(b"jpeg")
+                self.assertIn("file,pipe", args)
+            with patch.object(plugin.subprocess, "run", side_effect=generate):
+                self.assertEqual(plugin._make_video_thumbnail(path), thumb)
+            with patch.object(plugin.subprocess, "run", side_effect=FileNotFoundError):
+                self.assertIsNone(plugin._make_video_thumbnail(path))
+
+            class RetryClient(_FakeClient):
+                async def send_video(self, **kwargs):
+                    if kwargs.get("thumb"):
+                        self.video_attempts += 1
+                        raise plugin.BadRequest("bad thumbnail")
+                    await super().send_video(**kwargs)
+
+            client = RetryClient()
+            delivery = await plugin._send_downloaded_media(
+                client, _FakeMessage(["download"]), path, path.name, "caption", "video",
+                video_info=info, thumbnail=thumb,
+            )
+            self.assertEqual(delivery, "video")
+            self.assertEqual(client.video_attempts, 2)
+            self.assertEqual(client.videos[0]["width"], 640)
+            self.assertEqual(client.videos[0]["height"], 360)
+            self.assertEqual(client.videos[0]["duration"], 12)
+            self.assertTrue(client.videos[0]["no_sound"])
+            self.assertNotIn("thumb", client.videos[0])
 
     async def test_non_mp4_video_uses_document_and_bad_video_request_falls_back(self):
         with _loaded_plugin() as plugin, tempfile.TemporaryDirectory() as temp_dir:

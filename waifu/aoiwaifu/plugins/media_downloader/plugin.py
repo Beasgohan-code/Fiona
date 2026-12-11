@@ -4,12 +4,14 @@ from __future__ import annotations
 import asyncio
 import html
 import ipaddress
+import json
 import logging
 import math
 import os
 import re
 import secrets
 import socket
+import subprocess
 import tempfile
 import threading
 import time
@@ -77,6 +79,17 @@ _DEFAULT_SETTINGS = {
     "container": "original",
     "include_metadata": True,
 }
+
+
+_SMALL_CAPS = str.maketrans(
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
+    "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀꜱᴛᴜᴠᴡxʏᴢ" * 2,
+)
+
+
+def _downloader_card(title: str, body: str, emoji: str = "✨") -> str:
+    """Style only downloader headings; preserve user-provided content verbatim."""
+    return rich_card(title.translate(_SMALL_CAPS), body, emoji)
 
 
 class MediaDownloadError(ValueError):
@@ -638,7 +651,7 @@ def _metadata_card(metadata: dict, settings: dict) -> str:
             f"<i>Detected · {media_type} · max 45 MiB</i>\n"
             f"<i>{html.escape(prompt)}</i>"
         )
-        return rich_card("Media preview", body, "🎞️")
+        return _downloader_card("Media preview", body, "🎞️")
 
     def exceeds_photo_caption_limit(value: str) -> bool:
         # Telegram measures media captions in UTF-16 units; count the markup too
@@ -810,7 +823,7 @@ async def _wait_for_download(worker: asyncio.Task, queue: asyncio.Queue, status)
                 if finished or now - last_edit >= 4:
                     await _update_status(
                         status,
-                        rich_card("Download · Step 2/3", _progress_summary(progress), "📥"),
+                        _downloader_card("Download · Step 2/3", _progress_summary(progress), "📥"),
                     )
                     last_edit = now
                 continue
@@ -818,7 +831,7 @@ async def _wait_for_download(worker: asyncio.Task, queue: asyncio.Queue, status)
             if now - last_edit >= 15:
                 await _update_status(
                     status,
-                    rich_card(
+                    _downloader_card(
                         "Download · Step 2/3",
                         "The source is preparing your media. Progress will appear here…",
                         "📥",
@@ -916,7 +929,7 @@ def _settings_card(settings: dict) -> str:
         f"Caption metadata · <code>{html.escape(metadata)}</code></blockquote>\n"
         "<i>Auto-download is off until you turn it on. Settings are saved per chat and account.</i>"
     )
-    return rich_card("Download settings", body, "⚙️")
+    return _downloader_card("Download settings", body, "⚙️")
 
 
 def _settings_keyboard(chat_id: int, user_id: int, settings: dict) -> InlineKeyboardMarkup:
@@ -1185,7 +1198,7 @@ async def _inspect_request(url: str, status):
     except asyncio.TimeoutError:
         valid, reason = False, "I couldn't verify that link quickly enough. Try again later."
     if not valid:
-        await _update_status(status, rich_card("Media downloader", html.escape(reason), "🔒"))
+        await _update_status(status, _downloader_card("Media downloader", html.escape(reason), "🔒"))
         return None
 
     semaphore = _semaphore()
@@ -1210,17 +1223,17 @@ async def _inspect_request(url: str, status):
     except asyncio.TimeoutError:
         await _update_status(
             status,
-            rich_card("Media downloader", "That site took too long to inspect. Try a different public link.", "⏳"),
+            _downloader_card("Media downloader", "That site took too long to inspect. Try a different public link.", "⏳"),
         )
         return None
     except MediaDownloadError as exc:
-        await _update_status(status, rich_card("Media downloader", html.escape(str(exc)), "⚠️"))
+        await _update_status(status, _downloader_card("Media downloader", html.escape(str(exc)), "⚠️"))
         return None
     except Exception as exc:
         logger.warning("Media inspection failed (%s)", type(exc).__name__)
         await _update_status(
             status,
-            rich_card(
+            _downloader_card(
                 "Media downloader",
                 html.escape(_inspection_error_message(exc)),
                 "⚠️",
@@ -1233,6 +1246,64 @@ async def _inspect_request(url: str, status):
             semaphore.release()
 
 
+def _probe_video(media_path: Path) -> dict:
+    """Read the final file, not the extractor's potentially different format."""
+    try:
+        result = subprocess.run(
+            [
+                "ffprobe", "-v", "error", "-protocol_whitelist", "file,pipe",
+                "-show_entries", "stream=codec_type,width,height:format=duration", "-of", "json", os.fspath(media_path),
+            ],
+            capture_output=True, text=True, timeout=5, check=True,
+        )
+        data = json.loads(result.stdout)
+        streams = data["streams"]
+        if not isinstance(streams, list) or not all(
+            isinstance(stream, dict) and isinstance(stream.get("codec_type"), str)
+            for stream in streams
+        ):
+            return {}
+        types = {stream["codec_type"] for stream in streams}
+        video = next((stream for stream in streams if stream["codec_type"] == "video"), None)
+        if video is None:
+            return {}
+        result = {"silent": "audio" not in types}
+        for name in ("width", "height"):
+            value = _safe_number(video.get(name))
+            if value and value <= 16384:
+                result[name] = value
+        format_data = data.get("format")
+        if isinstance(format_data, dict):
+            duration = _safe_number(format_data.get("duration"))
+            if duration and duration <= 86400:
+                result["duration"] = duration
+        return result
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        return {}
+
+
+def _video_is_silent(media_path: Path) -> bool | None:
+    return _probe_video(media_path).get("silent")
+
+
+def _make_video_thumbnail(media_path: Path) -> Path | None:
+    """Generate a small JPEG locally, without fetching untrusted thumbnail URLs."""
+    target = media_path.parent / "telegram-preview.jpg"
+    try:
+        subprocess.run(
+            ["ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file,pipe",
+             "-i", os.fspath(media_path), "-frames:v", "1", "-vf",
+             "scale=320:320:force_original_aspect_ratio=decrease", "-q:v", "5",
+             "-y", os.fspath(target)],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10, check=True,
+        )
+        if 0 < target.stat().st_size <= 200_000:
+            return target
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return None
+
+
 async def _send_downloaded_media(
     client,
     message: Message,
@@ -1240,26 +1311,41 @@ async def _send_downloaded_media(
     filename: str,
     caption: str,
     kind: str,
+    *,
+    video_info: dict | None = None,
+    thumbnail: Path | None = None,
 ) -> str:
     """Send MP4 video as a playable message, falling back to a document."""
     chat_id = message.chat.id
     reply_to_message_id = getattr(message, "id", None)
     if kind == "video" and media_path.suffix.casefold() == ".mp4":
-        try:
-            await client.send_video(
-                chat_id=chat_id,
-                video=os.fspath(media_path),
-                caption=caption,
-                parse_mode="html",
-                supports_streaming=True,
-                reply_to_message_id=reply_to_message_id,
-            )
-            return "video"
-        except BadRequest as exc:
-            logger.info(
-                "Telegram rejected a video upload; retrying as a document (%s)",
-                type(exc).__name__,
-            )
+        silent = video_info.get("silent") if video_info is not None else await asyncio.to_thread(_video_is_silent, media_path)
+        video_options = {"no_sound": True} if silent is True else {}
+        if video_info:
+            video_options.update({key: video_info[key] for key in ("width", "height", "duration") if video_info.get(key)})
+        if thumbnail:
+            video_options["thumb"] = os.fspath(thumbnail)
+        while True:
+            try:
+                await client.send_video(
+                    chat_id=chat_id,
+                    video=os.fspath(media_path),
+                    caption=caption,
+                    parse_mode="html",
+                    supports_streaming=True,
+                    reply_to_message_id=reply_to_message_id,
+                    **video_options,
+                )
+                return "video"
+            except BadRequest as exc:
+                if video_options.pop("thumb", None):
+                    logger.info("Telegram rejected the thumbnail; retrying video without it")
+                    continue
+                logger.info(
+                    "Telegram rejected a video upload; retrying as a document (%s)",
+                    type(exc).__name__,
+                )
+                break
 
     await client.send_document(
         chat_id=chat_id,
@@ -1311,14 +1397,14 @@ async def _download_and_send(
             logger.warning("Media workspace setup failed (%s)", type(exc).__name__)
             await _update_status(
                 status,
-                rich_card("Media downloader", "I couldn't create a private download workspace. Please try again later.", "⚠️"),
+                _downloader_card("Media downloader", "I couldn't create a private download workspace. Please try again later.", "⚠️"),
             )
             return
         directory = Path(workspace.name).resolve()
         if status is None:
             status = await reply_panel(
                 message,
-                rich_card(
+                _downloader_card(
                     "Download · Step 2/3",
                     "Rechecking the public link and preparing a private workspace…",
                     "📥",
@@ -1327,7 +1413,7 @@ async def _download_and_send(
         else:
             await _update_status(
                 status,
-                rich_card(
+                _downloader_card(
                     "Download · Step 2/3",
                     "Preparing your selected format in a private workspace…",
                     "📥",
@@ -1342,7 +1428,7 @@ async def _download_and_send(
         except asyncio.TimeoutError:
             valid, reason = False, "I couldn't verify that link quickly enough. Try again later."
         if not valid:
-            await _update_status(status, rich_card("Media downloader", html.escape(reason), "🔒"))
+            await _update_status(status, _downloader_card("Media downloader", html.escape(reason), "🔒"))
             return
 
         await semaphore.acquire()
@@ -1368,11 +1454,19 @@ async def _download_and_send(
             _defer_workspace_cleanup(worker, workspace, cancel_event, key, semaphore)
             semaphore_acquired = False
             workspace = None
-            await _update_status(status, rich_card("Media downloader", "That download took too long. Try a shorter or smaller public link.", "⏳"))
+            await _update_status(status, _downloader_card("Media downloader", "That download took too long. Try a shorter or smaller public link.", "⏳"))
             return
 
         size = media_path.stat().st_size
         downloaded_metadata = dict(metadata or {})
+        video_info = {}
+        thumbnail = None
+        if selection["kind"] == "video" and media_path.suffix.casefold() == ".mp4":
+            video_info = await asyncio.to_thread(_probe_video, media_path)
+            thumbnail = await asyncio.to_thread(_make_video_thumbnail, media_path)
+            for field in ("width", "height", "duration"):
+                if video_info.get(field):
+                    downloaded_metadata[field] = video_info[field]
         downloaded_metadata["ext"] = media_path.suffix.casefold().lstrip(".") or downloaded_metadata.get("ext", "unknown")
         caption = _download_caption(
             title,
@@ -1397,7 +1491,7 @@ async def _download_and_send(
         )
         await _update_status(
             status,
-            rich_card(
+            _downloader_card(
                 "Upload · Step 3/3",
                 "<blockquote>"
                 f"✅ Download prepared · <code>{html.escape(size_label)}</code>\n"
@@ -1413,6 +1507,8 @@ async def _download_and_send(
             filename,
             caption,
             selection["kind"],
+            video_info=video_info,
+            thumbnail=thumbnail,
         )
         delivery_label = "Telegram video" if delivery == "video" else "document"
         result = (
@@ -1425,7 +1521,7 @@ async def _download_and_send(
         )
         await _update_status(
             status,
-            rich_card("Download complete", result, "✅"),
+            _downloader_card("Download complete", result, "✅"),
         )
     except asyncio.CancelledError:
         cancel_event.set()
@@ -1443,16 +1539,16 @@ async def _download_and_send(
         if not _SHUTTING_DOWN:
             await _update_status(
                 status,
-                rich_card("Media downloader", "Cancellation requested. The private workspace will be removed when it is safe.", "🛑"),
+                _downloader_card("Media downloader", "Cancellation requested. The private workspace will be removed when it is safe.", "🛑"),
             )
         raise
     except MediaDownloadError as exc:
-        await _update_status(status, rich_card("Media downloader", html.escape(str(exc)), "⚠️"))
+        await _update_status(status, _downloader_card("Media downloader", html.escape(str(exc)), "⚠️"))
     except Exception as exc:
         logger.warning("Media download failed (%s)", type(exc).__name__)
         await _update_status(
             status,
-            rich_card("Media downloader", "I couldn't fetch or upload that media. It may be unsupported, blocked, or too large.", "⚠️"),
+            _downloader_card("Media downloader", "I couldn't fetch or upload that media. It may be unsupported, blocked, or too large.", "⚠️"),
         )
     finally:
         try:
@@ -1484,9 +1580,9 @@ async def _start_download_request(
     show_wizard: bool,
 ) -> None:
     if key in _BUSY:
-        return await reply_panel(message, rich_card("Media downloader", "Your previous download is still running.", "⏳"))
+        return await reply_panel(message, _downloader_card("Media downloader", "Your previous download is still running.", "⏳"))
     if key in _RATE_LIMITED:
-        return await reply_panel(message, rich_card("Media downloader", "Please wait a few seconds before starting another request.", "⏳"))
+        return await reply_panel(message, _downloader_card("Media downloader", "Please wait a few seconds before starting another request.", "⏳"))
 
     _BUSY.add(key)
     _RATE_LIMITED[key] = True
@@ -1499,7 +1595,7 @@ async def _start_download_request(
     try:
         status = await reply_panel(
             message,
-            rich_card(
+            _downloader_card(
                 "Download · Step 1/3",
                 "Verifying your link and loading the media preview…",
                 "🔎",
@@ -1518,7 +1614,7 @@ async def _start_download_request(
                 if previous and previous.get("message") is not None:
                     await _update_status(
                         previous["message"],
-                        rich_card("Media preview", "Replaced by a newer download request.", "ℹ️"),
+                        _downloader_card("Media preview", "Replaced by a newer download request.", "ℹ️"),
                     )
             _WIZARD_BY_KEY[key] = token
             settings = selection.get("settings", _DEFAULT_SETTINGS)
@@ -1549,6 +1645,7 @@ async def _start_download_request(
                 "user_id": int(message.from_user.id),
                 "message_id": int(getattr(wizard_message, "id", 0) or 0),
                 "message": wizard_message,
+                "request_message": message,
                 "url": url,
                 "metadata": metadata,
                 "selection": resolved,
@@ -1558,7 +1655,7 @@ async def _start_download_request(
             if preview_message is not None:
                 await _update_status(
                     status,
-                    rich_card(
+                    _downloader_card(
                         "Media downloader",
                         "Thumbnail and details are ready below. Choose a format on the preview card.",
                         "🎞️",
@@ -1602,16 +1699,16 @@ async def _start_download_request(
         if not download_started and not _SHUTTING_DOWN:
             await _update_status(
                 status,
-                rich_card("Media downloader", "Link inspection cancelled. No media file was downloaded.", "🛑"),
+                _downloader_card("Media downloader", "Link inspection cancelled. No media file was downloaded.", "🛑"),
             )
         raise
     except MediaDownloadError as exc:
-        await _update_status(status, rich_card("Media downloader", html.escape(str(exc)), "⚠️"))
+        await _update_status(status, _downloader_card("Media downloader", html.escape(str(exc)), "⚠️"))
     except Exception as exc:
         logger.warning("Media request setup failed (%s)", type(exc).__name__)
         await _update_status(
             status,
-            rich_card("Media downloader", "I couldn't prepare that request. Please try again later.", "⚠️"),
+            _downloader_card("Media downloader", "I couldn't prepare that request. Please try again later.", "⚠️"),
         )
     finally:
         if not download_started:
@@ -1651,7 +1748,7 @@ async def download_settings_callback(_client, query: CallbackQuery) -> None:
     action, value = match.group(3), match.group(4)
     key = (chat_id, user_id)
     if action == "close":
-        await _update_status(message, rich_card("Download settings", "Settings saved for this chat.", "✅"))
+        await _update_status(message, _downloader_card("Download settings", "Settings saved for this chat.", "✅"))
         return await query.answer("Done")
     settings = await _get_user_settings(key)
     try:
@@ -1715,7 +1812,7 @@ async def download_choice_callback(client, query: CallbackQuery) -> None:
         key = (session["chat_id"], session["user_id"])
         if _WIZARD_BY_KEY.get(key) == token:
             _WIZARD_BY_KEY.pop(key, None)
-        await _update_status(message, rich_card("Media preview", "Preview closed. No file was downloaded.", "ℹ️"))
+        await _update_status(message, _downloader_card("Media preview", "Preview closed. No file was downloaded.", "ℹ️"))
         return await query.answer("Closed")
 
     match = choice_match
@@ -1744,7 +1841,7 @@ async def download_choice_callback(client, query: CallbackQuery) -> None:
     try:
         await _download_and_send(
             client,
-            message,
+            session.get("request_message", message),
             session["url"],
             selection,
             key,
@@ -1795,12 +1892,12 @@ async def media_download_command(client, message: Message) -> None:
         except MediaDownloadError as exc:
             return await reply_panel(
                 message,
-                rich_card("Download settings", html.escape(str(exc)), "⚠️"),
+                _downloader_card("Download settings", html.escape(str(exc)), "⚠️"),
             )
         state = "on" if settings["auto_links"] else "off"
         return await reply_panel(
             message,
-            rich_card(
+            _downloader_card(
                 "Automatic link downloads",
                 f"Auto-download is now <b>{state}</b> for links you post in this chat. Change the quality and file type with <code>/download settings</code>.",
                 "🔗",
@@ -1809,14 +1906,14 @@ async def media_download_command(client, message: Message) -> None:
     if subcommand == "cancel":
         active = _ACTIVE_BY_KEY.get(key)
         if active is None or active.done() or active is asyncio.current_task():
-            return await reply_panel(message, rich_card("Media downloader", "You don't have an active download to cancel.", "ℹ️"))
+            return await reply_panel(message, _downloader_card("Media downloader", "You don't have an active download to cancel.", "ℹ️"))
         active.cancel()
         _ACTIVE_BY_KEY.pop(key, None)
-        return await reply_panel(message, rich_card("Media downloader", "Cancellation requested. I’ll remove the temporary file when it is safe to do so.", "🛑"))
+        return await reply_panel(message, _downloader_card("Media downloader", "Cancellation requested. I’ll remove the temporary file when it is safe to do so.", "🛑"))
 
     url, detected_kind = await _request_from_update(client, message)
     if not url:
-        return await reply_panel(message, rich_card("Media downloader", _quick_usage(), "📥"))
+        return await reply_panel(message, _downloader_card("Media downloader", _quick_usage(), "📥"))
     settings = await _get_user_settings(key)
     args = command[1:]
     selection, direct, force_wizard = _selection_from_args(args, settings, detected_kind)

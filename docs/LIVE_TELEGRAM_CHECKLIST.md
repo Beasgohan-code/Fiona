@@ -30,6 +30,24 @@ build. Do not use production user content or expose bot/database credentials.
    command addressing, the merged-module startup log, and the group command's
    handler/permission path before concluding the code is at fault.
 
+For reply failures, also test `/download@BotUsername` as a reply to a public
+link and `/ask@BotUsername` as a reply to text (with `/chatbot on` and a
+configured provider). Test a plain reply to the bot separately. Telegram
+may route replies to another privacy-enabled bot instead; disabling Group
+Privacy in BotFather and re-adding the bot, or granting admin status, can be
+necessary for group visibility. Avoid granting extra rights unnecessarily.
+The merged client retries reply update parsing without nested replies if the
+initial cbgram parse fails or times out, then attempts to fetch a missing
+same-chat command target. Search for `Reply update parsing failed` or
+`Could not fetch replied message` in service logs; a dispatched command can
+still lack its target when Telegram makes it unavailable. Cross-chat,
+inaccessible, deleted and ephemeral reply targets may not be fetchable. See
+https://core.telegram.org/bots/features and
+https://core.telegram.org/bots/faq. For downloader delivery, confirm the MP4
+has the expected caption, playback dimensions, duration and thumbnail; try a
+silent and an audio-containing MP4. A generated thumbnail depends on a working
+ffmpeg binary and a decodable frame.
+
 The repository audit and CI do not send messages to Telegram. A staging operator
 must perform and record this check; no live Telegram verification is claimed by
 the unit-test results.

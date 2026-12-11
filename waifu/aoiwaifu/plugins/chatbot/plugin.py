@@ -15,6 +15,7 @@ from pyrogram.types import Message
 
 from aoiwaifu import OWNER_ID, db
 from aoiwaifu.unit.rich_ui import reply_panel, rich_card
+from fiona_shared.replies import fetch_replied_message
 
 logger = logging.getLogger(__name__)
 _SETTINGS = db["chatbot_settings"]
@@ -259,12 +260,12 @@ async def chatbot_settings_command(client, message: Message) -> None:
     )
 
 
-def _ask_prompt(message: Message) -> str:
+def _ask_prompt(message: Message, replied=None) -> str:
     """Get an explicit prompt, or use only the text of the replied-to message."""
     args = getattr(message, "command", None) or []
     prompt = " ".join(str(part) for part in args[1:]).strip()
     if not prompt:
-        replied = getattr(message, "reply_to_message", None)
+        replied = replied or getattr(message, "reply_to_message", None)
         prompt = str(
             getattr(replied, "text", None)
             or getattr(replied, "caption", None)
@@ -274,9 +275,11 @@ def _ask_prompt(message: Message) -> str:
 
 
 @Client.on_message(filters.command(["ask", "chat"]) & (filters.group | filters.private))
-async def chatbot_ask_command(_client, message: Message) -> None:
+async def chatbot_ask_command(client, message: Message) -> None:
     """Send one explicit prompt; group admins must first enable the group assistant."""
     prompt = _ask_prompt(message)
+    if not prompt:
+        prompt = _ask_prompt(message, await fetch_replied_message(client, message))
     if not prompt:
         return await reply_panel(message, rich_card("Chatbot", "Use <code>/ask &lt;question&gt;</code>, or reply to a text message with <code>/ask</code>.", "💬"))
     chat_type = getattr(getattr(message.chat, "type", None), "value", getattr(message.chat, "type", None))
@@ -296,7 +299,7 @@ async def chatbot_mention_handler(client, message: Message) -> None:
     bot_user = getattr(client, "me", None)
     username = getattr(bot_user, "username", None)
     bot_id = getattr(bot_user, "id", None)
-    reply_to = getattr(message, "reply_to_message", None)
+    reply_to = await fetch_replied_message(client, message)
     replied_to_bot = bool(
         bot_id is not None
         and getattr(getattr(reply_to, "from_user", None), "id", None) == bot_id

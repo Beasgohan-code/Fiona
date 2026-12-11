@@ -317,6 +317,43 @@ class KeepAliveTests(unittest.TestCase):
             self.assertEqual(implementation._self_ping_start_delay(), 25)
         with patch.dict(os.environ, {"KEEP_ALIVE_SELF_PING_START_DELAY": "99999"}):
             self.assertEqual(implementation._self_ping_start_delay(), 300)
+        with patch.dict(os.environ, {"KEEP_ALIVE_SELF_PING_START_DELAY": "nan"}):
+            self.assertEqual(implementation._self_ping_start_delay(), 25)
+        with patch.dict(os.environ, {"KEEP_ALIVE_PING_TIMEOUT": "9999"}):
+            self.assertEqual(implementation._self_ping_timeout(), 60)
+
+    def test_self_ping_retries_failures_and_recovers_to_normal_interval(self):
+        implementation = keep_alive._IMPLEMENTATION
+
+        class StopAfterAttempts:
+            def __init__(self):
+                self.delays = []
+            def wait(self, delay):
+                self.delays.append(delay)
+            def is_set(self):
+                return len(self.delays) >= 4
+
+        stop = StopAfterAttempts()
+        response = unittest.mock.MagicMock()
+        response.__enter__.return_value.status = 200
+        with implementation._state_lock:
+            previous = implementation._self_ping_state.copy()
+            implementation._self_ping_state.update(consecutive_failures=0, last_error=None)
+        try:
+            with patch.object(implementation, "urlopen", side_effect=[OSError(), OSError(), response]), \
+                    patch.object(implementation, "_self_ping_start_delay", return_value=0), \
+                    patch.object(implementation, "_self_ping_interval", return_value=300):
+                implementation._self_ping_loop(stop, "https://example.test/live", 1)
+            self.assertEqual(stop.delays, [0, 30, 60, 300])
+            state = implementation._self_ping_snapshot()
+            self.assertEqual(state["consecutive_failures"], 0)
+            self.assertIsNone(state["last_error"])
+            self.assertIsNotNone(state["last_attempt_at"])
+            self.assertIsNotNone(state["last_success_at"])
+            self.assertEqual(state["next_attempt_seconds"], 300)
+        finally:
+            with implementation._state_lock:
+                implementation._self_ping_state.update(previous)
 
     def test_optional_public_self_ping_records_success_and_stops_cleanly(self):
         with patch.dict(

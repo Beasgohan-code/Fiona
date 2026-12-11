@@ -18,7 +18,7 @@ async def fetch_replied_message(client: Any, message: Any) -> Any | None:
     if replied is not None and not getattr(replied, "empty", False):
         return replied
 
-    reply_header = getattr(message, "reply_to", None)
+    reply_header = getattr(message, "reply_to", None) or getattr(getattr(message, "raw", None), "reply_to", None)
     if getattr(reply_header, "reply_to_ephemeral", False):
         return None
     # A cross-chat reply needs a different peer; never look up its ID here.
