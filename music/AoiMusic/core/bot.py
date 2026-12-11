@@ -58,8 +58,8 @@ class AyuBot(Client):
             api_hash=config.API_HASH,
             bot_token=config.BOT_TOKEN,
             in_memory=True,
-            workers=int(os.getenv("BOT_WORKERS", "8")),
-            max_concurrent_transmissions=int(os.getenv("BOT_MAX_TRANSMISSIONS", "4")),
+            workers=config.BOT_WORKERS,
+            max_concurrent_transmissions=config.BOT_MAX_TRANSMISSIONS,
             sleep_threshold=15,
         )
         if session_string:

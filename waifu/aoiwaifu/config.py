@@ -57,6 +57,8 @@ DB_NAME: str = os.getenv("DB_NAME", "aoiwaifu").strip() or "aoiwaifu"
 
 # --- Owner & Sudo Admins ---
 OWNER_ID: int = _parse_int(os.getenv("OWNER_ID", "0"), 0)
+# Optional emergency/admin bypass: malformed input must fail closed to disabled.
+EXTRA_ADMIN_ID: int = _parse_int(os.getenv("EXTRA_ADMIN_ID", "0"), 0)
 OWNER_USERNAME: str = os.getenv("OWNER_USERNAME", "").strip().lstrip("@")
 SUDO: list[int] = _parse_int_list(os.getenv("SUDO", ""))
 # Arbitrary Python/shell execution requires both this explicit opt-in and the

@@ -8,8 +8,9 @@ from functools import partial, wraps
 # up, and every later caller waited in silence for a thread that would never
 # come free. That showed up as a lookup that simply never returned, with no
 # error anywhere.
-import os as _os
-_POOL = ThreadPoolExecutor(max_workers=int(_os.getenv("ASYNCIFY_WORKERS", "8")), thread_name_prefix="aoimusic")
+from config import ASYNCIFY_WORKERS
+
+_POOL = ThreadPoolExecutor(max_workers=ASYNCIFY_WORKERS, thread_name_prefix="aoimusic")
 
 
 def asyncify(func):
