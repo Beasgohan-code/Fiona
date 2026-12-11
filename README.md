@@ -27,8 +27,8 @@ music/                    AoiMusic package — music player + gate, strings, i18
 waifu/                    aoiwaifu package — collection economy (PTB + pyrogram)
   aoiwaifu/plugins/       Manifest-driven, owner-toggleable feature plugins
 docs/                     Operations playbook, feature plugins, SUDO guide, changelog
-tests/                    600+ unit/contract tests (CI gate)
-requirements/             merged.txt (full deps), music/, waifu/ subsets
+tests/                    800+ unit/contract tests (CI gate)
+requirements/             direct inputs + hash-locked runtime, test, and CI requirements
 render.yaml, Dockerfile   Render blueprint + image build
 ```
 
@@ -54,8 +54,10 @@ Python 3.11.5+, so earlier 3.11 patch releases are not supported. The Docker
 image and CI's Python 3.11 selector use the latest 3.11 patch release.
 
 ```bash
-python3 -m unittest discover -s tests -q   # full test suite
-python3 -m ruff check .                    # lint (CI enforces F821/F811/F541)
+python3 -m pip install --require-hashes -r requirements/test.lock.txt
+python3 -m unittest discover -s tests -q
+python3 -m pip install --require-hashes -r requirements/ci.lock.txt
+python3 -m ruff check .
 ```
 
 CI (GitHub Actions) runs unit tests on Python 3.11/3.12, an import rehearsal of

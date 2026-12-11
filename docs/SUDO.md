@@ -14,7 +14,7 @@ one in the music package). They do not share state. This page explains both.
 | `OWNER_ID` env var | Full bypass: every `require_power()` gate and every owner check. |
 | `EXTRA_ADMIN_ID` env var (optional) | Same bypass for a second account. `0`/unset disables it. |
 | `SUDO` env var (static, comma-separated IDs) | **Not** a power bypass. Only gates `/list`, `/groups`, `/findani` and the owner+sudo broadcast `/waifubcast` / `/waifubroadcast`. |
-| `EVAL_USERS` env var (static, comma-separated IDs) | Allows explicitly trusted extra accounts to run Waifu `/eval` and `/sh`. It does not create sudo/staff records, but both commands execute arbitrary code or shell commands as the bot process; treat these users as fully trusted, not as safely constrained non-admins. `OWNER_ID` and the already-privileged `EXTRA_ADMIN_ID` are always included. |
+| `ENABLE_TRUSTED_EXECUTION=true` plus `EVAL_USERS` (static, comma-separated IDs) | Enables Waifu `/eval` and `/sh` only when the operator opts in; default is disabled. When enabled, `OWNER_ID` and `EXTRA_ADMIN_ID` plus `EVAL_USERS` are allowed. These commands run arbitrary code/shell as the bot process; treat every allowed ID as fully trusted, not as a safely constrained non-admin. |
 | `sudo_users` Mongo collection | The real sudo system. `require_power('<power>')` checks each user's `powers` map after the owner bypass. |
 
 ### Managing sudo users

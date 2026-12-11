@@ -15,7 +15,11 @@ from pyrogram import filters
 from pyrogram.types import InlineKeyboardMarkup, Message
 from pyrogram import enums
 from aoiwaifu import EXTRA_ADMIN_ID, ZYRO as app
-from aoiwaifu.config import EVAL_USERS, OWNER_ID as CONFIG_OWNER_ID
+from aoiwaifu.config import (
+    ENABLE_TRUSTED_EXECUTION,
+    EVAL_USERS,
+    OWNER_ID as CONFIG_OWNER_ID,
+)
 from aoiwaifu.unit.rich_ui import premium_button
 
 
@@ -32,7 +36,11 @@ def _configured_eval_users(owner_id, extra_users):
     return users
 
 
-EVAL = _configured_eval_users(CONFIG_OWNER_ID, [EXTRA_ADMIN_ID, *EVAL_USERS])
+EVAL = (
+    _configured_eval_users(CONFIG_OWNER_ID, [EXTRA_ADMIN_ID, *EVAL_USERS])
+    if ENABLE_TRUSTED_EXECUTION
+    else []
+)
 
 
 async def aexec(code, client, message):

@@ -83,12 +83,16 @@ class BootResilienceTest(unittest.TestCase):
             self.assertTrue(os.environ["MONGO_DB_URI"].endswith("/nyxa-import-rehearsal"))
             self.assertEqual(os.environ["TEMP_MONGO_DB_URI"], os.environ["MONGO_DB_URI"])
 
-    def test_eval_is_enabled_only_behind_its_explicit_user_allowlist(self):
+    def test_eval_is_disabled_by_default_and_requires_explicit_opt_in(self):
         music_disabled = _disabled_set(MERGED, "DISABLED_MUSIC_MODULES")
         waifu_disabled = _disabled_set(MERGED, "DISABLED_WAIFU_MODULES")
         self.assertIn("AoiMusic.plugins.sudo.dev", music_disabled)
         self.assertNotIn("aoiwaifu.admin.eval", waifu_disabled)
-        self.assertIn("EVAL_USERS", (ROOT / "waifu/aoiwaifu/config.py").read_text())
+        config = (ROOT / "waifu/aoiwaifu/config.py").read_text(encoding="utf-8")
+        self.assertIn("ENABLE_TRUSTED_EXECUTION", config)
+        self.assertIn("EVAL_USERS", config)
+        self.assertIn('"ENABLE_TRUSTED_EXECUTION": "false"', REHEARSAL)
+        self.assertIn("trusted /eval and /sh disabled by default", REHEARSAL)
         self.assertEqual(
             music_disabled,
             _disabled_set(REHEARSAL, "DISABLED_MUSIC_MODULES"),

@@ -19,8 +19,12 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           check-latest: true
+          cache: pip
+          cache-dependency-path: requirements/test.lock.txt
       - name: Verify minimum Python patch level
         run: python -c 'import sys; assert sys.version_info >= (3, 11, 5), sys.version'
+      - name: Install hash-locked test dependencies
+        run: python -m pip install --require-hashes -r requirements/test.lock.txt
       - name: Run test suite
         run: python -m unittest discover -s tests -q
 
@@ -34,11 +38,11 @@ jobs:
           python-version: "3.11"
           check-latest: true
           cache: pip
-          cache-dependency-path: requirements/merged.txt
+          cache-dependency-path: requirements/merged.lock.txt
       - name: Verify minimum Python patch level
         run: python -c 'import sys; assert sys.version_info >= (3, 11, 5), sys.version'
-      - name: Install merged requirements
-        run: pip install -r requirements/merged.txt
+      - name: Install hash-locked requirements
+        run: pip install --require-hashes -r requirements/merged.lock.txt
       - name: Import every module the merged bot loads
         working-directory: music
         run: python ../scripts/rehearse_deploy_imports.py
@@ -52,8 +56,10 @@ jobs:
         with:
           python-version: "3.12"
           check-latest: true
-      - name: Install ruff
-        run: pip install ruff
+          cache: pip
+          cache-dependency-path: requirements/ci.lock.txt
+      - name: Install hash-locked CI tools
+        run: pip install --require-hashes -r requirements/ci.lock.txt
       - name: Ruff check
         run: ruff check .
 
@@ -66,11 +72,15 @@ jobs:
         with:
           python-version: "3.11"
           check-latest: true
+          cache: pip
+          cache-dependency-path: |
+            requirements/ci.lock.txt
+            requirements/merged.lock.txt
       - name: Verify minimum Python patch level
         run: python -c 'import sys; assert sys.version_info >= (3, 11, 5), sys.version'
-      - name: Install security audit tools
-        run: pip install bandit pip-audit
+      - name: Install hash-locked security tools
+        run: pip install --require-hashes -r requirements/ci.lock.txt
       - name: Scan production Python for medium/high-severity issues
         run: bandit -r -ll -ii -q music/AoiMusic waifu/aoiwaifu scripts *.py
-      - name: Audit pinned dependencies against PyPI advisories
-        run: pip-audit -r requirements/merged.txt -s pypi
+      - name: Audit hash-locked dependencies against PyPI advisories
+        run: pip-audit -r requirements/merged.lock.txt -s pypi

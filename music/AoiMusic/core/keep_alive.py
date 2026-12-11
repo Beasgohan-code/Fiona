@@ -91,24 +91,28 @@ def _self_ping_start_delay() -> float:
 
 
 def _self_ping_enabled() -> bool:
-    configured = os.getenv("KEEP_ALIVE_SELF_PING")
-    if configured is None:
-        # Render sets this URL for web services. A custom ping target is also
-        # an explicit opt-in; other hosts remain disabled by default.
-        return bool(
-            (os.getenv("RENDER_EXTERNAL_URL") or "").strip()
-            or (os.getenv("KEEP_ALIVE_PING_URL") or "").strip()
-        )
-    return configured.strip().lower() in {"1", "true", "yes", "on"}
+    # A platform-provided public URL is not by itself permission to make
+    # recurring outbound requests. Operators must opt in explicitly.
+    configured = os.getenv("KEEP_ALIVE_SELF_PING", "")
+    return configured.strip().casefold() in {"1", "true", "yes", "on"}
 
 
 def _self_ping_target(port: int) -> tuple[str, str]:
     public_base = (os.getenv("KEEP_ALIVE_PING_URL") or os.getenv("RENDER_EXTERNAL_URL") or "").strip()
     mode = "public" if public_base else "local"
     base = public_base or f"http://127.0.0.1:{port}"
-    parsed = urlsplit(base)
-    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
-        raise ValueError("self-ping URL must be an absolute HTTP(S) URL")
+    if any(ord(char) <= 32 or ord(char) == 127 for char in base):
+        raise ValueError("self-ping URL must not contain whitespace or control characters")
+    try:
+        parsed = urlsplit(base)
+        hostname = parsed.hostname
+        _ = parsed.port  # Validate the configured port before a request is attempted.
+    except ValueError as exc:
+        raise ValueError("self-ping URL has an invalid host or port") from exc
+    if parsed.scheme.casefold() not in {"http", "https"} or not hostname:
+        raise ValueError("self-ping URL must be an absolute HTTP(S) URL with a host")
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError("self-ping URL must not contain embedded credentials")
     path = parsed.path.rstrip("/")
     if not path.endswith(("/live", "/ping")):
         path = f"{path}/live" if path else "/live"

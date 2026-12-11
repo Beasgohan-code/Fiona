@@ -1,6 +1,6 @@
 # Render Blueprint for the unified Nyxa bot.
 # Choose a paid always-on instance for reliable long-running Telegram polling.
-# The optional public self-ping is best-effort; an always-on paid plan is recommended.
+# Self-ping is disabled by default; an always-on paid plan is recommended.
 services:
   - type: web
     name: fiona
@@ -22,6 +22,8 @@ services:
         sync: false
       - key: OWNER_ID
         sync: false
+      - key: ENABLE_TRUSTED_EXECUTION
+        value: "false"
       - key: STRING_SESSIONS
         sync: false
       # Add a Render Secret File named youtube-cookies.txt and use this path.
@@ -30,7 +32,7 @@ services:
       - key: PORT
         value: "10000"
       - key: KEEP_ALIVE_SELF_PING
-        value: "true"
+        value: "false"
       - key: KEEP_ALIVE_SELF_PING_INTERVAL
         value: "300"
       - key: KEEP_ALIVE_PING_TIMEOUT

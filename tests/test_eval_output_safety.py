@@ -141,6 +141,14 @@ class EvalOutputSafetyTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(configure_users(0, []), [])
 
+        parse_bool = load_function(WAIFU_CONFIG, "_parse_bool", {})
+        self.assertFalse(parse_bool(None))
+        self.assertFalse(parse_bool("false"))
+        self.assertFalse(parse_bool("invalid"))
+        self.assertTrue(parse_bool("true"))
+        self.assertTrue(parse_bool("YES"))
+        self.assertTrue(parse_bool("invalid", default=True))
+
         config_tree = ast.parse(WAIFU_CONFIG.read_text(encoding="utf-8"))
         eval_users_assignment = next(
             node
@@ -153,6 +161,17 @@ class EvalOutputSafetyTests(unittest.IsolatedAsyncioTestCase):
             ast.unparse(eval_users_assignment.value),
             "_parse_int_list(os.getenv('EVAL_USERS', ''))",
         )
+        execution_gate = next(
+            node
+            for node in config_tree.body
+            if isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and node.target.id == "ENABLE_TRUSTED_EXECUTION"
+        )
+        self.assertEqual(
+            ast.unparse(execution_gate.value),
+            "_parse_bool(os.getenv('ENABLE_TRUSTED_EXECUTION', 'false'))",
+        )
 
         tree = ast.parse(WAIFU_EVAL.read_text(encoding="utf-8"))
         eval_assignment = next(
@@ -163,7 +182,29 @@ class EvalOutputSafetyTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(
             ast.unparse(eval_assignment.value),
-            "_configured_eval_users(CONFIG_OWNER_ID, [EXTRA_ADMIN_ID, *EVAL_USERS])",
+            "_configured_eval_users(CONFIG_OWNER_ID, [EXTRA_ADMIN_ID, *EVAL_USERS]) "
+            "if ENABLE_TRUSTED_EXECUTION else []",
+        )
+        eval_expression = compile(
+            ast.Expression(body=eval_assignment.value), str(WAIFU_EVAL), "eval"
+        )
+        eval_namespace = {
+            "_configured_eval_users": configure_users,
+            "CONFIG_OWNER_ID": 123,
+            "EXTRA_ADMIN_ID": 456,
+            "EVAL_USERS": [789],
+            "ENABLE_TRUSTED_EXECUTION": False,
+        }
+        self.assertEqual(eval(eval_expression, eval_namespace), [])
+        eval_namespace["ENABLE_TRUSTED_EXECUTION"] = True
+        self.assertEqual(eval(eval_expression, eval_namespace), [123, 456, 789])
+        rehearsal = (ROOT / "scripts/rehearse_deploy_imports.py").read_text(encoding="utf-8")
+        self.assertIn('"ENABLE_TRUSTED_EXECUTION": "false"', rehearsal)
+        self.assertIn("trusted /eval and /sh disabled by default", rehearsal)
+        render_blueprint = (ROOT / "render.yaml").read_text(encoding="utf-8")
+        self.assertRegex(
+            render_blueprint,
+            r"key: ENABLE_TRUSTED_EXECUTION\s+value: \"false\"",
         )
         for handler_name in ("executor", "shellrunner"):
             handler = next(

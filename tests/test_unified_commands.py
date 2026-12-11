@@ -27,10 +27,10 @@ import unified_commands as uc  # noqa: E402
 def _load_en_cmds():
     """Parse strings/cmds/en.yml without requiring PyYAML.
 
-    The CI unit-test job runs with zero third-party packages, so this test
-    cannot import yaml. The file uses a simple ``KEY : ["a", "b"]`` /
-    ``KEY : value`` shape, which the fallback below parses exactly; where
-    PyYAML is available (local, import-rehearsal) the real parser wins."""
+    The focused test requirements intentionally stay small; this fallback also
+    lets the test run in environments without PyYAML. The file uses a simple
+    ``KEY : ["a", "b"]`` / ``KEY : value`` shape, which the fallback parses;
+    where PyYAML is installed, the real parser wins."""
     path = ROOT / "music" / "strings" / "cmds" / "en.yml"
     try:
         import yaml  # type: ignore

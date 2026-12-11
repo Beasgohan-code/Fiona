@@ -1,4 +1,7 @@
 # Unified environment: shared dependencies from both feature sets.
+# Pin pip itself as well as application packages so hash-verified installs do
+# not depend on whichever installer version the base image happens to include.
+pip==26.3.1
 # cbgram (Pyrogram 3.x lineage, cbcrypto native crypto) provides the
 # Pyrogram-compatible client namespace used by both packages.
 async-lru==2.4.0

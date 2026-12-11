@@ -37,8 +37,8 @@ def _prepare_runtime_paths() -> None:
             sys.path.insert(0, package_path)
 
 # Keep the music development module (which trusts the whole SUDOERS set)
-# disabled. The Waifu eval module is explicitly allowlisted by OWNER_ID,
-# EXTRA_ADMIN_ID, and the process-code-execution-only EVAL_USERS setting.
+# disabled. Waifu eval/shell stay disabled unless ENABLE_TRUSTED_EXECUTION is
+# explicitly true; then OWNER_ID, EXTRA_ADMIN_ID, and EVAL_USERS form the allowlist.
 DISABLED_MUSIC_MODULES = {"AoiMusic.plugins.sudo.dev"}
 DISABLED_WAIFU_MODULES = {"aoiwaifu.modules.ping"}
 

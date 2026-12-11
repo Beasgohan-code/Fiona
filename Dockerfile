@@ -30,8 +30,7 @@ HEALTHCHECK --interval=60s --timeout=5s --start-period=120s --retries=3 \
 COPY requirements.txt requirements.txt
 COPY requirements/ requirements/
 RUN python -c 'import sys; assert sys.version_info >= (3, 11, 5), sys.version' \
-    && python -m pip install --upgrade pip \
-    && python -m pip install -r requirements.txt
+    && python -m pip install --require-hashes -r requirements.txt
 
 # Copy both feature packages and run them from the Music component directory,
 # which is where its bundled assets and runtime paths are expected.

@@ -14,6 +14,15 @@ def _parse_int(value: str, default: int = 0) -> int:
         return default
 
 
+def _parse_bool(value: str | None, default: bool = False) -> bool:
+    normalized = str(value or "").strip().casefold()
+    if normalized in {"1", "true", "yes", "on"}:
+        return True
+    if normalized in {"0", "false", "no", "off", ""}:
+        return False
+    return default
+
+
 def _parse_chat_target(value: str) -> int | str:
     """Convert numeric Telegram chat IDs from env strings to integer peer IDs."""
     value = str(value or "").strip()
@@ -50,7 +59,9 @@ DB_NAME: str = os.getenv("DB_NAME", "aoiwaifu").strip() or "aoiwaifu"
 OWNER_ID: int = _parse_int(os.getenv("OWNER_ID", "0"), 0)
 OWNER_USERNAME: str = os.getenv("OWNER_USERNAME", "").strip().lstrip("@")
 SUDO: list[int] = _parse_int_list(os.getenv("SUDO", ""))
-# Only these explicitly trusted IDs, plus OWNER_ID, may run unrestricted /eval and /sh.
+# Arbitrary Python/shell execution requires both this explicit opt-in and the
+# trusted-user allowlist built in the admin module. Default off is fail-closed.
+ENABLE_TRUSTED_EXECUTION: bool = _parse_bool(os.getenv("ENABLE_TRUSTED_EXECUTION", "false"))
 EVAL_USERS: list[int] = _parse_int_list(os.getenv("EVAL_USERS", ""))
 
 # --- Channels & Chats ---

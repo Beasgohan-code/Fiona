@@ -93,6 +93,15 @@ class KeepAliveTests(unittest.TestCase):
         finally:
             keep_alive.stop_server(server)
 
+    def test_self_ping_requires_explicit_opt_in_even_with_public_url(self):
+        implementation = keep_alive._IMPLEMENTATION
+        with patch.dict(os.environ, {"RENDER_EXTERNAL_URL": "https://nyxa.example.test"}):
+            os.environ.pop("KEEP_ALIVE_SELF_PING", None)
+            self.assertFalse(implementation._self_ping_enabled())
+        for value, expected in (("true", True), ("YES", True), ("on", True), ("false", False), ("invalid", False)):
+            with patch.dict(os.environ, {"KEEP_ALIVE_SELF_PING": value}):
+                self.assertEqual(implementation._self_ping_enabled(), expected, value)
+
     def test_render_self_ping_target_uses_external_url_and_liveness_route(self):
         implementation = keep_alive._IMPLEMENTATION
         with patch.dict(
@@ -107,6 +116,21 @@ class KeepAliveTests(unittest.TestCase):
                 implementation._self_ping_target(10000),
                 ("https://nyxa.example.test/live", "public"),
             )
+
+    def test_self_ping_target_rejects_invalid_schemes_hosts_and_credentials(self):
+        implementation = keep_alive._IMPLEMENTATION
+        for target in (
+            "ftp://nyxa.example.test",
+            "https:///missing-host",
+            "https://operator:secret@nyxa.example.test",
+            "https://nyxa.example.test:invalid",
+            "https://nyxa.example.test/path with space",
+        ):
+            with self.subTest(target=target), patch.dict(
+                os.environ,
+                {"KEEP_ALIVE_PING_URL": target, "RENDER_EXTERNAL_URL": ""},
+            ), self.assertRaises(ValueError):
+                implementation._self_ping_target(10000)
 
     def test_selftest_renders_html_page_by_default(self):
         implementation = keep_alive._IMPLEMENTATION
@@ -264,7 +288,10 @@ class KeepAliveTests(unittest.TestCase):
         self.assertIn("/etc/secrets/youtube-cookies.txt", content)
         self.assertIn("plan: starter", content)
         self.assertIn("KEEP_ALIVE_SELF_PING", content)
+        self.assertIn('value: "false"', content)
         self.assertIn('value: "300"', content)
+        example = Path(__file__).resolve().parents[1] / ".env.example"
+        self.assertIn("KEEP_ALIVE_SELF_PING=false", example.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
