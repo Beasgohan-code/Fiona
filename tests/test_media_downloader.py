@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import html
 import importlib.util
 import socket
 import sys
@@ -196,8 +197,17 @@ def _loaded_plugin():
     async def edit_panel(message, text, **kwargs):
         return await message.edit_text(text, **kwargs)
 
+    async def reply_media_panel(message, media_url, caption="", **kwargs):
+        preview = _FakeMessage(["preview"], text=caption)
+        preview.chat = message.chat
+        preview.id = message.id + 1
+        preview.photo_url = media_url
+        preview.reply_markup = kwargs.get("reply_markup")
+        return preview
+
     rich_ui.reply_panel = reply_panel
     rich_ui.edit_panel = edit_panel
+    rich_ui.reply_media_panel = reply_media_panel
     aoiwaifu = types.ModuleType("aoiwaifu")
     aoiwaifu.__path__ = []
     aoiwaifu.db = _FakeDatabase()
@@ -385,6 +395,8 @@ class MediaDownloaderTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("1080p", card)
             self.assertIn("30 fps", card)
             self.assertIn("1,234", card)
+            self.assertIn("<code>MP4 · 1080p</code> · <code>bestvideo+audio</code>", card)
+            self.assertNotRegex(card, r"<code>[^<]*<code>")
             self.assertIn("&lt;img", card)
             self.assertNotIn("<script>", card)
             audio = plugin._metadata_from_info(
@@ -394,6 +406,67 @@ class MediaDownloaderTests(unittest.IsolatedAsyncioTestCase):
             image = plugin._metadata_from_info({"ext": "jpg"}, "https://example.org/image")
             self.assertEqual(audio["media_kind"], "audio")
             self.assertEqual(image["media_kind"], "image")
+            self.assertLessEqual(len(card), 940)
+            self.assertLessEqual(len(card.encode("utf-16-le")) // 2, 940)
+
+            huge_number = 10**300
+            oversized_card = plugin._metadata_card(
+                {
+                    "title": "&" * 100,
+                    "uploader": "&" * 80,
+                    "duration": huge_number,
+                    "width": huge_number,
+                    "height": huge_number,
+                    "fps": huge_number,
+                    "ext": "mkv",
+                    "format": "&" * 100,
+                    "format_id": "&" * 40,
+                    "filesize": huge_number,
+                    "view_count": huge_number,
+                    "like_count": huge_number,
+                    "language": "&" * 100,
+                    "upload_date": "20260102",
+                    "description": "&" * 500,
+                    "source_host": "&" * 100,
+                    "media_kind": "video",
+                },
+                plugin._normalize_settings(None),
+            )
+            self.assertLessEqual(len(oversized_card), 940)
+            self.assertLessEqual(len(oversized_card.encode("utf-16-le")) // 2, 940)
+
+    def test_metadata_thumbnail_accepts_only_validated_public_https_urls(self):
+        with _loaded_plugin() as plugin:
+            info = {
+                "title": "Preview",
+                "ext": "mp4",
+                "thumbnail": "https://img.example.test/cover.jpg",
+            }
+            with patch.object(plugin, "_validate_public_url", return_value=(True, "")) as validate:
+                metadata = plugin._metadata_from_info(info, "https://example.test/video")
+            self.assertEqual(metadata["thumbnail"], info["thumbnail"])
+            validate.assert_called_once_with(info["thumbnail"])
+
+            for invalid_thumbnail in (
+                "http://127.0.0.1/private.jpg",
+                " https://img.example.test/cover.jpg",
+                "https://img.example.test/cover .jpg",
+            ):
+                info["thumbnail"] = invalid_thumbnail
+                with patch.object(plugin, "_validate_public_url") as validate:
+                    metadata = plugin._metadata_from_info(info, "https://example.test/video")
+                self.assertIsNone(metadata["thumbnail"])
+                validate.assert_not_called()
+
+            info.pop("thumbnail", None)
+            info["thumbnails"] = [
+                {"url": "https://img.example.test/small.jpg", "width": 160, "height": 90},
+                {"url": "https://img.example.test/large.jpg", "width": 1280, "height": 720},
+            ]
+            with patch.object(plugin, "_validate_public_url", return_value=(True, "")) as validate:
+                metadata = plugin._metadata_from_info(info, "https://example.test/video")
+            self.assertEqual(metadata["thumbnail"], "https://img.example.test/large.jpg")
+            validate.assert_called_once_with(metadata["thumbnail"])
 
     async def test_inspection_uses_a_bounded_slot_and_releases_it_once(self):
         with _loaded_plugin() as plugin:
@@ -405,6 +478,53 @@ class MediaDownloaderTests(unittest.IsolatedAsyncioTestCase):
                 await asyncio.sleep(0)
             self.assertEqual(info["title"], "Sample title")
             self.assertEqual(plugin._semaphore()._value, plugin._MAX_CONCURRENT_DOWNLOADS)
+
+    async def test_inspection_failures_show_actionable_safe_messages(self):
+        with _loaded_plugin() as plugin:
+            cases = (
+                (
+                    RuntimeError("Private video. Sign in to view."),
+                    "This link may be private or require sign-in. I can inspect public media links only.",
+                ),
+                (
+                    RuntimeError("HTTP Error 404: Not Found"),
+                    "This media appears to be unavailable or removed. Check the link and try again.",
+                ),
+                (
+                    RuntimeError("Unsupported URL: example"),
+                    "This site or link format isn't supported. Try a public media page URL.",
+                ),
+                (
+                    RuntimeError("HTTP Error 429: Too Many Requests"),
+                    "The site is temporarily limiting or unavailable. Wait a little and try again.",
+                ),
+                (
+                    RuntimeError("temporary extractor failure <secret>"),
+                    "I couldn't read this link's media details. It may be private, unsupported, or temporarily unavailable.",
+                ),
+            )
+            for error, expected in cases:
+                with self.subTest(error=str(error)):
+                    self.assertEqual(plugin._inspection_error_message(error), expected)
+
+            status = _FakeMessage(["status"])
+            with patch.object(
+                plugin,
+                "rich_card",
+                side_effect=lambda title, body, emoji=None: f"{emoji} {title}\n{body}",
+            ), patch.object(
+                plugin, "_validate_public_url", return_value=(True, "")
+            ), patch.object(
+                plugin,
+                "_inspect_media_sync",
+                side_effect=RuntimeError("temporary extractor failure <secret>"),
+            ):
+                result = await plugin._inspect_request("https://example.org/video", status)
+            self.assertIsNone(result)
+            visible_error = html.unescape(status.edits[-1][0])
+            self.assertIn("⚠️ Media downloader", visible_error)
+            self.assertIn(cases[-1][1], visible_error)
+            self.assertNotIn("<secret>", visible_error)
 
     async def test_preview_offers_quality_choices_and_only_requester_can_select(self):
         with _loaded_plugin() as plugin:
@@ -443,6 +563,44 @@ class MediaDownloaderTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(download.await_args.args[3]["quality"], "720")
             self.assertNotIn(token, plugin._WIZARDS)
             plugin._BUSY.clear()
+
+    async def test_thumbnail_preview_is_rich_and_attaches_keyboard_after_session_setup(self):
+        with _loaded_plugin() as plugin:
+            client = _FakeClient()
+            message = _FakeMessage(["download", "https://example.org/video"])
+            preview = _FakeMessage(["preview"])
+            preview.chat = message.chat
+            preview.id = 91
+            metadata = {**_sample_metadata(), "thumbnail": "https://img.example/cover.jpg"}
+            settings = await plugin._get_user_settings((-10042, 42))
+            selection = {
+                "kind": "video",
+                "quality": "best",
+                "container": "original",
+                "include_metadata": True,
+                "settings": settings,
+            }
+            with patch.object(
+                plugin, "_inspect_request", new_callable=AsyncMock, return_value=metadata
+            ), patch.object(
+                plugin, "reply_media_panel", new_callable=AsyncMock, return_value=preview
+            ) as media_panel:
+                await plugin._start_download_request(
+                    client, message, "https://example.org/video", selection, (-10042, 42), show_wizard=True
+                )
+
+            args, kwargs = media_panel.await_args
+            self.assertIs(args[0], message)
+            self.assertEqual(args[1], metadata["thumbnail"])
+            self.assertIn("Sample title", args[2])
+            self.assertEqual(kwargs["media_type"], "photo")
+            self.assertNotIn("reply_markup", kwargs)
+            token = plugin._WIZARD_BY_KEY[(-10042, 42)]
+            session = plugin._WIZARDS[token]
+            self.assertIs(session["message"], preview)
+            self.assertEqual(session["message_id"], preview.id)
+            self.assertIsNotNone(preview.reply_markup)
+            self.assertIn("Thumbnail and details are ready below", message.edits[-1][0])
 
     async def test_new_preview_replaces_the_requesters_previous_wizard(self):
         with _loaded_plugin() as plugin:
@@ -569,10 +727,22 @@ class MediaDownloaderTests(unittest.IsolatedAsyncioTestCase):
                 }
             )
             self.assertIn("50%", summary)
+            self.assertIn("██████", summary)
+            self.assertIn("<code>", summary)
             self.assertIn("5.0 MiB", summary)
             self.assertIn("1.0 MiB/s", summary)
             self.assertIn("12s left", summary)
             self.assertIn("0.0 MiB", plugin._progress_summary({"downloaded_bytes": "bad"}))
+            extreme = plugin._progress_summary(
+                {
+                    "downloaded_bytes": 10**300,
+                    "total_bytes": 1,
+                    "speed": float("inf"),
+                    "eta": float("inf"),
+                }
+            )
+            self.assertIn("100%", extreme)
+            self.assertNotIn("inf", extreme)
 
     async def test_progress_events_update_status_while_download_is_active(self):
         with _loaded_plugin() as plugin:
@@ -677,6 +847,8 @@ class MediaDownloaderTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(client.videos[0]["supports_streaming"])
             self.assertFalse(uploaded_path.exists(), "temporary media should be removed after sending")
             self.assertIn("Prepared media", client.videos[0]["caption"])
+            self.assertTrue(any("Upload · Step 3/3" in edit[0] for edit in message.edits))
+            self.assertIn("Download complete", message.edits[-1][0])
             self.assertFalse(plugin._BUSY)
 
     async def test_non_mp4_video_uses_document_and_bad_video_request_falls_back(self):
@@ -686,9 +858,10 @@ class MediaDownloaderTests(unittest.IsolatedAsyncioTestCase):
             mkv_path.write_bytes(b"video")
             client = _FakeClient()
 
-            await plugin._send_downloaded_media(
+            delivery = await plugin._send_downloaded_media(
                 client, message, mkv_path, "clip.mkv", "caption", "video"
             )
+            self.assertEqual(delivery, "document")
             self.assertEqual(client.video_attempts, 0)
             self.assertEqual(client.documents[0]["document"], str(mkv_path))
 
@@ -696,9 +869,10 @@ class MediaDownloaderTests(unittest.IsolatedAsyncioTestCase):
             mp4_path.write_bytes(b"video")
             fallback_client = _FakeClient()
             fallback_client.video_error = plugin.BadRequest("Unsupported video")
-            await plugin._send_downloaded_media(
+            delivery = await plugin._send_downloaded_media(
                 fallback_client, message, mp4_path, "rejected.mp4", "caption", "video"
             )
+            self.assertEqual(delivery, "document")
             self.assertEqual(fallback_client.video_attempts, 1)
             self.assertEqual(fallback_client.videos, [])
             self.assertEqual(fallback_client.documents[0]["document"], str(mp4_path))

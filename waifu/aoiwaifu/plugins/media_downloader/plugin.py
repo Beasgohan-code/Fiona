@@ -5,6 +5,7 @@ import asyncio
 import html
 import ipaddress
 import logging
+import math
 import os
 import re
 import secrets
@@ -20,7 +21,13 @@ from pyrogram import Client, filters
 from pyrogram.errors import BadRequest
 from pyrogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 
-from aoiwaifu.unit.rich_ui import edit_panel, premium_button, reply_panel, rich_card
+from aoiwaifu.unit.rich_ui import (
+    edit_panel,
+    premium_button,
+    reply_media_panel,
+    reply_panel,
+    rich_card,
+)
 from fiona_shared.replies import fetch_replied_message
 
 logger = logging.getLogger(__name__)
@@ -207,6 +214,59 @@ def _safe_number(value) -> int | None:
     return number if number >= 0 else None
 
 
+def _thumbnail_from_info(info: dict) -> str | None:
+    """Choose a validated public HTTPS thumbnail for the preview card."""
+    candidates = []
+    direct = info.get("thumbnail")
+    if isinstance(direct, str):
+        candidates.append(direct)
+
+    ranked = []
+    thumbnails = info.get("thumbnails")
+    if isinstance(thumbnails, (list, tuple)):
+        for item in thumbnails[:20]:
+            if not isinstance(item, dict) or not isinstance(item.get("url"), str):
+                continue
+            preference = _safe_number(item.get("preference")) or 0
+            width = _safe_number(item.get("width")) or 0
+            height = _safe_number(item.get("height")) or 0
+            ranked.append((preference, width * height, item["url"]))
+    ranked.sort(reverse=True)
+    candidates.extend(url for _preference, _area, url in ranked)
+
+    seen = set()
+    checked = 0
+    for thumbnail in candidates:
+        if thumbnail in seen:
+            continue
+        seen.add(thumbnail)
+        if not thumbnail or len(thumbnail) > _MAX_URL_CHARS:
+            continue
+        if any(
+            char.isspace() or ord(char) < 32 or 0x7F <= ord(char) <= 0x9F
+            for char in thumbnail
+        ):
+            continue
+        try:
+            parsed = urlsplit(thumbnail)
+        except ValueError:
+            continue
+        if (
+            parsed.scheme.casefold() != "https"
+            or not parsed.hostname
+            or parsed.username is not None
+            or parsed.password is not None
+        ):
+            continue
+        valid, _reason = _validate_public_url(thumbnail)
+        checked += 1
+        if valid:
+            return thumbnail
+        if checked >= 4:
+            break
+    return None
+
+
 def _metadata_from_info(info: dict, url: str) -> dict:
     """Keep only bounded, display-safe metadata and available video heights."""
     formats = info.get("formats") or []
@@ -277,6 +337,7 @@ def _metadata_from_info(info: dict, url: str) -> dict:
         "upload_date": upload_date,
         "description": description,
         "source_host": source_host[:120],
+        "thumbnail": _thumbnail_from_info(info),
         "media_kind": media_kind,
         "available_heights": sorted(heights, reverse=True),
     }
@@ -479,63 +540,126 @@ def _size_label(size) -> str | None:
 
 
 def _metadata_card(metadata: dict, settings: dict) -> str:
-    """Show a compact, escaped metadata preview before the user picks a format."""
-    fields = [f"<b>{html.escape(_clean_title(metadata.get('title')))}</b>"]
+    """Build a bounded, rich preview caption that also fits Telegram photos."""
+    title_limit = 100
+    fields = [f"<b>{html.escape(_clean_title(metadata.get('title'), title_limit))}</b>"]
+    optional_fields = []
+
     if metadata.get("uploader"):
-        fields.append(f"👤 {html.escape(_clean_title(metadata['uploader'], 80))}")
+        fields.append(f"👤 {html.escape(_clean_title(metadata['uploader'], 52))}")
     duration = _format_duration(metadata.get("duration"))
     if duration:
-        fields.append(f"⏱ Duration · <code>{duration}</code>")
-    width, height = metadata.get("width"), metadata.get("height")
-    if width and height:
-        fields.append(f"📐 Resolution · <code>{int(width)}×{int(height)}</code>")
-    elif metadata.get("available_heights"):
-        fields.append(f"📐 Up to · <code>{max(metadata['available_heights'])}p</code>")
-    if metadata.get("fps"):
-        fields.append(f"🎞 Frame rate · <code>{int(metadata['fps'])} fps</code>")
-    codecs = [metadata.get("video_codec"), metadata.get("audio_codec")]
-    codecs = [html.escape(str(codec)) for codec in codecs if codec]
+        fields.append(f"⏱ <code>{duration}</code>")
+
+    width = _safe_number(metadata.get("width"))
+    height = _safe_number(metadata.get("height"))
+    if width and height and width <= 16384 and height <= 16384:
+        fields.append(f"📐 <code>{width}×{height}</code>")
+    else:
+        heights = [
+            value
+            for value in (_safe_number(item) for item in metadata.get("available_heights") or ())
+            if value and value <= 16384
+        ]
+        if heights:
+            fields.append(f"📐 Up to <code>{max(heights)}p</code>")
+
+    fps = _safe_number(metadata.get("fps"))
+    if fps:
+        fields.append(f"🎞 <code>{fps} fps</code>")
+    codecs = [
+        html.escape(_clean_title(metadata.get(key), 24))
+        for key in ("video_codec", "audio_codec")
+        if metadata.get(key)
+    ]
     if codecs:
-        fields.append(f"🧩 Codec · <code>{' · '.join(codecs)}</code>")
-    format_detail = html.escape(_clean_title(metadata["format"], 70)) if metadata.get("format") else ""
-    if metadata.get("format_id"):
-        format_detail += f" · <code>{html.escape(str(metadata['format_id']))}</code>"
-    fields.append(
-        f"📦 Source · <code>{html.escape(str(metadata.get('ext') or 'unknown'))}</code>"
-        + (f" · {format_detail}" if format_detail else "")
-    )
+        fields.append(f"🧩 <code>{' · '.join(codecs)}</code>")
+
+    format_parts = [html.escape(_clean_title(metadata.get("ext") or "source", 12).upper())]
+    format_detail = _clean_title(metadata.get("format"), 48) if metadata.get("format") else ""
+    format_id = _clean_title(metadata.get("format_id"), 20) if metadata.get("format_id") else ""
+    if format_detail:
+        format_parts.append(html.escape(format_detail))
+    source_format = f"<code>{' · '.join(format_parts)}</code>"
+    if format_id:
+        source_format += f" · <code>{html.escape(format_id)}</code>"
+    fields.append(f"📦 {source_format}")
+
     size = _size_label(metadata.get("filesize"))
     if size:
-        fields.append(f"💾 Approx. size · <code>{size}</code>")
+        fields.append(f"💾 Approx. <code>{size}</code>")
     views = _safe_number(metadata.get("view_count"))
     if views is not None:
-        fields.append(f"👁 Views · <code>{views:,}</code>")
+        optional_fields.append(f"👁 <code>{views:,} views</code>")
     likes = _safe_number(metadata.get("like_count"))
     if likes is not None:
-        fields.append(f"👍 Likes · <code>{likes:,}</code>")
+        optional_fields.append(f"👍 <code>{likes:,} likes</code>")
     if metadata.get("language"):
-        fields.append(f"🌐 Language · <code>{html.escape(str(metadata['language']))}</code>")
+        optional_fields.append(
+            f"🌐 <code>{html.escape(_clean_title(metadata['language'], 24))}</code>"
+        )
     upload_date = str(metadata.get("upload_date") or "")
     if len(upload_date) == 8 and upload_date.isdigit():
-        fields.append(f"📅 Uploaded · <code>{upload_date[:4]}-{upload_date[4:6]}-{upload_date[6:]}</code>")
+        optional_fields.append(
+            f"📅 <code>{upload_date[:4]}-{upload_date[4:6]}-{upload_date[6:]}</code>"
+        )
     if metadata.get("source_host"):
-        fields.append(f"🔗 Site · <code>{html.escape(str(metadata['source_host']))}</code>")
+        optional_fields.append(
+            f"🔗 <code>{html.escape(_clean_title(metadata['source_host'], 52))}</code>"
+        )
     if metadata.get("description"):
-        description = html.escape(_clean_title(metadata["description"], 240))
-        fields.append(f"📝 {description}")
-    media_type = str(metadata.get("media_kind") or "video").title()
-    default_type = settings.get("media_type", _DEFAULT_SETTINGS["media_type"])
-    default = (
-        f"Saved default · {html.escape(str(default_type).title())}"
-        f" · {html.escape(str(settings.get('quality', 'best')).upper())}"
-        f" · {html.escape(str(settings.get('container', 'original')).upper())}"
+        optional_fields.append(
+            f"📝 {html.escape(_clean_title(metadata['description'], 100))}"
+        )
+    fields.extend(optional_fields)
+
+    quality = str(settings.get("quality", "best")).casefold()
+    quality_label = "Best" if quality == "best" else f"{html.escape(quality)}p"
+    container_value = str(settings.get("container", "original")).upper()
+    container = "Source" if container_value == "ORIGINAL" else html.escape(container_value)
+    raw_media_type = str(metadata.get("media_kind") or "video").casefold()
+    media_type = html.escape(raw_media_type.title())
+    if raw_media_type == "image":
+        prompt = "Download the original image below."
+    elif raw_media_type == "audio":
+        prompt = "Choose an audio format below."
+    else:
+        prompt = "Choose a video quality or audio format below."
+    default_type = html.escape(
+        str(settings.get("media_type", _DEFAULT_SETTINGS["media_type"])).title()
     )
-    body = (
-        "<blockquote>" + "\n".join(fields) + "</blockquote>\n"
-        f"<i>Detected media · {html.escape(media_type)} · {default}</i>\n"
-        "<i>Choose a file type and quality below. One item only; max 45 MiB.</i>"
+    fields.append(
+        f"⚙️ Default · <code>{default_type} · {quality_label} · {container}</code>"
     )
-    return rich_card("Media preview", body, "🎞️")
+
+    def render() -> str:
+        body = (
+            "<blockquote>" + "\n".join(fields) + "</blockquote>\n"
+            f"<i>Detected · {media_type} · max 45 MiB</i>\n"
+            f"<i>{html.escape(prompt)}</i>"
+        )
+        return rich_card("Media preview", body, "🎞️")
+
+    def exceeds_photo_caption_limit(value: str) -> bool:
+        # Telegram measures media captions in UTF-16 units; count the markup too
+        # so the native fallback stays safely below its 1024-unit ceiling.
+        units = len(value.encode("utf-16-le", errors="replace")) // 2
+        return units > 940
+
+    card = render()
+    while exceeds_photo_caption_limit(card) and optional_fields:
+        fields.remove(optional_fields.pop())
+        card = render()
+    # Unusually verbose or malformed source metadata can still make core
+    # fields enormous; trim less essential rows before shrinking the title.
+    while exceeds_photo_caption_limit(card) and len(fields) > 2:
+        fields.pop(-2)  # Keep the title and the saved output defaults.
+        card = render()
+    while exceeds_photo_caption_limit(card) and title_limit > 20:
+        title_limit = max(20, title_limit // 2)
+        fields[0] = f"<b>{html.escape(_clean_title(metadata.get('title'), title_limit))}</b>"
+        card = render()
+    return card
 
 
 def _quality_choices(metadata: dict) -> list[str]:
@@ -600,29 +724,51 @@ def _wizard_keyboard(token: str, metadata: dict, settings: dict) -> InlineKeyboa
     return InlineKeyboardMarkup(rows)
 
 
+def _progress_bar(percent: int, width: int = 12) -> str:
+    """Build a compact visual meter from a clamped percentage."""
+    percent = min(100, max(0, int(percent)))
+    width = min(24, max(6, int(width)))
+    filled = min(width, max(0, round(percent * width / 100)))
+    return "█" * filled + "░" * (width - filled)
+
+
 def _progress_summary(progress: dict) -> str:
-    """Build a concise, safe progress line from numeric yt-dlp counters."""
+    """Build a safe, multi-line progress card from numeric yt-dlp counters."""
     if str(progress.get("status") or "").casefold() == "finished":
-        return "Download complete; preparing the file for upload…"
+        return "Download complete · preparing your file for Telegram…"
+
     downloaded = _safe_number(progress.get("downloaded_bytes")) or 0
     total = _safe_number(progress.get("total_bytes") or progress.get("total_bytes_estimate")) or 0
-    line = f"Downloading · {downloaded / (1024 * 1024):.1f} MiB"
+    downloaded_label = f"{downloaded / (1024 * 1024):.1f} MiB"
     if total:
-        percent = min(100, max(0, int(downloaded * 100 / total)))
-        line += f" of {total / (1024 * 1024):.1f} MiB ({percent}%)"
+        percent = min(100, max(0, (downloaded * 100) // total))
+        total_label = f"{total / (1024 * 1024):.1f} MiB"
+        lines = [
+            f"Downloading · {percent}%",
+            f"<code>{_progress_bar(percent)}</code>",
+            f"{downloaded_label} / {total_label}",
+        ]
+    else:
+        lines = [f"Downloading · {downloaded_label} received"]
+
     try:
         speed = float(progress.get("speed") or 0)
     except (TypeError, ValueError, OverflowError):
-        speed = 0
-    if speed > 0:
-        line += f" · {speed / (1024 * 1024):.1f} MiB/s"
+        speed = 0.0
+    if not math.isfinite(speed) or speed <= 0:
+        speed = 0.0
+    details = []
+    if speed:
+        details.append(f"{speed / (1024 * 1024):.1f} MiB/s")
     try:
         eta = int(float(progress.get("eta") or 0))
     except (TypeError, ValueError, OverflowError):
         eta = 0
     if eta > 0:
-        line += f" · about {eta}s left"
-    return line
+        details.append(f"{eta}s left")
+    if details:
+        lines.append(" · ".join(details))
+    return "\n".join(lines)
 
 
 def _publish_progress(queue: asyncio.Queue, progress: dict) -> None:
@@ -664,7 +810,7 @@ async def _wait_for_download(worker: asyncio.Task, queue: asyncio.Queue, status)
                 if finished or now - last_edit >= 4:
                     await _update_status(
                         status,
-                        rich_card("Media downloader", html.escape(_progress_summary(progress)), "📥"),
+                        rich_card("Download · Step 2/3", _progress_summary(progress), "📥"),
                     )
                     last_edit = now
                 continue
@@ -672,7 +818,11 @@ async def _wait_for_download(worker: asyncio.Task, queue: asyncio.Queue, status)
             if now - last_edit >= 15:
                 await _update_status(
                     status,
-                    rich_card("Media downloader", "The source is still preparing your file…", "📥"),
+                    rich_card(
+                        "Download · Step 2/3",
+                        "The source is preparing your media. Progress will appear here…",
+                        "📥",
+                    ),
                 )
                 last_edit = now
         return await asyncio.shield(worker)
@@ -961,13 +1111,68 @@ def _defer_workspace_cleanup(
     worker.add_done_callback(cleanup)
 
 
-async def _update_status(status, text: str, reply_markup=None) -> None:
+async def _update_status(status, text: str, reply_markup=None) -> bool:
     if status is None:
-        return
+        return False
     try:
-        await edit_panel(status, text, reply_markup=reply_markup)
+        return bool(await edit_panel(status, text, reply_markup=reply_markup))
     except Exception:
-        pass
+        return False
+
+
+def _inspection_error_message(exc: Exception) -> str:
+    """Map extractor failures to useful, safe next steps without leaking internals."""
+    detail = str(exc).casefold()[:1000]
+    if any(
+        token in detail
+        for token in (
+            "private",
+            "sign in",
+            "sign-in",
+            "log in",
+            "login",
+            "authentication",
+            "members-only",
+            "members only",
+            "age-restricted",
+            "age restricted",
+            "http error 401",
+            "http error 403",
+            "forbidden",
+        )
+    ):
+        return "This link may be private or require sign-in. I can inspect public media links only."
+    if any(
+        token in detail
+        for token in ("429", "too many requests", "rate limit", "503", "service unavailable")
+    ):
+        return "The site is temporarily limiting or unavailable. Wait a little and try again."
+    if any(
+        token in detail
+        for token in (
+            "404",
+            "not found",
+            "removed",
+            "no longer available",
+            "does not exist",
+            "video unavailable",
+        )
+    ):
+        return "This media appears to be unavailable or removed. Check the link and try again."
+    if any(
+        token in detail
+        for token in (
+            "unsupported url",
+            "unsupported site",
+            "no suitable extractor",
+            "no video formats found",
+            "no formats found",
+            "not supported",
+            "unsupported",
+        )
+    ):
+        return "This site or link format isn't supported. Try a public media page URL."
+    return "I couldn't read this link's media details. It may be private, unsupported, or temporarily unavailable."
 
 
 async def _inspect_request(url: str, status):
@@ -1015,7 +1220,11 @@ async def _inspect_request(url: str, status):
         logger.warning("Media inspection failed (%s)", type(exc).__name__)
         await _update_status(
             status,
-            rich_card("Media downloader", "I couldn't read this link's media details. It may be private, unsupported, or temporarily unavailable.", "⚠️"),
+            rich_card(
+                "Media downloader",
+                html.escape(_inspection_error_message(exc)),
+                "⚠️",
+            ),
         )
         return None
     finally:
@@ -1031,7 +1240,7 @@ async def _send_downloaded_media(
     filename: str,
     caption: str,
     kind: str,
-) -> None:
+) -> str:
     """Send MP4 video as a playable message, falling back to a document."""
     chat_id = message.chat.id
     reply_to_message_id = getattr(message, "id", None)
@@ -1045,7 +1254,7 @@ async def _send_downloaded_media(
                 supports_streaming=True,
                 reply_to_message_id=reply_to_message_id,
             )
-            return
+            return "video"
         except BadRequest as exc:
             logger.info(
                 "Telegram rejected a video upload; retrying as a document (%s)",
@@ -1060,6 +1269,7 @@ async def _send_downloaded_media(
         parse_mode="html",
         reply_to_message_id=reply_to_message_id,
     )
+    return "document"
 
 
 async def _download_and_send(
@@ -1108,12 +1318,20 @@ async def _download_and_send(
         if status is None:
             status = await reply_panel(
                 message,
-                rich_card("Media downloader", "Rechecking the public link and preparing a private download workspace…", "📥"),
+                rich_card(
+                    "Download · Step 2/3",
+                    "Rechecking the public link and preparing a private workspace…",
+                    "📥",
+                ),
             )
         else:
             await _update_status(
                 status,
-                rich_card("Media downloader", "Preparing your selected format in a private workspace…", "📥"),
+                rich_card(
+                    "Download · Step 2/3",
+                    "Preparing your selected format in a private workspace…",
+                    "📥",
+                ),
             )
 
         try:
@@ -1166,7 +1384,29 @@ async def _download_and_send(
             selection["include_metadata"],
         )
         filename = re.sub(r"[^A-Za-z0-9._-]+", "_", media_path.name)[:120] or "media.bin"
-        await _send_downloaded_media(
+        kind_label = html.escape(str(selection["kind"]).title())
+        quality = str(selection["quality"] or "best").casefold()
+        quality_label = "Best" if quality == "best" else f"{html.escape(quality)}p"
+        container = str(selection["container"] or "original").upper()
+        container_label = "Source" if container == "ORIGINAL" else html.escape(container)
+        size_label = _size_label(size) or "Unknown size"
+        expected_delivery = (
+            "a playable video"
+            if selection["kind"] == "video" and media_path.suffix.casefold() == ".mp4"
+            else "a downloadable file"
+        )
+        await _update_status(
+            status,
+            rich_card(
+                "Upload · Step 3/3",
+                "<blockquote>"
+                f"✅ Download prepared · <code>{html.escape(size_label)}</code>\n"
+                f"📦 {kind_label} · {quality_label} · {container_label}\n"
+                f"📤 Sending as {expected_delivery}…</blockquote>",
+                "📤",
+            ),
+        )
+        delivery = await _send_downloaded_media(
             client,
             message,
             media_path,
@@ -1174,9 +1414,18 @@ async def _download_and_send(
             caption,
             selection["kind"],
         )
+        delivery_label = "Telegram video" if delivery == "video" else "document"
+        result = (
+            "<blockquote>"
+            f"<b>{html.escape(filename)}</b>\n"
+            f"📦 <code>{html.escape(size_label)}</code> · {kind_label}\n"
+            f"⚙️ {quality_label} · {container_label}\n"
+            f"📤 Sent as <b>{delivery_label}</b></blockquote>\n"
+            "<i>Temporary workspace cleaned up.</i>"
+        )
         await _update_status(
             status,
-            rich_card("Media downloader", "Your file is ready above. The temporary download was removed.", "✅"),
+            rich_card("Download complete", result, "✅"),
         )
     except asyncio.CancelledError:
         cancel_event.set()
@@ -1250,7 +1499,11 @@ async def _start_download_request(
     try:
         status = await reply_panel(
             message,
-            rich_card("Media downloader", "Checking the public link and inspecting media details…", "🔎"),
+            rich_card(
+                "Download · Step 1/3",
+                "Verifying your link and loading the media preview…",
+                "🔎",
+            ),
         )
         metadata = await _inspect_request(url, status)
         if metadata is None:
@@ -1268,20 +1521,71 @@ async def _start_download_request(
                         rich_card("Media preview", "Replaced by a newer download request.", "ℹ️"),
                     )
             _WIZARD_BY_KEY[key] = token
-            _WIZARDS[token] = {
+            settings = selection.get("settings", _DEFAULT_SETTINGS)
+            preview_caption = _metadata_card(metadata, settings)
+            preview_markup = _wizard_keyboard(token, metadata, settings)
+            preview_message = None
+            thumbnail = metadata.get("thumbnail")
+            if thumbnail:
+                try:
+                    preview_message = await reply_media_panel(
+                        message,
+                        thumbnail,
+                        preview_caption,
+                        media_type="photo",
+                    )
+                except Exception as exc:
+                    logger.info(
+                        "Media thumbnail preview unavailable (%s)",
+                        type(exc).__name__,
+                    )
+                    preview_message = None
+                if not getattr(preview_message, "id", None):
+                    preview_message = None
+
+            wizard_message = preview_message or status
+            session = {
                 "chat_id": int(message.chat.id),
                 "user_id": int(message.from_user.id),
-                "message_id": int(getattr(status, "id", 0) or 0),
-                "message": status,
+                "message_id": int(getattr(wizard_message, "id", 0) or 0),
+                "message": wizard_message,
                 "url": url,
                 "metadata": metadata,
                 "selection": resolved,
             }
-            await _update_status(
-                status,
-                _metadata_card(metadata, selection.get("settings", _DEFAULT_SETTINGS)),
-                reply_markup=_wizard_keyboard(token, metadata, selection.get("settings", _DEFAULT_SETTINGS)),
-            )
+            _WIZARDS[token] = session
+
+            if preview_message is not None:
+                await _update_status(
+                    status,
+                    rich_card(
+                        "Media downloader",
+                        "Thumbnail and details are ready below. Choose a format on the preview card.",
+                        "🎞️",
+                    ),
+                )
+                updated = await _update_status(
+                    preview_message,
+                    preview_caption,
+                    reply_markup=preview_markup,
+                )
+                if not updated:
+                    fallback_message = await reply_panel(
+                        message,
+                        preview_caption,
+                        reply_markup=preview_markup,
+                    )
+                    if fallback_message is not None:
+                        session["message"] = fallback_message
+                        session["message_id"] = int(
+                            getattr(fallback_message, "id", 0) or 0
+                        )
+            else:
+                await _update_status(
+                    status,
+                    preview_caption,
+                    reply_markup=preview_markup,
+                )
             return
 
         download_started = True
