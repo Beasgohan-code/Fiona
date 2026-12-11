@@ -60,7 +60,7 @@ def private_panel(_, BOT_USERNAME, OWNER: Union[bool, int] = None):
         rows += rich_button_row(*dev_repo)
     # Row 5: Commands
     rows += rich_button_row(
-        rich_button(_["S_B_8"], callback_data="settings_back_helper", style="primary", emoji="GRID"),
+        rich_button(_["S_B_8"], callback_data="settings_back_helper", style="success", emoji="GRID"),
     )
     return rows
 
@@ -82,5 +82,5 @@ def help_back_markup(_):
 
 def private_help_panel(_):
     return rich_button_row(
-        rich_url_button(_["S_B_1"], f"https://t.me/{app.username}?start=help", style="primary", emoji="GRID"),
+        rich_url_button(_["S_B_1"], f"https://t.me/{app.username}?start=help", style="success", emoji="GRID"),
     )

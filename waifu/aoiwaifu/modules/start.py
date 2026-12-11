@@ -146,7 +146,7 @@ async def generate_start_message(client, message, lang: str = None):
         buttons.append(links)
     buttons.append(
         [
-            premium_button(t("btn_help_commands", lang), emoji="HELP_SUPPORT", style="PRIMARY", callback_data="open_help"),
+            premium_button(t("btn_help_commands", lang), emoji="HELP_SUPPORT", style="SUCCESS", callback_data="open_help"),
             premium_button(f"{t('btn_language', lang)} ({get_lang_label(lang)})", emoji="GLOBE_LANG", style="PRIMARY", callback_data="open_dm_lang"),
         ]
     )
@@ -186,7 +186,7 @@ async def generate_group_start_message(client, message=None, lang: str = None):
             premium_button(
                 t("btn_help_commands", lang),
                 emoji="HELP_SUPPORT",
-                style="PRIMARY",
+                style="SUCCESS",
                 callback_data="grouphelp:open",
             ),
             premium_button(
@@ -429,7 +429,7 @@ def find_help_modules(lang: str = DEFAULT_LANG):
             premium_button(
                 button_name,
                 emoji=HELP_MODULE_EMOJIS.get(module_name, "INFO"),
-                style="PRIMARY",
+                style="SUCCESS",
                 callback_data=f"waifuhelp:{module_name}",
             )
         )
