@@ -14,7 +14,7 @@ from pyrogram.enums import ChatType
 from AoiMusic.misc import SUDOERS
 
 
-from AoiMusic.utils.database import get_lang, is_maintenance
+from AoiMusic.utils.database import get_lang, is_maintenance_active
 from AoiMusic.utils.premium import normalize_text
 
 import logging
@@ -153,16 +153,14 @@ def command(
             _ = get_string("en")
 
         try:
-            maintenance = await is_maintenance()
+            maintenance_active = await is_maintenance_active()
         except Exception as exc:
-            # Unknown is NOT maintenance. A dead database previously reported
-            # False here, which locked every non-sudoer (and an empty
-            # SUDOERS set locks the owner too) into silence — the exact
-            # failure mode this guard exists to prevent. Only the on_off=1
-            # doc means the bot really is in maintenance.
-            LOGGER.warning("command(): is_maintenance failed (%s); treating as not under maintenance", exc)
-            maintenance = True
-        if not maintenance:
+            # Unknown is not permission to lock everyone out. The state helper
+            # normally handles Mongo outages; keep this guard fail-open if an
+            # unexpected failure escapes it.
+            LOGGER.warning("command(): maintenance check failed (%s); allowing command", exc)
+            maintenance_active = False
+        if maintenance_active:
             if (
                 message.from_user and message.from_user.id not in SUDOERS
             ) or not message.from_user:

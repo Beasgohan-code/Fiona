@@ -217,7 +217,7 @@ _SELFTEST_KEY_ROWS = (
     ("start_cmds", "START_COMMAND (en)"),
     ("me_username", "Bot username"),
     ("lang_of_owner", "Owner chat language"),
-    ("maintenance_mode", "Maintenance mode"),
+    ("maintenance_mode", "Maintenance mode (ON restricts commands)"),
     ("music_plugins_loaded", "Music plugins loaded"),
     ("collection_plugins_loaded", "Collection plugins loaded"),
     ("uptime_seconds", "Uptime (seconds)"),
@@ -225,6 +225,13 @@ _SELFTEST_KEY_ROWS = (
 )
 
 def _selftest_cell(key: str, value: Any) -> str:
+    if key == "maintenance_mode":
+        if value is True:
+            return '<span class="pill warn">ON · non-sudo commands restricted</span>'
+        if value is False:
+            return '<span class="pill ok">OFF</span>'
+        if value == "unknown":
+            return '<span class="pill warn">unknown</span>'
     if value is True:
         return '<span class="pill ok">pass</span>'
     if value is False:
@@ -274,6 +281,7 @@ def _selftest_html(snapshot: dict[str, Any]) -> str:
   .pill {{ border-radius: 6px; padding: 2px 10px; font-size: 12px; font-weight: 700; }}
   .pill.ok {{ color: #34d399; background: #052e1a; }}
   .pill.bad {{ color: #f87171; background: #2d0a0a; }}
+  .pill.warn {{ color: #fbbf24; background: #2a1a05; }}
   details {{ margin-top: 18px; background: #131826; border: 1px solid #232a3d; border-radius: 12px; }}
   summary {{ cursor: pointer; padding: 12px 14px; color: #9aa4bf; font-size: 13px; }}
   pre {{ margin: 0; padding: 14px; overflow: auto; font-size: 12px; color: #c9d4ff; }}
@@ -295,7 +303,7 @@ def _selftest_html(snapshot: dict[str, Any]) -> str:
     <summary>Full JSON payload</summary>
     <pre>{raw_json}</pre>
   </details>
-  <footer>Recorded at {recorded}. A healthy boot shows HEALTHY with all green pills; anything else means the deployed process cannot serve DM commands — check the <code>COLLECTION/MUSIC MODULES FAILED TO LOAD</code> lines first.</footer>
+  <footer>Recorded at {recorded}. A degraded command-routing probe can prevent DM commands from working; check failed probes and the <code>COLLECTION/MUSIC MODULES FAILED TO LOAD</code> lines. Maintenance ON is an intentional access gate, not a failed boot.</footer>
 </main>
 </body>
 </html>

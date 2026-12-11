@@ -141,6 +141,7 @@ class KeepAliveTests(unittest.TestCase):
                 "matched_str": True,
                 "start_plugin_handlers": True,
                 "dm_catchall_pass_through": True,
+                "maintenance_mode": False,
                 "handlers": 451,
                 "recorded_at": "2026-12-02T00:00:00+00:00",
             }
@@ -154,6 +155,7 @@ class KeepAliveTests(unittest.TestCase):
             self.assertIn("Boot self-test", body)
             self.assertIn("HEALTHY", body)
             self.assertIn("dm_catchall_pass_through", body)
+            self.assertIn(">OFF</span>", body)
 
             with urlopen(f"{base_url}/selftest?format=json", timeout=2) as response:
                 self.assertEqual(response.status, 200)
@@ -168,6 +170,22 @@ class KeepAliveTests(unittest.TestCase):
             with implementation._state_lock:
                 implementation._selftest_payload = previous
 
+    def test_maintenance_on_is_visible_but_does_not_degrade_boot_health(self):
+        implementation = keep_alive._IMPLEMENTATION
+        snapshot = {
+            "ok": True,
+            "matched": True,
+            "matched_str": True,
+            "start_plugin_handlers": True,
+            "dm_catchall_pass_through": True,
+            "maintenance_mode": True,
+        }
+        self.assertEqual(implementation._selftest_verdict(snapshot), ("ok", "HEALTHY"))
+        self.assertIn(
+            "ON · non-sudo commands restricted",
+            implementation._selftest_html(snapshot),
+        )
+
     def test_selftest_html_escapes_payload_and_flags_degraded(self):
         implementation = keep_alive._IMPLEMENTATION
         with implementation._state_lock:
@@ -177,6 +195,7 @@ class KeepAliveTests(unittest.TestCase):
                 "matched_str": False,
                 "start_plugin_handlers": False,
                 "dm_catchall_pass_through": "<script>alert(1)</script>",
+                "maintenance_mode": True,
                 "me_username": "<img onerror=x>",
                 "recorded_at": "2026-12-02T00:00:00+00:00",
             }
@@ -186,6 +205,7 @@ class KeepAliveTests(unittest.TestCase):
             with urlopen(f"{base_url}/selftest", timeout=2) as response:
                 body = response.read().decode("utf-8")
             self.assertIn("DEGRADED", body)
+            self.assertIn("ON · non-sudo commands restricted", body)
             self.assertNotIn("<script>alert(1)</script>", body)
             self.assertNotIn("<img onerror=x>", body)
         finally:

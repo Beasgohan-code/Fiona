@@ -61,9 +61,12 @@ class OwnerControlCenterTests(unittest.TestCase):
         self.assertNotIn("_restart_now()", prompt)
         self.assertIn("_confirm_card(key)", prompt)
 
-    def test_maintenance_toggle_semantics_are_not_inverted(self):
-        # Music DB: doc present == maintenance ON (sudo-only). Guard the pin.
-        self.assertIn("under_maintenance = not await is_maintenance()", self.source)
+    def test_maintenance_state_and_toggle_use_explicit_active_semantics(self):
+        # The owner page uses the explicit ON/OFF state; it must never expose
+        # the legacy inverse-valued is_maintenance compatibility helper.
+        self.assertIn("maintenance_active = await get_maintenance_state()", self.source)
+        self.assertIn("if await is_maintenance_active():", self.source)
+        self.assertNotIn("not await is_maintenance()", self.source)
 
     def test_restart_is_real_and_multi_platform_without_shell_interpolation(self):
         self.assertIn("os.execvpe(sys.executable", self.source)

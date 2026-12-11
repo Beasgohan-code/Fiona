@@ -327,6 +327,7 @@ async def run() -> None:
     runtime_started_at = time.monotonic()
     service_ready = False
     shutdown_trigger = None
+    shutdown_failures: list[str] = []
 
     async def shutdown_step(name, operation, timeout: float = 20) -> None:
         """Keep one cleanup failure from skipping the remaining shutdown steps."""
@@ -335,6 +336,7 @@ async def run() -> None:
             if inspect.isawaitable(result):
                 await asyncio.wait_for(result, timeout=timeout)
         except Exception as exc:
+            shutdown_failures.append(name)
             LOGGER("Nyxa").warning(
                 "Shutdown step '%s' failed (%s).", name, type(exc).__name__
             )
@@ -488,15 +490,17 @@ async def run() -> None:
 
             try:
                 _maint_fn = getattr(
-                    __import__("AoiMusic.utils.database", fromlist=["is_maintenance"]),
-                    "is_maintenance",
+                    __import__("AoiMusic.utils.database", fromlist=["get_maintenance_state"]),
+                    "get_maintenance_state",
                     None,
                 )
                 _maintenance = (
-                    bool(await asyncio.wait_for(_maint_fn(), timeout=10))
+                    await asyncio.wait_for(_maint_fn(), timeout=10)
                     if _maint_fn is not None
                     else "unavailable"
                 )
+                if _maintenance is None:
+                    _maintenance = "unknown"
             except Exception as _maint_exc:  # noqa: BLE001
                 _maintenance = f"error:{type(_maint_exc).__name__}"
 
@@ -578,6 +582,7 @@ async def run() -> None:
         )
         shutdown_trigger = await _wait_for_shutdown_signal(LOGGER("Nyxa"))
     finally:
+        shutdown_started_at = time.monotonic()
         set_ready(False)
         if service_ready:
             uptime = max(0, int(time.monotonic() - runtime_started_at))
@@ -642,6 +647,21 @@ async def run() -> None:
         except Exception as exc:
             LOGGER("Nyxa").debug(
                 "Music database cleanup unavailable (%s).", type(exc).__name__
+            )
+        shutdown_duration = max(0.0, time.monotonic() - shutdown_started_at)
+        if shutdown_failures:
+            LOGGER("Nyxa").warning(
+                "Shutdown cleanup finished with %d failed step(s) (trigger=%s, duration=%.1fs): %s",
+                len(shutdown_failures),
+                shutdown_trigger or "runtime exit",
+                shutdown_duration,
+                ", ".join(shutdown_failures),
+            )
+        else:
+            LOGGER("Nyxa").info(
+                "Shutdown cleanup completed (trigger=%s, duration=%.1fs).",
+                shutdown_trigger or "runtime exit",
+                shutdown_duration,
             )
 
 

@@ -127,13 +127,12 @@ async def _live_stats() -> list[tuple[str, str]]:
 
 async def _maintenance_state() -> str | None:
     try:
-        from AoiMusic.utils.database import is_maintenance
+        from AoiMusic.utils.database import get_maintenance_state
 
-        # NB: the music DB helper is counter-intuitive — is_maintenance() is
-        # True when no on_off doc exists (everyone allowed). Doc present =
-        # maintenance ON (sudo-only).
-        under_maintenance = not await is_maintenance()
-        return "<b>ON</b> 🔴 (sudo only)" if under_maintenance else "<b>OFF</b> 🟢"
+        maintenance_active = await get_maintenance_state()
+        if maintenance_active is None:
+            return "<code>unknown</code>"
+        return "<b>ON</b> 🔴 (sudo only)" if maintenance_active else "<b>OFF</b> 🟢"
     except Exception:
         return None
 
@@ -721,10 +720,9 @@ async def owner_risk_cancel(client: Client, callback_query: CallbackQuery):
 
 
 async def _toggle_maintenance() -> str:
-    from AoiMusic.utils.database import is_maintenance, maintenance_off, maintenance_on
+    from AoiMusic.utils.database import is_maintenance_active, maintenance_off, maintenance_on
 
-    under_maintenance = not await is_maintenance()
-    if under_maintenance:
+    if await is_maintenance_active():
         await maintenance_off()
         return "Maintenance turned OFF 🟢 (everyone can use the bot)"
     await maintenance_on()
