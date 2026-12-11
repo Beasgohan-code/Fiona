@@ -127,6 +127,20 @@ class KeepAliveTests(unittest.TestCase):
                 ("https://nyxa.example.test/live", "public"),
             )
 
+    def test_self_ping_prefers_configured_render_service_url(self):
+        implementation = keep_alive._IMPLEMENTATION
+        with patch.dict(
+            os.environ,
+            {
+                "KEEP_ALIVE_PING_URL": "https://fiona-x9ub.onrender.com",
+                "RENDER_EXTERNAL_URL": "https://another-service.onrender.com",
+            },
+        ):
+            self.assertEqual(
+                implementation._self_ping_target(10000),
+                ("https://fiona-x9ub.onrender.com/live", "public"),
+            )
+
     def test_self_ping_target_rejects_invalid_schemes_hosts_and_credentials(self):
         implementation = keep_alive._IMPLEMENTATION
         for target in (
@@ -323,6 +337,7 @@ class KeepAliveTests(unittest.TestCase):
         self.assertEqual(service["healthCheckPath"], "/health")
         self.assertEqual(service["plan"], "starter")
         self.assertEqual(env["KEEP_ALIVE_SELF_PING"], "true")
+        self.assertEqual(env["KEEP_ALIVE_PING_URL"], "https://fiona-x9ub.onrender.com")
         self.assertEqual(env["KEEP_ALIVE_SELF_PING_INTERVAL"], "300")
         self.assertEqual(env["KEEP_ALIVE_PING_TIMEOUT"], "10")
         self.assertEqual(env["KEEP_ALIVE_SELF_PING_START_DELAY"], "25")
