@@ -49,7 +49,7 @@ class ManagePanelTests(unittest.TestCase):
         self.assertIn("check_admin_and_bot(", self.src)
         # Every callback re-checks caller rights — no free-lunch toggles.
         for fn in ("manage_nav_cb", "manage_toggle_cb", "manage_lockdown_cb",
-                   "manage_flood_cb", "manage_flood_mode_cb"):
+                   "manage_flood_cb", "manage_flood_timer_cb", "manage_flood_mode_cb"):
             body = self.src.split(f"async def {fn}", 1)[1]
             nxt = body.find("\n@app.on_callback_query")
             if nxt != -1:
@@ -83,7 +83,8 @@ class ManagePanelTests(unittest.TestCase):
         for page in ("home", "welcome", "moderation", "security"):
             self.assertIn(f'"{page}"', self.src)
         for cb in ("mgmt:home", "mgmt:welcome", "mgmt:moderation", "mgmt:security",
-                   "mgmt:refresh", "mgmt:tgl:", "mgmt:lockdown", "mgmt:flood", "mgmt:floodmode"):
+                   "mgmt:refresh", "mgmt:tgl:", "mgmt:lockdown", "mgmt:flood", "mgmt:floodtimer",
+                   "mgmt:floodmode"):
             self.assertIn(cb, self.src)
 
     def test_gate_notices_keep_their_keys(self):

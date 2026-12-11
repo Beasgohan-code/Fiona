@@ -6,6 +6,7 @@ All responses use ParseMode.HTML + Musiciconis premium custom emojis (`pe()`, `p
 from __future__ import annotations
 
 import html
+import logging
 import re
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Tuple
@@ -25,6 +26,7 @@ from AoiMusic.utils.manage_db import get_chat_settings, get_connection
 from AoiMusic.utils.manage_ui import notice_block
 from AoiMusic.utils.premium_emoji import pbtn, pe
 
+LOGGER = logging.getLogger(__name__)
 NO_PREVIEW = LinkPreviewOptions(is_disabled=True)
 
 
@@ -50,8 +52,31 @@ async def mgmt_reply(
             reply_markup=reply_markup,
             link_preview_options=NO_PREVIEW,
         )
-    except Exception:
-        return None
+    except Exception as exc:
+        chat_id = getattr(getattr(message, "chat", None), "id", None)
+        LOGGER.warning(
+            "Could not send management response in chat %s (%s); retrying without reply markup",
+            chat_id,
+            type(exc).__name__,
+        )
+        # A normal (non-reply) plain-text send is more robust for inaccessible
+        # replied-to messages and malformed rich text than silently dropping the response.
+        plain_text = html.unescape(re.sub(r"<[^>]*>", "", text))
+        try:
+            return await message.reply_text(
+                plain_text,
+                parse_mode=ParseMode.DISABLED,
+                reply_markup=reply_markup,
+                link_preview_options=NO_PREVIEW,
+                quote=False,
+            )
+        except Exception as fallback_exc:
+            LOGGER.warning(
+                "Could not send fallback management response in chat %s (%s)",
+                chat_id,
+                type(fallback_exc).__name__,
+            )
+            return None
 
 
 async def resolve_chat_id(message: Message) -> Optional[int]:

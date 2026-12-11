@@ -345,6 +345,14 @@ async def display_harem(client, message, user_id, page, filter_rarity, is_initia
                     switch_inline_query_current_chat=f'collection.{user_id}.AMV',
                 ),
             ],
+            [
+                premium_button(
+                    tr('Value summary', lang),
+                    emoji='COIN',
+                    style='SUCCESS',
+                    callback_data=f'collectionvalue:{user_id}',
+                ),
+            ],
         ]
         noop_callback = 'harem_page_indicator:noop'
         nav_buttons = []

@@ -1,0 +1,233 @@
+"""Regression tests for note/filter commands that save replied-to content."""
+import ast
+import html
+import re
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Optional
+
+ROOT = Path(__file__).resolve().parents[1]
+NOTES_FILTERS = ROOT / "music/AoiMusic/plugins/manage/notes_filters.py"
+MANAGE_HELPERS = ROOT / "music/AoiMusic/utils/manage_helpers.py"
+_HANDLER_NAMES = {"save_note_cmd", "save_filter_cmd"}
+_HELPER_NAMES = {
+    "_extract_media",
+    "_message_content",
+    "_command_payload",
+    "_send_saved_item",
+    *_HANDLER_NAMES,
+}
+
+
+def _load_note_filter_helpers():
+    tree = ast.parse(NOTES_FILTERS.read_text(encoding="utf-8"))
+    functions = []
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in _HELPER_NAMES:
+            node.decorator_list = []
+            functions.append(node)
+
+    saved_notes = []
+    saved_filters = []
+    replies = []
+    log_warnings = []
+
+    async def resolve_chat_id(_message):
+        return -100123
+
+    async def check_admin_and_bot(*_args):
+        return True
+
+    async def save_note(*args, **kwargs):
+        saved_notes.append((args, kwargs))
+
+    async def save_filter(*args, **kwargs):
+        saved_filters.append((args, kwargs))
+
+    async def mgmt_reply(_message, text, **_kwargs):
+        replies.append(text)
+
+    namespace = {
+        "Message": object,
+        "ParseMode": SimpleNamespace(DISABLED="disabled"),
+        "NO_PREVIEW": object(),
+        "LOGGER": SimpleNamespace(warning=lambda *args: log_warnings.append(args)),
+        "resolve_chat_id": resolve_chat_id,
+        "check_admin_and_bot": check_admin_and_bot,
+        "save_note": save_note,
+        "save_filter": save_filter,
+        "mgmt_reply": mgmt_reply,
+        "pe": lambda *_args: "",
+        "esc": lambda value: str(value),
+    }
+    exec(
+        compile(ast.Module(body=functions, type_ignores=[]), str(NOTES_FILTERS), "exec"),
+        namespace,
+    )
+    return namespace, saved_notes, saved_filters, replies, log_warnings
+
+
+def _load_management_reply():
+    tree = ast.parse(MANAGE_HELPERS.read_text(encoding="utf-8"))
+    function = next(
+        node
+        for node in tree.body
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "mgmt_reply"
+    )
+    namespace = {
+        "Message": object,
+        "Optional": Optional,
+        "InlineKeyboardMarkup": object,
+        "ParseMode": SimpleNamespace(HTML="html", DISABLED="disabled"),
+        "NO_PREVIEW": object(),
+        "LOGGER": SimpleNamespace(warning=lambda *_args: None),
+        "html": html,
+        "re": re,
+    }
+    exec(
+        compile(ast.Module(body=[function], type_ignores=[]), str(MANAGE_HELPERS), "exec"),
+        namespace,
+    )
+    return namespace["mgmt_reply"]
+
+
+def _reply_message(*, text=None, caption=None, photo=None):
+    return SimpleNamespace(
+        text=text,
+        caption=caption,
+        photo=photo,
+        video=None,
+        document=None,
+        sticker=None,
+        animation=None,
+        audio=None,
+        voice=None,
+    )
+
+
+class ReplyCommandTests(unittest.IsolatedAsyncioTestCase):
+    async def test_filter_saves_text_from_replied_message(self):
+        namespace, _notes, saved_filters, replies, _logs = _load_note_filter_helpers()
+        content = "Reply text with <angle brackets> & ampersand"
+        message = SimpleNamespace(
+            command=["filter", "hello"],
+            text="/filter hello",
+            caption=None,
+            reply_to_message=_reply_message(text=content),
+        )
+
+        await namespace["save_filter_cmd"](object(), message)
+
+        self.assertEqual(
+            saved_filters,
+            [(( -100123, "hello"), {"text": content, "file_id": None, "media_type": None})],
+        )
+        self.assertEqual(len(replies), 1)
+
+    async def test_filter_supports_caption_commands_and_reply_captions(self):
+        namespace, _notes, saved_filters, _replies, _logs = _load_note_filter_helpers()
+        message = SimpleNamespace(
+            command=["filter", "hello"],
+            text=None,
+            caption="/filter hello",
+            reply_to_message=_reply_message(caption="Photo caption response"),
+        )
+
+        await namespace["save_filter_cmd"](object(), message)
+
+        self.assertEqual(saved_filters[0][0], (-100123, "hello"))
+        self.assertEqual(saved_filters[0][1]["text"], "Photo caption response")
+
+    async def test_filter_prefers_explicit_payload_over_replied_content(self):
+        namespace, _notes, saved_filters, _replies, _logs = _load_note_filter_helpers()
+        message = SimpleNamespace(
+            command=["filter", "hello", "inline", "response"],
+            text="/filter hello inline response",
+            caption=None,
+            reply_to_message=_reply_message(text="replied content"),
+        )
+
+        await namespace["save_filter_cmd"](object(), message)
+
+        self.assertEqual(saved_filters[0][1]["text"], "inline response")
+
+    async def test_save_note_accepts_reply_text_and_media(self):
+        namespace, saved_notes, _filters, _replies, _logs = _load_note_filter_helpers()
+        content = "Saved text from another user"
+        message = SimpleNamespace(
+            command=["save", "welcome"],
+            text="/save welcome",
+            caption=None,
+            reply_to_message=_reply_message(text=content),
+        )
+
+        await namespace["save_note_cmd"](object(), message)
+
+        self.assertEqual(
+            saved_notes[0],
+            ((-100123, "welcome"), {"text": content, "file_id": None, "media_type": None}),
+        )
+
+        media = SimpleNamespace(file_id="file-photo-1")
+        message.reply_to_message = _reply_message(photo=media)
+        await namespace["save_note_cmd"](object(), message)
+        self.assertEqual(saved_notes[1][1]["file_id"], "file-photo-1")
+        self.assertEqual(saved_notes[1][1]["media_type"], "photo")
+
+    async def test_saved_text_with_html_characters_is_sent_as_plain_text(self):
+        namespace, _notes, _filters, _replies, _logs = _load_note_filter_helpers()
+        sent = []
+
+        async def reply_text(text, **kwargs):
+            sent.append((text, kwargs))
+
+        message = SimpleNamespace(reply_text=reply_text)
+        content = "Literal <not html> & quotation 'ok'"
+
+        await namespace["_send_saved_item"](message, {"text": content})
+
+        self.assertEqual(sent[0][0], content)
+        self.assertEqual(sent[0][1]["parse_mode"], "disabled")
+
+    async def test_saved_media_failure_falls_back_to_its_text(self):
+        namespace, _notes, _filters, _replies, log_warnings = _load_note_filter_helpers()
+        sent = []
+
+        async def reply_photo(*_args, **_kwargs):
+            raise RuntimeError("expired media reference")
+
+        async def reply_text(text, **kwargs):
+            sent.append((text, kwargs))
+
+        message = SimpleNamespace(reply_photo=reply_photo, reply_text=reply_text)
+        await namespace["_send_saved_item"](
+            message,
+            {"file_id": "expired", "media_type": "photo", "text": "Text fallback"},
+        )
+
+        self.assertEqual(sent[0][0], "Text fallback")
+        self.assertTrue(log_warnings)
+
+    async def test_management_response_falls_back_to_plain_non_reply(self):
+        mgmt_reply = _load_management_reply()
+        calls = []
+
+        async def reply_text(text, **kwargs):
+            calls.append((text, kwargs))
+            if len(calls) == 1:
+                raise ValueError("rich reply rejected")
+            return "fallback sent"
+
+        message = SimpleNamespace(chat=SimpleNamespace(id=-100123), reply_text=reply_text)
+        result = await mgmt_reply(message, "<blockquote>Hello &amp; &lt;user&gt;</blockquote>")
+
+        self.assertEqual(result, "fallback sent")
+        self.assertEqual(calls[0][1]["parse_mode"], "html")
+        self.assertEqual(calls[1][0], "Hello & <user>")
+        self.assertEqual(calls[1][1]["parse_mode"], "disabled")
+        self.assertFalse(calls[1][1]["quote"])
+
+
+if __name__ == "__main__":
+    unittest.main()

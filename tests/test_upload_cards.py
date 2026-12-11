@@ -121,7 +121,7 @@ class UploadCardContentTests(unittest.TestCase):
 
     def test_usage_replies_use_the_cards(self):
         src = (ROOT / "waifu" / "aoiwaifu" / "admin" / "upload.py").read_text(encoding="utf-8")
-        self.assertEqual(src.count("reply_panel(message, gupload_format_card())"), 2)
+        self.assertGreaterEqual(src.count("reply_panel(message, gupload_format_card())"), 3)
         addchar_src = ADDCHAR.read_text(encoding="utf-8")
         self.assertIn("addchar_format_card()", addchar_src)
 

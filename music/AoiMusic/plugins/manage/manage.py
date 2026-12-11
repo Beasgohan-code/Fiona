@@ -10,8 +10,8 @@ fewer buttons, short label · value lines. This panel is ADDITIVE ONLY: each
 toggle reads and writes the exact same keys the individual commands use
 (welcome doc via get_welcome/update_welcome; chat settings via
 get_chat_settings/set_chat_setting; flood doc via get_flood_config/
-set_flood_limit/set_flood_mode), so /manage and e.g. /antiedit can never
-disagree, and no schema changes are involved.
+set_flood_limit/set_flood_mode/set_flood_timer/set_flood_clear). The timed-window
+fields are optional and default off, and flood response settings use the existing collection.
 """
 
 from __future__ import annotations
@@ -33,8 +33,10 @@ from AoiMusic.utils.manage_db import (
     get_flood_config,
     get_welcome,
     set_chat_setting,
+    set_flood_clear,
     set_flood_limit,
     set_flood_mode,
+    set_flood_timer,
     update_welcome,
 )
 from AoiMusic.utils.manage_helpers import (
@@ -86,6 +88,7 @@ _TOGGLE_LABELS = {
 }
 
 _FLOOD_STEPS = (0, 5, 10, 20)
+_FLOOD_TIMER_STEPS = ((0, 0), (5, 10), (10, 10), (20, 10))
 _FLOOD_MODES = ("mute", "kick", "ban")
 
 
@@ -96,10 +99,39 @@ async def _load(chat_id: int):
     return settings, welcome, flood
 
 
+def _format_flood_duration(seconds: int) -> str:
+    seconds = max(0, int(seconds))
+    days, remainder = divmod(seconds, 86_400)
+    hours, remainder = divmod(remainder, 3_600)
+    minutes, secs = divmod(remainder, 60)
+    parts = [
+        f"{value}{unit}"
+        for value, unit in ((days, "d"), (hours, "h"), (minutes, "m"), (secs, "s"))
+        if value
+    ]
+    return " ".join(parts) or "0s"
+
+
+def _flood_mode_label(flood) -> str:
+    mode = str(flood.get("mode", "mute") or "mute")
+    if mode in {"tban", "tmute"}:
+        return f"{mode} {_format_flood_duration(flood.get('mode_secs', 0))}"
+    return mode
+
+
 def _flood_label(flood) -> str:
     limit = int(flood.get("limit", 0) or 0)
-    mode = flood.get("mode", "mute")
-    return "ᴏғғ" if not limit else f"{limit} msg · {mode}"
+    timer_count = int(flood.get("timer_count", 0) or 0)
+    timer_secs = int(flood.get("timer_secs", 0) or 0)
+    limits = []
+    if limit >= 2:
+        limits.append(f"{limit} consecutive")
+    if timer_count >= 2 and timer_secs >= 2:
+        limits.append(f"{timer_count}/{timer_secs}s")
+    if not limits:
+        return "ᴏғғ"
+    clear = " · clear messages" if flood.get("clear") else ""
+    return f"{' + '.join(limits)} · {_flood_mode_label(flood)}{clear}"
 
 
 def _overview_lines(settings, welcome, flood):
@@ -164,14 +196,32 @@ def _home_markup():
 
 def _moderation_markup(settings, flood):
     lim = int(flood.get("limit", 0) or 0)
-    mode = flood.get("mode", "mute")
+    mode = _flood_mode_label(flood)
     rows = _two_per_row([
         _toggle_button("autodemote", bool(settings.get("autodemote"))),
         _toggle_button("cleanblue", bool(settings.get("cleanblue"))),
     ])
+    timer_count = int(flood.get("timer_count", 0) or 0)
+    timer_secs = int(flood.get("timer_secs", 0) or 0)
     rows.append([
         pbtn(f"Flood · {lim or 'off'}", emoji="SHIELD_CHECK", style="PRIMARY", callback_data="mgmt:flood"),
         pbtn(f"Mode · {mode}", emoji="SETTINGS", style="PRIMARY", callback_data="mgmt:floodmode"),
+    ])
+    rows.append([
+        pbtn(
+            f"Timed · {timer_count}/{timer_secs}s" if timer_count >= 2 and timer_secs >= 2 else "Timed · off",
+            emoji="SHIELD_CHECK",
+            style="PRIMARY",
+            callback_data="mgmt:floodtimer",
+        ),
+    ])
+    rows.append([
+        pbtn(
+            f"Clear messages · {'on' if flood.get('clear') else 'off'}",
+            emoji="TRASH_DELETE",
+            style="SUCCESS" if flood.get("clear") else "PRIMARY",
+            callback_data="mgmt:floodclear",
+        ),
     ])
     rows.append([
         pbtn(f"Lockdown · {pill(settings.get('lockdown'))}", emoji="LOCK",
@@ -321,6 +371,27 @@ async def manage_flood_cb(client, query: CallbackQuery):
     await _edit(query, text, markup)
 
 
+@app.on_callback_query(filters.regex(r"^mgmt:floodtimer$"))
+async def manage_flood_timer_cb(client, query: CallbackQuery):
+    chat_id = query.message.chat.id
+    if not await has_admin_perm(client, chat_id, query.from_user.id, "can_restrict_members"):
+        return await query.answer("Need can_restrict_members.", show_alert=True)
+    flood = await get_flood_config(chat_id)
+    current = (
+        int(flood.get("timer_count", 0) or 0),
+        int(flood.get("timer_secs", 0) or 0),
+    )
+    if current in _FLOOD_TIMER_STEPS:
+        nxt = _FLOOD_TIMER_STEPS[(_FLOOD_TIMER_STEPS.index(current) + 1) % len(_FLOOD_TIMER_STEPS)]
+    else:
+        nxt = _FLOOD_TIMER_STEPS[1]
+    await set_flood_timer(chat_id, *nxt)
+    label = f"{nxt[0]}/{nxt[1]}s" if nxt[0] else "off"
+    await query.answer(f"Timed flood · {label}")
+    text, markup = await _render(chat_id, "moderation")
+    await _edit(query, text, markup)
+
+
 @app.on_callback_query(filters.regex(r"^mgmt:floodmode$"))
 async def manage_flood_mode_cb(client, query: CallbackQuery):
     chat_id = query.message.chat.id
@@ -331,5 +402,25 @@ async def manage_flood_mode_cb(client, query: CallbackQuery):
     nxt = _FLOOD_MODES[(_FLOOD_MODES.index(cur) + 1) % len(_FLOOD_MODES)] if cur in _FLOOD_MODES else "mute"
     await set_flood_mode(chat_id, nxt)
     await query.answer(f"Flood mode · {nxt}")
+    text, markup = await _render(chat_id, "moderation")
+    await _edit(query, text, markup)
+
+
+@app.on_callback_query(filters.regex(r"^mgmt:floodclear$"))
+async def manage_flood_clear_cb(client, query: CallbackQuery):
+    chat_id = query.message.chat.id
+    if not await has_admin_perm(client, chat_id, query.from_user.id, "can_delete_messages"):
+        return await query.answer("Need can_delete_messages.", show_alert=True)
+    try:
+        me = await client.get_me()
+        bot_member = await client.get_chat_member(chat_id, me.id)
+        if not getattr(getattr(bot_member, "privileges", None), "can_delete_messages", False):
+            return await query.answer("The bot needs can_delete_messages.", show_alert=True)
+    except Exception:
+        return await query.answer("Could not verify the bot's delete permission.", show_alert=True)
+    flood = await get_flood_config(chat_id)
+    enabled = not bool(flood.get("clear"))
+    await set_flood_clear(chat_id, enabled)
+    await query.answer(f"Flood message cleanup · {'on' if enabled else 'off'}")
     text, markup = await _render(chat_id, "moderation")
     await _edit(query, text, markup)

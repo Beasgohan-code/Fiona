@@ -1,4 +1,5 @@
 import ast
+import json
 import unittest
 from pathlib import Path
 from urllib.parse import urlparse
@@ -7,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 START_FILE = ROOT / "waifu/aoiwaifu/modules/start.py"
 MUSIC_START_FILE = ROOT / "music/AoiMusic/plugins/bot/start.py"
 EN_STRINGS = ROOT / "music/strings/langs/en.yml"
+LANG_STRINGS = ROOT / "music/strings/langs"
 
 
 def load_media_kind():
@@ -35,6 +37,23 @@ class StartMediaTests(unittest.TestCase):
         self.assertNotIn("Summon Me", strings)
         self.assertNotIn("Open character collection", start_source)
         self.assertNotIn("?start=waifu", start_source)
+
+    def test_all_locales_have_the_shared_start_copy_layout(self):
+        self.assertGreaterEqual(len(list(LANG_STRINGS.glob("*.yml"))), 2)
+        for path in sorted(LANG_STRINGS.glob("*.yml")):
+            with self.subTest(locale=path.stem):
+                matches = [
+                    line for line in path.read_text(encoding="utf-8").splitlines()
+                    if line.lstrip().startswith("start_1")
+                ]
+                self.assertEqual(len(matches), 1)
+                value = json.loads(matches[0].split(":", 1)[1].strip())
+                self.assertEqual(value.count("{0}"), 1)
+                for marker in ("✨", "💫", "🎵", "🌸", "🛡", "⚡", "💎", "👇", "━━━━━━━━━━━━━━━━━━"):
+                    self.assertIn(marker, value)
+                self.assertEqual(value.count("<blockquote>"), value.count("</blockquote>"))
+                self.assertEqual(value.count("<b>"), value.count("</b>"))
+                self.assertLess(len(value.format("Nyxa")), 4096)
 
     def test_failed_remote_media_send_has_local_and_text_fallbacks(self):
         tree = ast.parse(START_FILE.read_text(encoding="utf-8"))

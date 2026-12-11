@@ -1,0 +1,17 @@
+name: stickers
+version: 1.0.0
+author: Fiona
+description: Inspect sticker metadata and safely export static stickers as PNG documents
+entry: plugin.py
+enabled_by_default: true
+tags: [stickers, tools, media]
+permissions: [file_download]
+commands:
+  - name: stickerid
+    description: Show a sticker's Telegram file IDs
+  - name: stickerinfo
+    description: Show format, dimensions, emoji, pack, and IDs
+  - name: stinfo
+    description: Alias for /stickerinfo
+  - name: getsticker
+    description: Export a static sticker as a PNG document

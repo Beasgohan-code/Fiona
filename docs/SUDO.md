@@ -14,29 +14,37 @@ one in the music package). They do not share state. This page explains both.
 | `OWNER_ID` env var | Full bypass: every `require_power()` gate and every owner check. |
 | `EXTRA_ADMIN_ID` env var (optional) | Same bypass for a second account. `0`/unset disables it. |
 | `SUDO` env var (static, comma-separated IDs) | **Not** a power bypass. Only gates `/list`, `/groups`, `/findani` and the owner+sudo broadcast `/waifubcast` / `/waifubroadcast`. |
+| `EVAL_USERS` env var (static, comma-separated IDs) | Allows explicitly trusted extra accounts to run Waifu `/eval` and `/sh`. It does not create sudo/staff records, but both commands execute arbitrary code or shell commands as the bot process; treat these users as fully trusted, not as safely constrained non-admins. `OWNER_ID` and the already-privileged `EXTRA_ADMIN_ID` are always included. |
 | `sudo_users` Mongo collection | The real sudo system. `require_power('<power>')` checks each user's `powers` map after the owner bypass. |
 
 ### Managing sudo users
 
-All four commands require the `VIP` power (or `OWNER_ID`):
+`/saddsudo`, `/sremovesudo`, and `/seditsudo` require the `VIP` power (or `OWNER_ID` / `EXTRA_ADMIN_ID`). `/waifusudolist` and the owner panel are restricted to `OWNER_ID`:
 
-- **`/saddsudo`** — *reply* to a user's message. Grants **full staff access**
-  (every power including `VIP`) **and** mirrors the grant into the music
-  `sudoers` doc, so the account is staff on both sides immediately. If the
-  user is already a collector sudo the record is kept and the music mirror is
-  re-synced instead.
-- **`/sremovesudo`** — *reply* to a message or pass a user ID
-  (`/sremovesudo 123456789`). Deletes their collector sudo record **and**
-  revokes the music `sudoers` entry and its in-memory `SUDOERS` flag.
-- **`/seditsudo`** — *reply* to a user's message. Opens a keyboard with one
-  Enabled/Disabled toggle per power (add_character, delete_character,
-  update_character, approve_request, approve_inventory_request, VIP).
-  Toggling powers does **not** mirror into the music system — see the mirror
-  invariant below.
-- **`/waifusudolist`** — owner-only; lists every sudo user with their enabled
-  powers. (The music package owns the name `/sudolist` — it lists music
-  sudoers, so Nyxa keeps this one prefixed to avoid a command collision in
-  the merged bot.)
+- **`/saddsudo <user_id>`** — reply to a user's message or pass a numeric ID.
+  Opens a **Confirm / Cancel** card before granting full collector staff
+  access (every power including `VIP`) and mirroring Music sudo. If the
+  collector record already exists, its current power flags are preserved and
+  the Music mirror is checked instead of silently widening its powers.
+- **`/sremovesudo <user_id>`** — reply or pass a numeric ID. Also opens a
+  confirmation before deleting the collector record and revoking the Music
+  `sudoers` entry and its in-memory `SUDOERS` flag.
+- **`/seditsudo <user_id>`** — reply or pass a numeric ID. Opens a token-bound
+  editor with one Enabled/Disabled toggle per power (add_character,
+  delete_character, update_character, approve_request,
+  approve_inventory_request, VIP). Only the admin who opened it, in that
+  chat, can use the buttons; sessions expire after ten minutes. Individual
+  power toggles do **not** change Music sudo membership.
+- **`/waifusudolist [page]`** — owner-only paginated roster, with inline Edit
+  shortcuts to the same collector-only power editor. The owner panel also has
+  a live staff count and roster view. (The music package owns `/sudolist` —
+  it lists Music sudoers, so Nyxa keeps this command prefixed to avoid a
+  command collision in the merged bot.)
+
+Grant, revoke, and power-toggle actions are recorded in the owner panel's
+shared **Audit log**. `OWNER_ID` and `EXTRA_ADMIN_ID` are protected targets.
+Confirmation/editor/roster callbacks are bound to the initiating admin and
+originating chat; write actions still re-check `VIP` at the point of the callback.
 
 ### What each power unlocks
 
@@ -45,7 +53,7 @@ All four commands require the `VIP` power (or `OWNER_ID`):
 | `add_character` | `/add`, `/gupload`, `/find`, and the Approve/Cancel buttons on `/addchar` user submissions |
 | `approve_request` | The Approve/Cancel buttons on `/addchar` user submissions (works as an **alternative** to `add_character`, so you can hand out approval rights without full upload rights) |
 | `delete_character` | `/deletechar`, `/gdelete` (preview card with Confirm/Cancel; on confirmation removes a character and purges it from collections) |
-| `update_character` | `/update`, `/gupdate <id> <field> <value>` (rich preview with Confirm/Cancel; fields: name, anime, rarity, image, video), `/maxupdate <id1,id2,…> <field> <value>` (bulk, immediate) |
+| `update_character` | `/update`, `/gupdate <id>` (field wizard with rarity picker, reply-only values, preview, Confirm/Cancel, and Change value), `/gupdate <id> <field> <value>` (one-shot preview and confirmation; fields: name, anime, rarity, image, video), `/maxupdate <id1,id2,…> <field> <value>` (bulk preview with actor/chat-bound Confirm/Cancel; nothing changes before confirmation) |
 | `approve_inventory_request` | Declared in the schema; **no handler enforces it yet** (reserved — there is no inventory-request flow in the codebase) |
 | `VIP` | `/saddsudo`, `/sremovesudo`, `/seditsudo`, `/spawn`, `/backup`, `/backupstatus`, `/listbackups`, `/blocklist`, `/removeblocklist`, `/addblocklistgc`, `/removeblocklistgc`, `/blocklistgc`, `/cgen`, `/kill`, `/add <user-id> <amount>` (economy, see the `/add` split note below), `/transfer`, `/backtransfer`, `/rdelete` |
 
@@ -85,11 +93,15 @@ Invariants and notes:
    `/add <name> <anime> <rarity-id> <image-url>`
    (e.g. `/add Muzan-Kibutsuji Demon-Slayer 16 https://i.ibb.co/xyz/muzan.jpg`).
    The image must be a Catbox/ImgBB-style HTTPS URL.
-2. **Interactive upload from a photo:**
-   Reply to a photo (or image document) with
-   `/gupload <name> <anime> <rarity-id>` — you get an ImgBB/Catbox picker;
-   the image is re-hosted and the character is posted to the character
-   channel. `/gupload`, `/u` and `/upload` are the same command.
+2. **Guided upload from media:** Reply to a photo, GIF, video, or image/video
+   document with `/gupload`. The wizard collects a name and anime title with
+   ForceReply prompts, offers a rarity grid, shows a metadata review with
+   Edit buttons, then asks for a host. Picking a host starts the upload;
+   ImgBB is images-only, while Catbox and Endtrz accept videos/GIFs too.
+   For quick entry, `/gupload <name> <anime> <rarity-id>` skips metadata
+   prompts and opens host selection. `/gupload`, `/u`, and `/upload` are
+   aliases. Wizard replies and buttons are bound to the initiating admin and
+   chat, and sessions expire after ten minutes.
 3. **Check the next free ID:** `/find` (and `/findani <query>` for the static
    `SUDO` list, owner tooling).
 4. **Approving community submissions:** Any user can `/addchar <name> <anime>`

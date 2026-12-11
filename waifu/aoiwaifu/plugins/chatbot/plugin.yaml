@@ -1,0 +1,20 @@
+name: chatbot
+version: 1.0.0
+author: Fiona
+description: Explicitly enabled, stateless group assistant using an OpenAI-compatible endpoint
+entry: plugin.py
+enabled_by_default: true
+tags: [assistant, network, group]
+permissions: [network, database]
+optional_env:
+  - CHATBOT_API_URL
+  - CHATBOT_API_KEY
+  - CHATBOT_MODEL
+commands:
+  - name: chatbot
+    description: Let a group admin enable or disable mention/reply-based assistant replies
+    access: admin
+  - name: ask
+    description: Ask a one-shot question (group opt-in required)
+  - name: chat
+    description: Alias for /ask

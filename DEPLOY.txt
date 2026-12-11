@@ -7,6 +7,7 @@ features together. Do not deploy music/ and waifu/ as separate bots.
 REQUIREMENTS
 ------------
 - Docker Engine with the Compose plugin
+- For a manual, non-Docker install, use Python 3.11.5 or newer; the pinned security-fixed SoupSieve release does not support earlier Python 3.11 patch versions
 - Compose maps host `${KEEP_ALIVE_PORT:-${PORT:-10000}}` to the same in-container port; with Docker's HEALTHCHECK (`/live`) the service shows healthy/unhealthy in `docker ps`
 - A Telegram bot token, API_ID, API_HASH, and numeric OWNER_ID
 - MongoDB URI reachable from the container

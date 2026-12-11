@@ -27,23 +27,6 @@ def is_heroku():
     return "heroku" in socket.getfqdn()
 
 
-XCB = [
-    "/",
-    "@",
-    ".",
-    "com",
-    ":",
-    "git",
-    "heroku",
-    "push",
-    str(config.HEROKU_API_KEY),
-    "https",
-    str(config.HEROKU_APP_NAME),
-    "HEAD",
-    "main",
-]
-
-
 def dbb():
     global db
     db = {}

@@ -122,6 +122,11 @@ class MenuCoverageTests(unittest.TestCase):
             f"BotFather menus advertise commands no handler can answer: {missing}",
         )
 
+    def test_full_admin_command_catalog_resolves_to_handlers(self):
+        registered = _registered_tokens()
+        missing = sorted({name.lower() for name, _ in uc.ADMIN_ONLY_COMMANDS if name.lower() not in registered})
+        self.assertEqual([], missing, f"Admin help catalogue contains unregistered commands: {missing}")
+
     def test_every_command_key_reference_exists_in_en_yml(self):
         cmds = _load_en_cmds()
         missing = []
@@ -136,6 +141,7 @@ class MenuShapeTests(unittest.TestCase):
     def test_validate_command_list_accepts_repo_menus(self):
         for chunk in (uc.PRIVATE_COMMANDS, uc.GROUP_COMMANDS, uc.ADMIN_COMMANDS):
             uc.validate_command_list(chunk)  # must not raise
+        uc.validate_command_list(uc.ADMIN_ONLY_COMMANDS)
 
     def test_validate_command_list_rejects_duplicates(self):
         with self.assertRaises(ValueError):

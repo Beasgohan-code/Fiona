@@ -1,0 +1,26 @@
+name: arcade
+version: 1.1.0
+author: Fiona
+description: Group trivia and fair-stake dice games with cooldowns, blocklist checks, and bounded rewards
+entry: plugin.py
+enabled_by_default: true
+tags: [games, trivia, economy]
+permissions: [database]
+commands:
+  - name: trivia
+    description: Start a timed multiple-choice trivia round
+  - name: bet
+    description: Place a fair-stake coin bet
+  - name: dart
+    description: Play a Telegram dice game
+  - name: bowl
+    description: Play a Telegram bowling game
+  - name: basket
+    description: Play a Telegram basketball game
+  - name: football
+    description: Play a Telegram football game
+  - name: gametop
+    description: Show the mini-game leaderboard
+callbacks:
+  - pattern: "^arcade:trivia:[a-f0-9]{8}:[0-3]$"
+    description: Answer a live trivia round

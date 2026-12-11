@@ -131,7 +131,8 @@ def _self_ping_loop(stop_event: threading.Event, target: str, timeout: int) -> N
     stop_event.wait(_self_ping_start_delay())
     while not stop_event.is_set():
         try:
-            with urlopen(request, timeout=timeout) as response:
+            # The configured target is restricted to HTTP(S) by _self_ping_target.
+            with urlopen(request, timeout=timeout) as response:  # nosec B310
                 if not 200 <= response.status < 400:
                     raise RuntimeError(f"HTTP_{response.status}")
             with _state_lock:
@@ -441,7 +442,8 @@ class _Handler(BaseHTTPRequestHandler):
 def start_server(host: str | None = None, port: int | None = None) -> _HealthServer:
     """Bind the health server (Render supplies ``PORT``; local default is 10000)."""
     global _ready, _last_heartbeat, _components, _self_ping_thread, _self_ping_stop, _self_ping_state
-    host = host or os.getenv("KEEP_ALIVE_HOST", "0.0.0.0")
+    # Render/container probes need a public bind; operators can override the host.
+    host = host or os.getenv("KEEP_ALIVE_HOST", "0.0.0.0")  # nosec B104
     configured_port = os.getenv("KEEP_ALIVE_PORT") or os.getenv("PORT", "10000")
     try:
         port = int(port if port is not None else configured_port)

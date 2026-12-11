@@ -10,6 +10,140 @@ HELP_DATA = {
             "• `/spawn` — Manually start a character round (bot owner only)."
         ),
     },
+    "wordgame": {
+        "HELP_NAME": "Word Game",
+        "HELP": (
+            "Play Nyxa's group games from one command:\n\n"
+            "• `/wordgame` — Start a 90-second word scramble; everyone guesses with a normal message.\n"
+            "• `/wordgame hint` — Reveal the first letter once per scramble round.\n"
+            "• `/wordgame scores` — View this group's in-memory scramble leaderboard.\n"
+            "• `/wordgame xo` — Open a two-player Tic-Tac-Toe lobby; another player joins as O, then both tap the board.\n"
+            "• `/wordgame xo stop` — Stop an XO match opened by you. XO games expire after 15 minutes idle.\n"
+            "• `/wordgame stop` — End the active scramble and reveal its answer."
+        ),
+    },
+    "wordseek": {
+        "HELP_NAME": "WordSeek",
+        "HELP": (
+            "Play a shared 4-, 5-, or 6-letter group puzzle:\n\n"
+            "• `/wordseek` — Start the default 5-letter game; use `/wordseek 4`, `/wordseek 5`, or `/wordseek 6` for a length; puzzles expire after one hour idle\n"
+            "• Send one valid dictionary word per message; 🟩 is correct, 🟨 is in the word, and 🟥 is absent\n"
+            "• Puzzles allow up to 30 guesses; difficulty advances after 3 and 7 group solves, and recently used answers are avoided\n"
+            "• `/wordseek hint` — Reveal a letter and position (−5 points; at most one hint per position)\n"
+            "• `/wordseek end` — End the current puzzle\n"
+            "• `/wordseek leaderboard [today|week|month|year|all] [global] [4|5|6]` — Browse persistent score tables\n"
+            "• `/wordseek myscore [4|5|6]` — View your all-time score in this group\n"
+            "• `/wordseek stats [4|5|6]` — View puzzles solved, total/average points, and best solve\n"
+            "• `/wordseek suggest <word>` — Send a 4–6 letter dictionary word to the owner for review; approved suggestions may appear in future puzzles\n"
+            "• Owner only: `/wordseek suggestions` in a private chat opens the pending review queue"
+        ),
+    },
+    "karma": {
+        "HELP_NAME": "Group Karma",
+        "HELP": (
+            "Vote on group members' messages and browse net scores:\n\n"
+            "• Reply to a member with `+`, `++`, `+1`, `👍`, or a short thanks to add one point\n"
+            "• Reply with `-`, `--`, `-1`, or `👎` to remove one point\n"
+            "• A voter has one active vote per target in each group; a later opposite vote replaces it\n"
+            "• `/karma` — View your score; reply to a member with `/karma` to check theirs\n"
+            "• `/topkarma` — View this group's karma leaderboard"
+        ),
+    },
+    "arcade": {
+        "HELP_NAME": "Arcade",
+        "HELP": (
+            "Quick games use Nyxa's existing coin wallet:\n\n"
+            "• `/trivia` — Answer a 20-second multiple-choice question for 500 coins (10-minute personal cooldown)\n"
+            "• `/bet <amount|*> <heads|tails>` — Wager on a coin flip\n"
+            "• `/dart <amount|*>`, `/bowl <amount|*>`, `/basket <amount|*>`, or `/football <amount|*>` — Wager on a Telegram dice game\n"
+            "• Winning wagers return 2× the stake; losses forfeit the stake. Maximum stake: 100,000 coins per play\n"
+            "• `/gametop` — View the top ten coin balances\n"
+            "• `/daily`, `/weekly`, `/balance`, and `/pay` remain the existing Nyxa economy commands"
+        ),
+    },
+    "fun": {
+        "HELP_NAME": "Fun & Social",
+        "HELP": (
+            "Friendly group interactions with clear consent controls:\n\n"
+            "• Reply to someone or use `/hug @username`, `/kiss @username`, or `/cuddle @username` to send a request; only the recipient can accept or decline\n"
+            "• `/pat`, `/highfive`, `/slap`, and `/bonk` are lighthearted direct reactions\n"
+            "• `/couple` shows a playful daily pairing from recently active group members; `/couple @username` pairs you with a named member\n"
+            "• Couple pairings and compatibility are just for fun and are not a real relationship test"
+        ),
+    },
+    "chatbot": {
+        "HELP_NAME": "AI Assistant",
+        "HELP": (
+            "Use a stateless, explicitly enabled assistant with an OpenAI-compatible provider:\n\n"
+            "• Set `CHATBOT_API_URL` in the bot environment; optionally set `CHATBOT_API_KEY` and `CHATBOT_MODEL`, then restart\n"
+            "• A group admin uses `/chatbot on` or `/chatbot off`; the default is off per group\n"
+            "• When enabled, the assistant responds only to a reply or `@mention`; `/ask <question>` is a one-shot prompt\n"
+            "• Reply to a text message with `/ask` to use just that message as the prompt; no other chat context is added\n"
+            "• Nyxa does not save chatbot conversation history; replies are bounded, rate-limited, and escaped before sending"
+        ),
+    },
+    "media_downloader": {
+        "HELP_NAME": "Media Downloader",
+        "HELP": (
+            "Fetch one media file from a supported public URL using yt-dlp:\n\n"
+            "• `/download <URL>` or `/dl <URL>` — download a video or image; add `audio` for audio-only\n"
+            "• Reply to a message containing a public link with `/download`; use `/download cancel` to stop your active request\n"
+            "• Downloads run off the event loop with progress updates; each uses an isolated temporary folder and a 45 MiB limit\n"
+            "• One item per request, with a short cooldown; playlists and login-only pages aren't supported, and site coverage varies\n"
+            "• Private/login-only pages, playlists, and unsupported extractors are not guaranteed; source-site availability and yt-dlp support vary"
+        ),
+    },
+    "afk": {
+        "HELP_NAME": "AFK Status",
+        "HELP": (
+            "Let groups know when you are away and when you return:\n\n"
+            "• `/afk [reason]` or `brb [reason]` — set a global away status with an optional reason\n"
+            "• Reply to or mention an AFK member to see how long they have been away\n"
+            "• Your next group message clears your AFK status and reports your return\n"
+            "• The status and optional reason are saved in MongoDB until cleared"
+        ),
+    },
+    "wordfilter": {
+        "HELP_NAME": "Word Filter",
+        "HELP": (
+            "Configure a small, group-owned list of literal words and phrases:\n\n"
+            "• Group admins use `/wordfilter add <word or phrase>`, `/wordfilter remove <word or phrase>`, `/wordfilter list`, or `/wordfilter clear`\n"
+            "• `/wordfilter on` / `/wordfilter off` toggles enforcement without deleting saved rules\n"
+            "• Matching normalizes Unicode compatibility forms, punctuation, spacing, and zero-width controls; rules match whole words or phrases\n"
+            "• Admin messages are exempt. The bot needs delete-message permission to remove a match; rules are group-scoped and capped at 100"
+        ),
+    },
+    "stickers": {
+        "HELP_NAME": "Sticker Tools",
+        "HELP": (
+            "Inspect a sticker or export a static sticker as a PNG:\n\n"
+            "• Reply to a sticker with `/stickerid` to show its file IDs\n"
+            "• `/stickerinfo` or `/stinfo` shows format, emoji, dimensions, and pack information\n"
+            "• `/getsticker` exports static stickers only; animated and video stickers remain inspectable but are not converted\n"
+            "• Sticker exports are temporary files and are deleted automatically after sending"
+        ),
+    },
+    "plugins": {
+        "HELP_NAME": "Feature Plugins",
+        "HELP": (
+            "The bot owner can control reviewed built-in features without restarting Nyxa:\n\n"
+            "• `/plugins` — List plugins and see their lifecycle state\n"
+            "• `/plugins start <name>` / `/plugins stop <name>` — Enable or disable a feature\n"
+            "• `/plugins reload <name>` / `/plugins info <name>` — Reload or inspect a feature\n"
+            "• Plugin switches are persisted in MongoDB; only bundled code is eligible for hot start/stop"
+        ),
+    },
+    "font_styler": {
+        "HELP_NAME": "Font Styler",
+        "HELP": (
+            "Create copyable Unicode text styles without an external service:\n\n"
+            "• `/font <text>` — Preview 13 styles; tap a style button to update the preview\n"
+            "• Reply to a text message with `/font` to style it\n"
+            "• `/style <name> <text>` — Apply a style directly; reply to text with `/style <name>`\n"
+            "• Styles: `bold`, `italic`, `bold_italic`, `script`, `bold_script`, `fraktur`, `double`, `sans`, `sans_bold`, `monospace`, `fullwidth`, `circled`, `small_caps`\n"
+            "• Only ASCII letters and numbers are transformed where the selected alphabet supports them; other characters are preserved"
+        ),
+    },
     "harem": {
         "HELP_NAME": "Collection",
         "HELP": (
@@ -19,7 +153,7 @@ HELP_DATA = {
             "• `/fav <id>` — Set your featured profile character\n"
             "• `/wishlist [id]` (alias `/wish`) — View your wishlist or add a catalog character; `/unwish <id>` removes one\n"
             "• `/pincharacter <id>` / `/unpincharacter <id>` / `/pinnedcharacters` — Manage pinned collection characters; `/pinnedcharacters` includes one-tap unpin buttons (aliases: `/hpin`, `/hunpin`, `/pinlist`)\n"
-            "• `/collectionvalue` — Estimate the market value of your collection\n"
+            "• `/collectionvalue` — See a rarity breakdown and your collection's estimated Nyxa shop-price value; aliases: `/colvalue`, `/haremvalue`\n"
             "• Group-message pinning uses the separate admin commands `/pin` and `/unpin`."
         ),
     },
@@ -121,10 +255,11 @@ HELP_DATA = {
         "HELP": (
             "Available owner and admin controls:\n\n"
             "• `/add <name> <anime> <rarity-id> <media-url>` — Add from a Catbox/ImgBB/Endtrz HTTPS image or video URL\n"
-            "• `/gupload <name> <anime> <rarity>` — Reply to a photo, GIF, or video; choose ImgBB/Catbox/Endtrz (videos go to Catbox or Endtrz); posts to the character channel\n"
-            "• `/update` or `/gupdate <id>` — Button wizard (rarity grid built in); reply to the prompt to send the value; `/gupdate <id> <field> <value>` works one-shot; syncs every collector harem\n"
+            "• `/gupload` — Reply to media for a guided name/anime/rarity wizard, metadata review, then host selection; `/gupload <name> <anime> <rarity>` keeps quick entry (videos/GIFs use Catbox or Endtrz)\n"
+            "• `/update` or `/gupdate <id>` — Button wizard with rarity picker, reply-only values, preview, Confirm/Cancel, and Change value; `/gupdate <id> <field> <value>` remains a one-shot preview; syncs every collector harem\n"
             "• `/deletechar <id>` or `/gdelete <id>` — Confirm, then delete a character and remove it from every collection\n"
-            "• `/maxupdate`, `/rdelete` — Bulk update or rarity administration\n"
+            "• `/maxupdate` — Preview and confirm bulk character changes\n"
+            "• `/rdelete` — Rarity administration\n"
             "• `/find`, `/findani` — Find next available ID or search anime\n"
             "• `/ctime <count>` or `/changetime <count>` — Set group character spawn message threshold\n"
             "• `/spawn` — Manually start a character round (owner & VIP staff)\n"
@@ -137,10 +272,10 @@ HELP_DATA = {
             "• `/cgen <char_id> <limit>` — Generate a character redeem code\n"
             "• `/add`, `/kill`, `/transfer`, `/backtransfer` — Manage user data & currency\n"
             "• `/blocklist`, `/removeblocklist`, `/addblocklistgc`, `/removeblocklistgc` — Blocklists\n"
-            "• `/saddsudo` — grant sudo (reply; starts with add_character power)\n"
-            "• `/sremovesudo` — remove sudo (reply or user id)\n"
-            "• `/seditsudo` — toggle a sudo's powers via keyboard (reply)\n"
-            "• `/waifusudolist` — list sudo users + powers (owner only; music sudo list is `/sudolist`)\n"
+            "• `/saddsudo <user_id>` or reply — confirm a full staff grant mirrored to Music\n"
+            "• `/sremovesudo <user_id>` or reply — confirm a staff revoke across both systems\n"
+            "• `/seditsudo <user_id>` or reply — actor-bound per-power editor\n"
+            "• `/waifusudolist [page]` — owner-only paginated roster with edit buttons (music list is `/sudolist`)\n"
             "• `/waifubcast`, `/list`, `/groups`, `/backup`"
         ),
     },

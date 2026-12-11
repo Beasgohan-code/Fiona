@@ -6,6 +6,7 @@ Note: Uses /stopfilter & /delfilter so music's /stop command stays conflict-free
 
 from __future__ import annotations
 
+import logging
 import re
 from pyrogram import filters
 from pyrogram.enums import ParseMode
@@ -35,6 +36,8 @@ from AoiMusic.utils.manage_helpers import (
     resolve_chat_id,
 )
 from AoiMusic.utils.premium_emoji import pe
+
+LOGGER = logging.getLogger(__name__)
 
 __MODULE__ = "Notes & Filters"
 __HELP__ = f"""
@@ -80,29 +83,61 @@ def _extract_media(msg: Message):
     return None, None
 
 
+def _message_content(message: Message | None) -> str:
+    """Return plain text or caption content without assuming the update type."""
+    if message is None:
+        return ""
+    content = getattr(message, "text", None) or getattr(message, "caption", None) or ""
+    return content if isinstance(content, str) else ""
+
+
+def _command_payload(message: Message) -> str:
+    """Get inline payload from text or caption commands, preserving its spacing."""
+    parts = _message_content(message).split(None, 2)
+    return parts[2] if len(parts) > 2 else ""
+
+
 async def _send_saved_item(message: Message, item: dict):
     text = item.get("text") or ""
     fid = item.get("file_id")
     mtype = item.get("media_type")
     try:
         if fid and mtype == "photo":
-            return await message.reply_photo(fid, caption=text or None, parse_mode=ParseMode.HTML)
+            return await message.reply_photo(fid, caption=text or None, parse_mode=ParseMode.DISABLED)
         if fid and mtype == "video":
-            return await message.reply_video(fid, caption=text or None, parse_mode=ParseMode.HTML)
+            return await message.reply_video(fid, caption=text or None, parse_mode=ParseMode.DISABLED)
         if fid and mtype == "document":
-            return await message.reply_document(fid, caption=text or None, parse_mode=ParseMode.HTML)
+            return await message.reply_document(fid, caption=text or None, parse_mode=ParseMode.DISABLED)
         if fid and mtype == "animation":
-            return await message.reply_animation(fid, caption=text or None, parse_mode=ParseMode.HTML)
+            return await message.reply_animation(fid, caption=text or None, parse_mode=ParseMode.DISABLED)
         if fid and mtype == "sticker":
             return await message.reply_sticker(fid)
         if fid and mtype == "audio":
-            return await message.reply_audio(fid, caption=text or None, parse_mode=ParseMode.HTML)
+            return await message.reply_audio(fid, caption=text or None, parse_mode=ParseMode.DISABLED)
         if fid and mtype == "voice":
-            return await message.reply_voice(fid, caption=text or None, parse_mode=ParseMode.HTML)
+            return await message.reply_voice(fid, caption=text or None, parse_mode=ParseMode.DISABLED)
         if text:
-            return await message.reply_text(text, parse_mode=ParseMode.HTML, link_preview_options=NO_PREVIEW)
-    except Exception:
-        pass
+            return await message.reply_text(
+                text, parse_mode=ParseMode.DISABLED, link_preview_options=NO_PREVIEW
+            )
+    except Exception as exc:
+        LOGGER.warning(
+            "Could not send saved note/filter (media_type=%s, has_text=%s): %s",
+            mtype,
+            bool(text),
+            type(exc).__name__,
+        )
+        # If a stored file ID has expired, still deliver the accompanying text.
+        if text and fid:
+            try:
+                return await message.reply_text(
+                    text, parse_mode=ParseMode.DISABLED, link_preview_options=NO_PREVIEW
+                )
+            except Exception as fallback_exc:
+                LOGGER.warning(
+                    "Could not send saved note/filter text fallback: %s",
+                    type(fallback_exc).__name__,
+                )
 
 
 # ---------------------------------------------------------------------------
@@ -128,9 +163,9 @@ async def set_rules_cmd(client, message: Message):
     if not chat_id or not await check_admin_and_bot(client, message, chat_id, "can_change_info"):
         return
     text = (
-        message.text.split(None, 1)[1]
+        _command_payload(message)
         if len(message.command) > 1
-        else (message.reply_to_message.text if message.reply_to_message and message.reply_to_message.text else "")
+        else _message_content(message.reply_to_message)
     )
     if not text:
         return await mgmt_reply(message, f"<blockquote>{pe('INFO')} <b>ᴜsᴀɢᴇ:</b> <code>/setrules &lt;rules text&gt;</code></blockquote>")
@@ -158,12 +193,12 @@ async def save_note_cmd(client, message: Message):
     if len(message.command) < 2:
         return await mgmt_reply(message, f"<blockquote>{pe('INFO')} <b>ᴜsᴀɢᴇ:</b> <code>/save &lt;name&gt; &lt;text or reply&gt;</code></blockquote>")
     name = message.command[1].lstrip("#").lower()
-    text = message.text.split(None, 2)[2] if len(message.command) > 2 else ""
+    text = _command_payload(message)
     fid, mtype = None, None
     if message.reply_to_message:
         fid, mtype = _extract_media(message.reply_to_message)
         if not text:
-            text = message.reply_to_message.text or message.reply_to_message.caption or ""
+            text = _message_content(message.reply_to_message)
     if not text and not fid:
         return await mgmt_reply(message, f"<blockquote>{pe('WARNING')} ᴘʀᴏᴠɪᴅᴇ ᴛᴇxᴛ ᴏʀ ʀᴇᴘʟʏ ᴛᴏ ᴀ ᴍᴇssᴀɢᴇ/ᴍᴇᴅɪᴀ.</blockquote>")
     await save_note(chat_id, name, text=text, file_id=fid, media_type=mtype)
@@ -229,12 +264,12 @@ async def save_filter_cmd(client, message: Message):
     if len(message.command) < 2:
         return await mgmt_reply(message, f"<blockquote>{pe('INFO')} <b>ᴜsᴀɢᴇ:</b> <code>/filter &lt;keyword&gt; &lt;reply or reply-to-msg&gt;</code></blockquote>")
     keyword = message.command[1].lower()
-    text = message.text.split(None, 2)[2] if len(message.command) > 2 else ""
+    text = _command_payload(message)
     fid, mtype = None, None
     if message.reply_to_message:
         fid, mtype = _extract_media(message.reply_to_message)
         if not text:
-            text = message.reply_to_message.text or message.reply_to_message.caption or ""
+            text = _message_content(message.reply_to_message)
     if not text and not fid:
         return await mgmt_reply(message, f"<blockquote>{pe('WARNING')} ᴘʀᴏᴠɪᴅᴇ ʀᴇᴘʟʏ ᴛᴇxᴛ ᴏʀ ʀᴇᴘʟʏ ᴛᴏ ᴀ ᴍᴇssᴀɢᴇ/ᴍᴇᴅɪᴀ.</blockquote>")
     await save_filter(chat_id, keyword, text=text, file_id=fid, media_type=mtype)

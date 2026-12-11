@@ -111,8 +111,23 @@ class GupdateWizardTests(unittest.TestCase):
     def test_confirm_pipeline_is_the_shared_one(self):
         body = _fn_src(self.src, "_wizard_preview")
         self.assertIn("_pending_updates[new_token]", body)
-        self.assertIn("_confirm_keyboard(new_token)", body)
+        self.assertIn("_confirm_keyboard(new_token, editable=True)", body)
+        self.assertIn('"wizard_token": token', body)
         self.assertIn("gupd_yes_", self.src)
+
+    def test_preview_can_reenter_the_same_wizard_to_change_a_value(self):
+        confirm = _fn_src(self.src, "update_confirm")
+        keyboard = _fn_src(self.src, "_confirm_keyboard", kind="def")
+        self.assertIn('gupd_edit_{token}', keyboard)
+        self.assertIn('if action == "edit":', confirm)
+        self.assertIn('pending.get("wizard_token")', confirm)
+        self.assertIn('_enter_wizard_step(client, callback_query.message, wiz, field_key, lang)', confirm)
+        self.assertIn('callback_chat_id != pending["chat_id"]', confirm)
+
+    def test_update_buttons_are_bound_to_user_and_chat(self):
+        button = _fn_src(self.src, "update_wizard_button")
+        self.assertIn('callback_query.from_user.id != wiz["user_id"]', button)
+        self.assertIn('callback_chat_id != wiz.get("chat_id")', button)
 
     def test_wizard_card_shows_current_media_urls(self):
         body = _fn_src(self.src, "_wizard_card_lines", kind="def")

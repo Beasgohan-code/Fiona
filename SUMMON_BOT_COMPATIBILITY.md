@@ -18,7 +18,7 @@ are not copied wholesale.
 | Duplicate selling | Nyxa's `/sell <character_id>` sells one spare copy while preserving your last copy; `/sellall` first previews duplicate-sale value and only sells duplicates with `/sellall confirm` |
 | `/auction`, `/bid`, `/auctionlist`, `/mybids`, `/cancelauction` | Nyxa-native live character auctions backed by `db["character_auctions"]`; bids are escrowed atomically, previous high bidders are refunded after a CAS, and ended auctions settle idempotently (winner receives the escrowed copy, seller is paid once) |
 | `/auctionhistory`, `/auctionstats` | Nyxa-only auction follow-ups showing closed auction activity, live bids, escrowed coins, and net auction profit |
-| `/collectionvalue` | Nyxa-only collection estimate based on Nyxa rarity prices |
+| `/collectionvalue` | Nyxa shop-price estimate with unique/duplicate counts, a capped rarity-value breakdown, and the highest-priced card; the Harem panel also has an owner-only quick summary button |
 | Nyxa collection pins | `/pincharacter`, `/unpincharacter`, `/pinnedcharacters` (legacy aliases `/hpin`, `/hunpin`, `/pinlist`); the pinned list provides owner-scoped one-tap unpin controls |
 | `/check`, `/info` | `/check` |
 | `/search`, `/find` | `/search`, `/sips` or the bot's inline search |

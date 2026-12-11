@@ -1,0 +1,13 @@
+name: media_downloader
+version: 1.0.0
+author: Fiona
+description: Download one public audio, video, or image URL with yt-dlp into an isolated temporary workspace
+entry: plugin.py
+enabled_by_default: true
+tags: [media, downloader, tools]
+permissions: [network, file_download]
+commands:
+  - name: download
+    description: Fetch one public media link or use /download cancel to stop your request
+  - name: dl
+    description: Alias for /download

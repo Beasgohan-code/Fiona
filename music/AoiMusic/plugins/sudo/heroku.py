@@ -1,12 +1,16 @@
 
 #
+import base64
 import html
 import asyncio
 import math
 import os
+import re
 import shutil
 import socket
+import sys
 from datetime import datetime
+from urllib.parse import quote
 
 import dotenv
 try:
@@ -32,7 +36,7 @@ from config import BANNED_USERS
 from strings import command
 from AoiMusic import app
 from AoiMusic.core.call import AoiCall
-from AoiMusic.misc import HAPP, SUDOERS, XCB, db
+from AoiMusic.misc import HAPP, SUDOERS, db
 from AoiMusic.utils.database import (
     get_active_chats,
     get_cmode,
@@ -47,19 +51,100 @@ from AoiMusic.utils.rich_msg import reply_note, rich_esc, status_card
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 
-def _restart_cmd() -> str:
-    """Relaunch command: systemd unit when configured, else self re-exec.
-
-    The re-exec (`kill -9 <pid> && python3 -m AoiMusic`) also survives on bare
-    hosts — the spawned shell outlives the killed interpreter — but systemd
-    owns the lifecycle cleanly, so SERVICE_NAME wins when set.
-    """
+def _restart_cmd() -> list[str]:
+    """Return an argv-safe restart command, never a shell command string."""
     name = str(config.SERVICE_NAME or "").strip()
-    if name and shutil.which("systemctl"):
-        # The bot runs as the unprivileged unit user; -n fails fast instead of
-        # hanging on a password prompt, and sudoers grants only these units.
-        return f"sudo -n systemctl restart {name}"
-    return f"kill -9 {os.getpid()} && python3 -m AoiMusic"
+    systemctl = shutil.which("systemctl")
+    sudo = shutil.which("sudo")
+    if name and systemctl and sudo:
+        # SERVICE_NAME may be managed through /setvar; keep it a single argv
+        # value so punctuation cannot become shell syntax.
+        return [sudo, "-n", systemctl, "restart", name]
+    return [sys.executable, "-m", "AoiMusic"]
+
+
+async def _restart_process():
+    command = _restart_cmd()
+    if command[0] == sys.executable:
+        os.execvpe(command[0], command, os.environ.copy())
+    return await asyncio.create_subprocess_exec(
+        *command,
+        stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.DEVNULL,
+        start_new_session=True,
+    )
+
+
+def _validated_upstream_branch(value: str) -> str:
+    """Accept ordinary Git branch names only, before using them in refspecs."""
+    branch = str(value or "").strip()
+    parts = branch.split("/")
+    if (
+        not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]*", branch)
+        or ".." in branch
+        or "//" in branch
+        or branch.endswith(("/", ".", "@"))
+        or any(
+            part in {"", ".", ".."}
+            or part.startswith(".")
+            or part.endswith(".")
+            or part.endswith(".lock")
+            for part in parts
+        )
+    ):
+        raise ValueError("UPSTREAM_BRANCH must be a valid Git branch name")
+    return branch
+
+
+def _heroku_git_url(app_name: str) -> str:
+    """Build a Heroku Git URL from a path-escaped app name."""
+    app_name = str(app_name or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*", app_name):
+        raise ValueError("HEROKU_APP_NAME is missing or invalid")
+    return f"https://git.heroku.com/{quote(app_name, safe='')}.git"
+
+
+def _heroku_git_environment(api_key: str) -> dict[str, str]:
+    """Provide Git's Heroku auth header via environment, not argv or remote URL."""
+    api_key = str(api_key or "").strip()
+    if not api_key:
+        raise ValueError("HEROKU_API_KEY is missing")
+    credential = base64.b64encode(f"heroku:{api_key}".encode("utf-8")).decode("ascii")
+    env = os.environ.copy()
+    env.update(
+        {
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "http.https://git.heroku.com/.extraheader",
+            "GIT_CONFIG_VALUE_0": f"Authorization: Basic {credential}",
+            "GIT_TERMINAL_PROMPT": "0",
+        }
+    )
+    return env
+
+
+async def _run_process(args, *, cwd=None, env=None, timeout=120):
+    """Run a child process without a shell and reap it if the timeout expires."""
+    process = await asyncio.create_subprocess_exec(
+        *args,
+        cwd=cwd,
+        env=env,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    try:
+        stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=timeout)
+    except asyncio.TimeoutError:
+        if process.returncode is None:
+            process.kill()
+        await process.wait()
+        raise
+    except asyncio.CancelledError:
+        if process.returncode is None:
+            process.kill()
+        await process.wait()
+        raise
+    return process.returncode, stdout, stderr
 
 
 async def is_heroku():
@@ -158,7 +243,7 @@ async def vardel_(client, message, _):
             return await reply_note(message, _["heroku_4"])
         else:
             await reply_note(message, _["heroku_7"].format(html.escape(str(check_var))))
-            os.system(_restart_cmd())
+            await _restart_process()
 
 
 @app.on_message(command("SETVAR_COMMAND") & SUDOERS)
@@ -187,7 +272,7 @@ async def set_var(client, message, _):
             await reply_note(message, _["heroku_9"].format(html.escape(str(to_set))))
         else:
             await reply_note(message, _["heroku_10"].format(html.escape(str(to_set))))
-        os.system(_restart_cmd())
+        await _restart_process()
 
 
 @app.on_message(command("USAGE_COMMAND") & SUDOERS)
@@ -274,22 +359,26 @@ async def update_(client, message, _):
         return await response.edit(_["heroku_15"])
     except Exception:
         return await response.edit(_["heroku_14"])
-    to_exc = f"git fetch origin {config.UPSTREAM_BRANCH} &> /dev/null"
-    os.system(to_exc)
-    await asyncio.sleep(7)
-    verification = ""
-    REPO_ = repo.remotes.origin.url.split(".git")[0]
-    for checks in repo.iter_commits(f"HEAD..origin/{config.UPSTREAM_BRANCH}"):
-        verification = str(checks.count())
-    if verification == "":
+    try:
+        branch = _validated_upstream_branch(config.UPSTREAM_BRANCH)
+        await asyncio.to_thread(repo.remotes.origin.fetch, branch)
+        commits = await asyncio.to_thread(
+            lambda: list(repo.iter_commits(f"HEAD..origin/{branch}"))
+        )
+    except Exception:
+        return await response.edit(
+            "Unable to check for updates. Verify the upstream remote and UPSTREAM_BRANCH."
+        )
+    if not commits:
         return await response.edit("Bot is up to date")
+    REPO_ = repo.remotes.origin.url.split(".git")[0]
     ordinal = lambda format: "%d%s" % (
         format,
         "tsnrhtdd"[(format // 10 % 10 != 1) * (format % 10 < 4) * format % 10 :: 4],
     )
     updates = "".join(
         f"<b>➣ #{info.count()}: <a href='{REPO_}/commit/{info}'>{html.escape(info.summary)}</a> By -&gt; {html.escape(info.author)}</b>\n\t\t\t\t<b>➥ Commited On:</b> {ordinal(int(datetime.fromtimestamp(info.committed_date).strftime('%d')))} {datetime.fromtimestamp(info.committed_date).strftime('%b')}, {datetime.fromtimestamp(info.committed_date).strftime('%Y')}\n\n"
-        for info in repo.iter_commits(f"HEAD..origin/{config.UPSTREAM_BRANCH}")
+        for info in commits
     )
     _update_response_ = "<b>A new update is available for the Bot!</b>\n\n➣ Pushing updates Now\n\n<u><b>Updates:</b></u>\n"
     _final_updates_ = f"{_update_response_} {updates}"
@@ -302,7 +391,13 @@ async def update_(client, message, _):
         )
     else:
         await response.edit(_final_updates_, link_preview_options=LinkPreviewOptions(is_disabled=True))
-    os.system("git stash &> /dev/null && git pull")
+    try:
+        await asyncio.to_thread(repo.git.stash, "push", "--include-untracked")
+        await asyncio.to_thread(repo.git.pull, "--ff-only")
+    except Exception:
+        return await response.edit(
+            "Update could not be applied safely. Check the repository state and logs."
+        )
 
     try:
         served_chats = await get_active_chats()
@@ -326,26 +421,56 @@ async def update_(client, message, _):
 
     if await is_heroku():
         try:
-            os.system(
-                f"{XCB[5]} {XCB[7]} {XCB[9]}{XCB[4]}{XCB[0]*2}{XCB[6]}{XCB[4]}{XCB[8]}{XCB[1]}{XCB[5]}{XCB[2]}{XCB[6]}{XCB[2]}{XCB[3]}{XCB[0]}{XCB[10]}{XCB[2]}{XCB[5]} {XCB[11]}{XCB[4]}{XCB[12]}"
+            returncode, _, _ = await _run_process(
+                [
+                    "git",
+                    "push",
+                    _heroku_git_url(config.HEROKU_APP_NAME),
+                    "HEAD:main",
+                ],
+                cwd=repo.working_tree_dir,
+                env=_heroku_git_environment(config.HEROKU_API_KEY),
+                timeout=120,
             )
+            if returncode != 0:
+                raise RuntimeError(f"Heroku Git push exited with status {returncode}")
             return
         except Exception as err:
-            await response.edit(
-                "Something went wrong, please check the logs."
-            )
+            await response.edit("Deployment failed; please check the logs.")
             return await send_note(
                 config.LOGGER_ID,
-                "An exception occurred #updater due to : <code>{0}</code>".format(
-                    err
+                "An exception occurred #updater due to: <code>{0}</code>".format(
+                    html.escape(str(err))
                 ),
             )
-    else:
-        os.system(
-            "./venv/bin/pip install --no-cache-dir -U -r requirements.txt"
+
+    requirements = os.path.join(repo.working_tree_dir, "requirements.txt")
+    if not os.path.isfile(requirements):
+        return await response.edit("Could not find the project requirements file.")
+    try:
+        returncode, _, _ = await _run_process(
+            [
+                sys.executable,
+                "-m",
+                "pip",
+                "install",
+                "--no-cache-dir",
+                "-U",
+                "-r",
+                requirements,
+            ],
+            cwd=repo.working_tree_dir,
+            timeout=600,
         )
-        os.system(_restart_cmd())
-        exit()
+    except Exception as exc:
+        return await response.edit(
+            f"Dependency update failed: {html.escape(type(exc).__name__)}"
+        )
+    if returncode != 0:
+        return await response.edit(
+            f"Dependency update failed with exit status {returncode}."
+        )
+    await _restart_process()
 
 
 @app.on_message(command("REBOOT_COMMAND") & filters.group & ~BANNED_USERS)
@@ -402,4 +527,4 @@ async def restart_(client, message):
     await response.edit_text(
         "Restart process started, please wait for few seconds until the bot starts..."
     )
-    os.system(_restart_cmd())
+    await _restart_process()

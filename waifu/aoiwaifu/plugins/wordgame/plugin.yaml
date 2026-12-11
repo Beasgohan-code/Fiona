@@ -1,0 +1,13 @@
+name: wordgame
+version: 1.1.0
+author: Fiona
+description: Group word scramble and two-player Tic-Tac-Toe with expiring boards and safe callbacks
+entry: plugin.py
+enabled_by_default: true
+tags: [games, words, group]
+commands:
+  - name: wordgame
+    description: Start a scramble, view scores, or open an XO lobby
+callbacks:
+  - pattern: "^wordgame:xo:[a-f0-9]{8}:.*$"
+    description: Join, play, rematch, or close a scoped XO game

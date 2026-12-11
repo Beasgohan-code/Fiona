@@ -1,0 +1,11 @@
+name: wordfilter
+version: 1.0.0
+author: Fiona
+description: Per-group literal word and phrase rules with Unicode compatibility normalization, admin controls, and cached lookups
+entry: plugin.py
+enabled_by_default: true
+tags: [moderation, group, safety]
+permissions: [database, delete_messages]
+commands:
+  - name: wordfilter
+    description: Add, remove, list, or toggle this group's custom word-filter rules

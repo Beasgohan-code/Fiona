@@ -1,0 +1,724 @@
+"""Group WordSeek: dictionary-checked 4/5/6-letter shared puzzles and leaderboards."""
+from __future__ import annotations
+
+import asyncio
+import html
+import logging
+import random
+import time
+
+from pyrogram import Client, filters
+from pyrogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+
+from aoiwaifu import OWNER_ID
+from aoiwaifu.unit.rich_ui import reply_panel, rich_card, rich_table, sans_bold, user_mention
+from aoiwaifu.unit.word_game_logic import (
+    WORDSEEK_ANSWER_BANKS,
+    WORDSEEK_MAX_GUESSES,
+    WORDSEEK_MAX_RECENT,
+    is_wordseek_guess,
+    wordseek_answer,
+    wordseek_feedback,
+    wordseek_level,
+    wordseek_points,
+)
+from aoiwaifu.unit import word_game_store
+
+logger = logging.getLogger(__name__)
+
+IDLE_RESET_SECONDS = 60 * 60
+GAME_IDLE_TIMEOUT_SECONDS = IDLE_RESET_SECONDS
+PERIODS = {"today", "week", "month", "year", "all"}
+_ACTIVE_GAMES: dict[int, dict] = {}
+_CHAT_PROGRESS: dict[int, dict] = {}
+_RECENT_WORDS: dict[int, list[str]] = {}
+_LOCAL_SCORE_EVENTS: list[dict] = []
+_INVALID_NOTICE_AT: dict[int, float] = {}
+_SUGGESTION_LAST_SUBMITTED: dict[int, float] = {}
+_SUGGESTION_COOLDOWN_SECONDS = 60 * 60
+_CHAT_LOCKS: dict[int, asyncio.Lock] = {}
+
+
+def _lock_for(chat_id: int) -> asyncio.Lock:
+    lock = _CHAT_LOCKS.get(int(chat_id))
+    if lock is None:
+        lock = asyncio.Lock()
+        _CHAT_LOCKS[int(chat_id)] = lock
+    return lock
+
+
+def _expire_idle_game(chat_id: int, game: dict, now: float | None = None) -> bool:
+    """Remove a puzzle after an hour without a valid guess or hint."""
+    if game.get("status") != "active":
+        return False
+    current = time.monotonic() if now is None else float(now)
+    last_activity = float(game.get("last_activity", current))
+    if current - last_activity < GAME_IDLE_TIMEOUT_SECONDS:
+        return False
+    game["status"] = "expired"
+    if _ACTIVE_GAMES.get(int(chat_id)) is game:
+        _ACTIVE_GAMES.pop(int(chat_id), None)
+    return True
+
+
+def _is_group(message: Message) -> bool:
+    chat = getattr(message, "chat", None)
+    if chat is None:
+        return False
+    chat_type = getattr(chat, "type", None)
+    chat_type = getattr(chat_type, "value", chat_type)
+    return str(chat_type).casefold() in {"group", "supergroup"}
+
+
+def _name(user) -> str:
+    return str(getattr(user, "first_name", None) or "Player")[:48]
+
+
+def _owner_id() -> int:
+    try:
+        return int(OWNER_ID or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _suggestion_keyboard(word: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        [[
+            InlineKeyboardButton("Approve", callback_data=f"wordseek:suggestion:approve:{word}"),
+            InlineKeyboardButton("Reject", callback_data=f"wordseek:suggestion:reject:{word}"),
+        ]]
+    )
+
+
+async def _submit_word_suggestion(client: Client, message: Message, args: list[str]) -> None:
+    user = getattr(message, "from_user", None)
+    if user is None or getattr(user, "is_bot", False):
+        await reply_panel(message, rich_card("WordSeek", "Submit a suggestion from a user account.", "📝"))
+        return
+    if len(args) != 1:
+        await reply_panel(message, rich_card("WordSeek", "Use <code>/wordseek suggest &lt;word&gt;</code>.", "📝"))
+        return
+    owner_id = _owner_id()
+    if owner_id <= 0:
+        await reply_panel(message, rich_card("WordSeek", "Word suggestions are unavailable because no bot owner is configured.", "⚠️"))
+        return
+
+    word = str(args[0] or "").strip().casefold()
+    if len(word) not in {4, 5, 6} or not word.isascii() or not word.isalpha():
+        await reply_panel(message, rich_card("WordSeek", "Suggest one ASCII word of 4, 5, or 6 letters.", "⚠️"))
+        return
+    if not is_wordseek_guess(word, len(word)):
+        await reply_panel(message, rich_card("WordSeek", f"<code>{html.escape(word)}</code> isn't in the WordSeek dictionary.", "⚠️"))
+        return
+    existing_answers = {
+        answer
+        for level_words in WORDSEEK_ANSWER_BANKS[len(word)].values()
+        for answer in level_words
+    }
+    if word in existing_answers:
+        await reply_panel(message, rich_card("WordSeek", "That word is already in the answer pool.", "ℹ️"))
+        return
+
+    now = time.monotonic()
+    previous = _SUGGESTION_LAST_SUBMITTED.get(int(user.id))
+    if previous is not None and now - previous < _SUGGESTION_COOLDOWN_SECONDS:
+        remaining = max(1, int(_SUGGESTION_COOLDOWN_SECONDS - (now - previous)))
+        minutes, seconds = divmod(remaining, 60)
+        await reply_panel(
+            message,
+            rich_card("WordSeek", f"Please wait <code>{minutes}m {seconds}s</code> before suggesting another word.", "⏳"),
+        )
+        return
+
+    try:
+        result = await word_game_store.submit_wordseek_suggestion(word=word, user_id=user.id)
+    except Exception as exc:
+        logger.warning("WordSeek suggestion save failed (%s)", type(exc).__name__)
+        await reply_panel(message, rich_card("WordSeek", "The suggestion couldn't be saved. Please try again later.", "⚠️"))
+        return
+    if not result.get("created"):
+        await reply_panel(message, rich_card("WordSeek", "That word has already been suggested or reviewed.", "ℹ️"))
+        return
+
+    _SUGGESTION_LAST_SUBMITTED[int(user.id)] = now
+    if len(_SUGGESTION_LAST_SUBMITTED) > 5000:
+        cutoff = now - _SUGGESTION_COOLDOWN_SECONDS * 2
+        for user_id, seen in list(_SUGGESTION_LAST_SUBMITTED.items()):
+            if seen < cutoff:
+                _SUGGESTION_LAST_SUBMITTED.pop(user_id, None)
+
+    submitter_name = " ".join(str(getattr(user, "first_name", None) or "User").split())[:48]
+    owner_notice = (
+        f"WordSeek word suggestion: {word} ({len(word)} letters)\n"
+        f"Suggested by: {submitter_name} (user ID {int(user.id)})\n"
+        "Review it below or use /wordseek suggestions in a private chat."
+    )
+    notified = True
+    try:
+        await client.send_message(owner_id, owner_notice, reply_markup=_suggestion_keyboard(word))
+    except Exception as exc:
+        notified = False
+        logger.warning("WordSeek owner notification failed (%s)", type(exc).__name__)
+    detail = "Sent privately to the owner for review. Approved words may be used in future puzzles."
+    if not notified:
+        detail = "Saved for review, but the owner couldn't be notified. The owner can open /wordseek suggestions in a private chat."
+    await reply_panel(message, rich_card("WordSeek suggestion saved", detail, "📝"))
+
+
+async def _show_pending_suggestions(message: Message) -> None:
+    user = getattr(message, "from_user", None)
+    if user is None or int(getattr(user, "id", 0) or 0) != _owner_id():
+        await reply_panel(message, rich_card("WordSeek", "Only the configured bot owner can review suggestions.", "🔒"))
+        return
+    chat_type = getattr(getattr(message, "chat", None), "type", None)
+    chat_type = getattr(chat_type, "value", chat_type)
+    if str(chat_type).casefold() != "private":
+        await reply_panel(message, rich_card("WordSeek", "Open a private chat with the bot to review pending suggestions.", "🔒"))
+        return
+    try:
+        pending = await word_game_store.pending_wordseek_suggestions(limit=10)
+    except Exception as exc:
+        logger.warning("WordSeek suggestion queue read failed (%s)", type(exc).__name__)
+        await reply_panel(message, rich_card("WordSeek", "The suggestion queue is temporarily unavailable.", "⚠️"))
+        return
+    if not pending:
+        await reply_panel(message, rich_card("WordSeek", "There are no pending word suggestions.", "📝"))
+        return
+    for item in pending:
+        word = str(item.get("word") or "").casefold()
+        if len(word) not in {4, 5, 6} or not word.isascii() or not word.isalpha():
+            continue
+        submitter_id = int(item.get("suggested_by") or 0)
+        submitter = (
+            f'<a href="tg://user?id={submitter_id}">user {submitter_id}</a>'
+            if submitter_id > 0
+            else "unknown user"
+        )
+        body = f"<b>Word:</b> <code>{html.escape(word)}</code> ({len(word)} letters)\n<b>Submitted by:</b> {submitter}"
+        await reply_panel(
+            message,
+            rich_card("Pending WordSeek suggestion", body, "📝"),
+            reply_markup=_suggestion_keyboard(word),
+        )
+
+
+@Client.on_callback_query(filters.regex(r"^wordseek:suggestion:(approve|reject):([a-z]{4,6})$"))
+async def wordseek_suggestion_callback(_, query: CallbackQuery) -> None:
+    user = getattr(query, "from_user", None)
+    if user is None or int(getattr(user, "id", 0) or 0) != _owner_id() or _owner_id() <= 0:
+        await query.answer("Only the configured bot owner can review suggestions.", show_alert=True)
+        return
+    match = (getattr(query, "matches", None) or [None])[0]
+    if match is None:
+        await query.answer("This suggestion button is invalid.", show_alert=True)
+        return
+    action, word = match.group(1), match.group(2)
+    status = "approved" if action == "approve" else "rejected"
+    if status == "approved" and not is_wordseek_guess(word, len(word)):
+        await query.answer("That word is no longer valid in the dictionary.", show_alert=True)
+        return
+    try:
+        changed = await word_game_store.review_wordseek_suggestion(
+            word=word,
+            status=status,
+            reviewed_by=user.id,
+        )
+    except Exception as exc:
+        logger.warning("WordSeek suggestion review failed (%s)", type(exc).__name__)
+        await query.answer("The review couldn't be saved. Try again later.", show_alert=True)
+        return
+    if not changed:
+        await query.answer("This suggestion has already been reviewed.", show_alert=True)
+        return
+    label = "Approved" if status == "approved" else "Rejected"
+    try:
+        if getattr(query, "message", None):
+            await query.message.edit_text(f"{label}: {word}", reply_markup=InlineKeyboardMarkup([]))
+    except Exception as exc:
+        logger.info("WordSeek review message update failed (%s)", type(exc).__name__)
+    await query.answer(f"{label}." )
+
+
+def _usage() -> str:
+    return (
+        "Use <code>/wordseek</code> (5 letters), <code>/wordseek 4</code>, "
+        "<code>/wordseek 5</code>, or <code>/wordseek 6</code>. "
+        "Then send one dictionary word per guess. Try <code>/wordseek hint</code>, "
+        "<code>/wordseek stats</code>, <code>/wordseek end</code>, or "
+        "<code>/wordseek leaderboard week</code>. Suggest an answer with "
+        "<code>/wordseek suggest &lt;word&gt;</code>."
+    )
+
+
+def _game_card(game: dict, footer: str | None = None) -> str:
+    length = int(game["length"])
+    level = int(game["level"])
+    guesses = game["guesses"]
+    rows = []
+    for guess in guesses:
+        marks = wordseek_feedback(guess, game["word"])
+        colors = {"correct": "🟩", "present": "🟨", "absent": "🟥"}
+        rows.append(f"{' '.join(colors[mark] for mark in marks)}  <code>{guess.upper()}</code>")
+    board = "\n".join(rows) if rows else "<i>No guesses yet.</i>"
+    body = (
+        f"<b>{length}-letter mode · Level {level} · "
+        f"{len(guesses)}/{WORDSEEK_MAX_GUESSES} guesses</b>\n\n{board}"
+    )
+    if game.get("hints"):
+        hints = " · ".join(
+            f"position {index + 1}: <b>{game['word'][index].upper()}</b>"
+            for index in sorted(game["hints"])
+        )
+        body += f"\n\n💡 Hints: {hints} <i>(−5 points each)</i>"
+    if footer:
+        body += f"\n\n{footer}"
+    return rich_card(sans_bold("WORDSEEK"), body, "🔍")
+
+
+def _local_user_score(chat_id: int, user_id: int, length: int | None = None) -> int:
+    return sum(
+        int(event["points"])
+        for event in _LOCAL_SCORE_EVENTS
+        if int(event["chat_id"]) == int(chat_id)
+        and int(event["user_id"]) == int(user_id)
+        and (length is None or int(event["length"]) == int(length))
+    )
+
+
+def _local_user_stats(chat_id: int, user_id: int, length: int | None = None) -> dict:
+    events = [
+        event
+        for event in _LOCAL_SCORE_EVENTS
+        if int(event["chat_id"]) == int(chat_id)
+        and int(event["user_id"]) == int(user_id)
+        and (length is None or int(event["length"]) == int(length))
+    ]
+    points = sum(int(event["points"]) for event in events)
+    solves = len(events)
+    return {
+        "points": points,
+        "solves": solves,
+        "average": points / solves if solves else 0.0,
+        "best": max((int(event["points"]) for event in events), default=0),
+    }
+
+
+def _scores_card(scores: list[dict], title: str) -> str:
+    rows = [
+        [
+            f"<code>#{rank}</code>",
+            f"<b>{html.escape(str(score['name']))}</b>",
+            f"<code>{int(score['points']):,}</code>",
+        ]
+        for rank, score in enumerate(scores[:10], 1)
+    ]
+    return rich_card(sans_bold(title), rich_table(("Rank", "Player", "Points"), rows), "🏆")
+
+
+def _local_scores(
+    chat_id: int,
+    scope: str,
+    period: str = "all",
+    length: int | None = None,
+) -> list[dict]:
+    now = time.time()
+    cutoff = None
+    if period == "today":
+        from datetime import datetime, timezone
+
+        cutoff = datetime.now(timezone.utc).replace(
+            hour=0, minute=0, second=0, microsecond=0
+        ).timestamp()
+    elif period in {"week", "month", "year"}:
+        from datetime import timedelta
+
+        cutoff = now - {
+            "week": 7 * 24 * 60 * 60,
+            "month": 30 * 24 * 60 * 60,
+            "year": 365 * 24 * 60 * 60,
+        }[period]
+    combined: dict[int, dict] = {}
+    for event in _LOCAL_SCORE_EVENTS:
+        if scope == "chat" and int(event["chat_id"]) != int(chat_id):
+            continue
+        if length is not None and int(event["length"]) != int(length):
+            continue
+        if cutoff is not None and float(event["ts"]) < cutoff:
+            continue
+        user_id = int(event["user_id"])
+        row = combined.setdefault(user_id, {"user_id": user_id, "name": event["name"], "points": 0})
+        row["name"] = event["name"]
+        row["points"] += int(event["points"])
+    return sorted(combined.values(), key=lambda row: (-int(row["points"]), str(row["name"]).casefold()))[:10]
+
+
+async def _show_leaderboard(message: Message, args: list[str]) -> None:
+    period = "all"
+    scope = "chat"
+    length = None
+    for token in args:
+        token = token.casefold()
+        if token in PERIODS:
+            period = token
+        elif token in {"global", "all-chats"}:
+            scope = "global"
+        elif token in {"chat", "group"}:
+            scope = "chat"
+        elif token in {"4", "5", "6"}:
+            length = int(token)
+        else:
+            await reply_panel(message, rich_card("WordSeek", _usage(), "🔍"))
+            return
+    try:
+        scores = await word_game_store.leaderboard(
+            chat_id=message.chat.id,
+            game="wordseek",
+            period=period,
+            scope=scope,
+            length=length,
+            limit=10,
+        )
+    except Exception as exc:
+        logger.warning("WordSeek leaderboard read failed: %s", exc)
+        scores = []
+    if not scores:
+        scores = _local_scores(message.chat.id, scope, period, length)
+    if not scores:
+        await reply_panel(
+            message,
+            rich_card("WordSeek leaderboard", "No scores yet. Start a puzzle and solve it to claim the first place!", "🏆"),
+        )
+        return
+    title = f"WORDSEEK · {scope.upper()} · {period.upper()}"
+    if length:
+        title += f" · {length} LETTERS"
+    await reply_panel(message, _scores_card(scores, title))
+
+
+async def _start_game(message: Message, length: int) -> None:
+    chat_id = int(message.chat.id)
+    now = time.time()
+    progress = _CHAT_PROGRESS.setdefault(chat_id, {"wins": 0, "last_played": now})
+    if now - float(progress.get("last_played", now)) >= IDLE_RESET_SECONDS:
+        progress["wins"] = 0
+    level = wordseek_level(progress.get("wins", 0))
+    try:
+        recent = await word_game_store.wordseek_get_history(chat_id)
+    except Exception as exc:
+        logger.warning("WordSeek history read failed: %s", exc)
+        recent = list(_RECENT_WORDS.get(chat_id, []))
+    try:
+        approved_words = await word_game_store.approved_wordseek_suggestions(length)
+        approved_words = [word for word in approved_words if is_wordseek_guess(word, length)]
+    except Exception as exc:
+        logger.warning("WordSeek approved-word read failed: %s", type(exc).__name__)
+        approved_words = []
+    answer = wordseek_answer(
+        length,
+        level,
+        recent,
+        random.SystemRandom(),
+        extra_words=approved_words,
+    )
+    game = {
+        "word": answer,
+        "length": length,
+        "level": level,
+        "guesses": [],
+        "hints": set(),
+        "status": "active",
+        "started_at": now,
+        "last_activity": time.monotonic(),
+    }
+    _ACTIVE_GAMES[chat_id] = game
+    latest = (list(recent) + [answer])[-WORDSEEK_MAX_RECENT:]
+    _RECENT_WORDS[chat_id] = latest
+    try:
+        await word_game_store.wordseek_add_history(chat_id, answer)
+    except Exception as exc:
+        logger.warning("WordSeek history write failed: %s", exc)
+    await reply_panel(message, _game_card(game, "Send a single word as your guess. Use <code>/wordseek hint</code> for a clue."))
+
+
+@Client.on_message(filters.command(["wordseek"]) & (filters.group | filters.private))
+async def wordseek_command(client: Client, message: Message):
+    """Play WordSeek, submit a word for review, or browse score tables."""
+    args = list(getattr(message, "command", []) or [])[1:]
+    action = str(args[0]).casefold() if args else "start"
+    if action in {"suggest", "suggestword"}:
+        await _submit_word_suggestion(client, message, args[1:])
+        return
+    if action == "suggestions":
+        await _show_pending_suggestions(message)
+        return
+    if not _is_group(message):
+        return
+    chat_id = int(message.chat.id)
+
+    if action in {"leaderboard", "top", "scores"}:
+        await _show_leaderboard(message, args[1:])
+        return
+    if action in {"myscore", "me"}:
+        user = getattr(message, "from_user", None)
+        if user is None:
+            return
+        length = None
+        if len(args) > 2 or (len(args) == 2 and args[1] not in {"4", "5", "6"}):
+            await reply_panel(message, rich_card("WordSeek", _usage(), "🔍"))
+            return
+        if len(args) == 2:
+            length = int(args[1])
+        try:
+            points = await word_game_store.user_score(
+                chat_id=chat_id,
+                user_id=user.id,
+                game="wordseek",
+                length=length,
+            )
+        except Exception as exc:
+            logger.warning("WordSeek personal score read failed: %s", exc)
+            points = _local_user_score(chat_id, user.id, length)
+        if not points:
+            points = _local_user_score(chat_id, user.id, length)
+        label = f"{length}-letter " if length else ""
+        await reply_panel(
+            message,
+            rich_card("Your WordSeek score", f"<b>{label.title()}all-time score:</b> <code>{points:,}</code>", "🏆"),
+        )
+        return
+    if action == "stats":
+        user = getattr(message, "from_user", None)
+        if user is None:
+            return
+        length = None
+        if len(args) > 2 or (len(args) == 2 and args[1] not in {"4", "5", "6"}):
+            await reply_panel(message, rich_card("WordSeek", _usage(), "🔍"))
+            return
+        if len(args) == 2:
+            length = int(args[1])
+        try:
+            stats = await word_game_store.user_stats(
+                chat_id=chat_id,
+                user_id=user.id,
+                game="wordseek",
+                length=length,
+            )
+        except Exception as exc:
+            logger.warning("WordSeek personal stats read failed: %s", exc)
+            stats = _local_user_stats(chat_id, user.id, length)
+        if not stats or not int(stats.get("solves", 0)):
+            stats = _local_user_stats(chat_id, user.id, length)
+        solves = int(stats.get("solves", 0))
+        if not solves:
+            await reply_panel(
+                message,
+                rich_card("Your WordSeek stats", "No solved puzzles yet. Solve one to start your stats!", "📊"),
+            )
+            return
+        label = f"{length}-letter " if length else ""
+        await reply_panel(
+            message,
+            rich_card(
+                "Your WordSeek stats",
+                f"<b>{label.title()}puzzles solved:</b> <code>{solves:,}</code>\n"
+                f"<b>Total points:</b> <code>{int(stats.get('points', 0)):,}</code>\n"
+                f"<b>Average:</b> <code>{float(stats.get('average', 0.0)):.1f}</code> points per solve\n"
+                f"<b>Best solve:</b> <code>{int(stats.get('best', 0))}</code> points",
+                "📊",
+            ),
+        )
+        return
+
+    async with _lock_for(chat_id):
+        game = _ACTIVE_GAMES.get(chat_id)
+        expired = game is not None and _expire_idle_game(chat_id, game)
+        if expired:
+            game = None
+            await reply_panel(
+                message,
+                rich_card(
+                    "WordSeek",
+                    "The previous puzzle expired after an hour without activity. Start a new one with <code>/wordseek</code>.",
+                    "⏱️",
+                ),
+            )
+            if action in {"hint", "end"}:
+                return
+        if action == "hint":
+            if game is None or game.get("status") != "active":
+                await reply_panel(message, rich_card("WordSeek", "Start a puzzle first with <code>/wordseek</code>.", "💡"))
+                return
+            known = set(game["hints"])
+            for previous_guess in game["guesses"]:
+                known.update(
+                    index
+                    for index, letter in enumerate(previous_guess)
+                    if letter == game["word"][index]
+                )
+            available = [index for index in range(game["length"]) if index not in known]
+            if not available:
+                await reply_panel(message, rich_card("WordSeek", "No more hints are available for this puzzle.", "💡"))
+                return
+            index = random.SystemRandom().choice(available)
+            game["hints"].add(index)
+            game["last_activity"] = time.monotonic()
+            await reply_panel(
+                message,
+                rich_card(
+                    "WordSeek hint",
+                    f"Letter <b>{game['word'][index].upper()}</b> is at position <b>{index + 1}</b>. "
+                    "Each hint reduces your score by 5 points.",
+                    "💡",
+                ),
+            )
+            return
+        if action == "end":
+            if game is None:
+                await reply_panel(message, rich_card("WordSeek", "There is no active WordSeek puzzle in this group.", "🔍"))
+                return
+            game["status"] = "ended"
+            _ACTIVE_GAMES.pop(chat_id, None)
+            await reply_panel(
+                message,
+                _game_card(game, f"Puzzle ended. The word was <b>{game['word'].upper()}</b>."),
+            )
+            return
+        if action not in {"start", "4", "5", "6", "new", "new4", "new5", "new6"}:
+            await reply_panel(message, rich_card("WordSeek", _usage(), "🔍"))
+            return
+        if game is not None:
+            await reply_panel(
+                message,
+                rich_card("WordSeek", "A puzzle is already active here. Guess the word, or use <code>/wordseek end</code>.", "⚠️"),
+            )
+            return
+        if len(args) > 1:
+            await reply_panel(message, rich_card("WordSeek", _usage(), "🔍"))
+            return
+        if action in {"new4", "new5", "new6"}:
+            length = int(action[-1])
+        elif action in {"4", "5", "6"}:
+            length = int(action)
+        else:
+            length = 5
+        await _start_game(message, length)
+
+
+@Client.on_message(filters.group & filters.text, group=3)
+async def handle_wordseek_guess(_, message: Message):
+    """Accept one dictionary guess from a group message while a puzzle is active."""
+    if not _is_group(message):
+        return
+    user = getattr(message, "from_user", None)
+    if user is None or getattr(user, "is_bot", False):
+        return
+    text = getattr(message, "text", None)
+    if not text or text.startswith("/"):
+        return
+    if (
+        getattr(message, "forward_origin", None)
+        or getattr(message, "forward_date", None)
+        or getattr(message, "via_bot", None)
+    ):
+        return
+    replied_to = getattr(message, "reply_to_message", None)
+    replied_user = getattr(replied_to, "from_user", None) if replied_to else None
+    if replied_user is not None and not getattr(replied_user, "is_bot", False):
+        if getattr(replied_to, "forum_topic_created", None) is None:
+            return
+
+    guess = text.strip().casefold()
+    chat_id = int(message.chat.id)
+    async with _lock_for(chat_id):
+        game = _ACTIVE_GAMES.get(chat_id)
+        if game is None or game.get("status") != "active":
+            return
+        if _expire_idle_game(chat_id, game):
+            await reply_panel(
+                message,
+                rich_card(
+                    "WordSeek",
+                    "This puzzle expired after an hour without activity. Start a new one with <code>/wordseek</code>.",
+                    "⏱️",
+                ),
+            )
+            return
+        if len(guess) != int(game["length"]) or not guess.isascii() or not guess.isalpha():
+            return
+        if not is_wordseek_guess(guess, game["length"]):
+            now = time.monotonic()
+            if now - _INVALID_NOTICE_AT.get(chat_id, 0) >= 15:
+                _INVALID_NOTICE_AT[chat_id] = now
+                await reply_panel(
+                    message,
+                    rich_card(
+                        "WordSeek",
+                        f"<code>{html.escape(guess)}</code> is not in the {game['length']}-letter dictionary.",
+                        "ℹ️",
+                    ),
+                )
+            return
+        if guess in game["guesses"]:
+            await reply_panel(message, rich_card("WordSeek", "That word was already guessed. Try a different one.", "🔁"))
+            return
+
+        game["last_activity"] = time.monotonic()
+        game["guesses"].append(guess)
+        if guess == game["word"]:
+            game["status"] = "solved"
+            _ACTIVE_GAMES.pop(chat_id, None)
+            points = wordseek_points(len(game["guesses"]), len(game["hints"]))
+            name = _name(user)
+            progress = _CHAT_PROGRESS.setdefault(chat_id, {"wins": 0, "last_played": time.time()})
+            progress["wins"] = int(progress.get("wins", 0)) + 1
+            progress["last_played"] = time.time()
+            _LOCAL_SCORE_EVENTS.append(
+                {
+                    "chat_id": chat_id,
+                    "user_id": int(user.id),
+                    "name": name,
+                    "points": points,
+                    "length": int(game["length"]),
+                    "ts": time.time(),
+                }
+            )
+            if len(_LOCAL_SCORE_EVENTS) > 5000:
+                del _LOCAL_SCORE_EVENTS[:1000]
+            try:
+                await word_game_store.record_score_event(
+                    chat_id=chat_id,
+                    user_id=user.id,
+                    name=name,
+                    points=points,
+                    game="wordseek",
+                    length=game["length"],
+                )
+            except Exception as exc:
+                logger.warning("WordSeek score write failed: %s", exc)
+            await reply_panel(
+                message,
+                _game_card(
+                    game,
+                    f"<b>{html.escape(name)}</b> found <b>{game['word'].upper()}</b> in "
+                    f"{len(game['guesses'])} guess{'es' if len(game['guesses']) != 1 else ''} and earned "
+                    f"<b>{points} points</b>. The next puzzle advances the group's difficulty after 3 and 7 solves.",
+                ),
+            )
+            return
+
+        if len(game["guesses"]) >= WORDSEEK_MAX_GUESSES:
+            game["status"] = "ended"
+            _ACTIVE_GAMES.pop(chat_id, None)
+            await reply_panel(
+                message,
+                _game_card(game, f"No guesses left. The word was <b>{game['word'].upper()}</b>. Start again with <code>/wordseek</code>."),
+            )
+            return
+        await reply_panel(message, _game_card(game))
+
+
+
+async def shutdown(_client=None) -> None:
+    """Discard active puzzles when the plugin is stopped; persisted scores remain intact."""
+    _ACTIVE_GAMES.clear()
+    _CHAT_LOCKS.clear()

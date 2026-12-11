@@ -1,0 +1,1 @@
+"""wordseek plugin package."""

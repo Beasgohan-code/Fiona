@@ -50,6 +50,8 @@ DB_NAME: str = os.getenv("DB_NAME", "aoiwaifu").strip() or "aoiwaifu"
 OWNER_ID: int = _parse_int(os.getenv("OWNER_ID", "0"), 0)
 OWNER_USERNAME: str = os.getenv("OWNER_USERNAME", "").strip().lstrip("@")
 SUDO: list[int] = _parse_int_list(os.getenv("SUDO", ""))
+# Only these explicitly trusted IDs, plus OWNER_ID, may run unrestricted /eval and /sh.
+EVAL_USERS: list[int] = _parse_int_list(os.getenv("EVAL_USERS", ""))
 
 # --- Channels & Chats ---
 GLOG: int | str = _parse_chat_target(os.getenv("GLOG", ""))

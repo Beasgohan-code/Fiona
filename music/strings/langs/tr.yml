@@ -72,7 +72,7 @@ admin_33 : "➻ Akış başarıyla {0} dakikaya arandı."
 admin_34 : "➻ Mevcut akışı arama başarısız oldu."
 
 # bot
-start_1 : "ʜᴇʏ, ɪ ᴀᴍ {0} 🥀.\n\n➻ Ben bazı yararlı özelliklere sahip bir Telegram akış botuyum.\n\nDesteklenen platformlar: YouTube, Spotify, SoundCloud vb.\n\n๏ Beni gruplarınıza eklemekten çekinmeyin."
+start_1 : "<blockquote>✨ <b>Merhaba! Ben {0} — Telegram'daki hepsi bir arada yol arkadaşın!</b> 💫\n\n🎵 <b>Müzik ve sesli sohbet</b>\n\nYüksek kaliteli oynatma, kuyruklar, çalma listeleri ve otomatik oynatma.\n\n🌸 <b>Waifu koleksiyonu</b>\n\nKarakterleri topla, koleksiyonunu oluştur, profilleri görüntüle ve yeni karakterler keşfet.\n\n🛡 <b>Grup yönetimi</b>\n\nGelişmiş moderasyon, karşılama mesajları, AFK ve güçlü grup araçları.\n\n⚡ <b>Çoklu platform kaynakları</b>\n\nYouTube, Spotify, SoundCloud ve JioSaavn.\n\n━━━━━━━━━━━━━━━━━━\n\n💎 Tek bot. İki dünya. Sonsuz bir deneyim.\n\n👇 Aşağıdan bir kategori seç ve keşfet!</blockquote>"
 start_2 : "ʜᴇʏ,\n  ᴛʜɪs ɪs {0}\n\nHızlı ve güçlü bir müzik oynatma botu, bazı harika özelliklere sahip.\n\nAsistan kullanıcı adı:- @{1}\nAsistan ID:- {2}"
 start_3 : "{0} sahibi {1} sohbetinize katıldı."
 start_4 : "{0} sudo kullanıcısı {1} sohbetinize katıldı."

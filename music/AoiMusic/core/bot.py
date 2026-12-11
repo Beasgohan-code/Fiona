@@ -230,6 +230,7 @@ class AyuBot(Client):
                             BotCommand("setflood", "Configure anti-flood limit"),
                             BotCommand("biolink", "Toggle bio-link guard"),
                             BotCommand("antiedit", "Toggle anti-edit protection"),
+                            BotCommand("editdelay", "Set anti-edit delay"),
                             BotCommand("welcome", "Toggle welcome messages"),
                             BotCommand("setwelcome", "Set custom welcome message"),
                             BotCommand("save", "Save a group note"),

@@ -11,7 +11,7 @@ from pyrogram.types import Message
 
 from config import BANNED_USERS
 from AoiMusic import app
-from AoiMusic.utils.manage_db import get_chat_settings, set_chat_setting
+from AoiMusic.utils.manage_db import get_chat_settings, is_approved, set_chat_setting
 from AoiMusic.utils.manage_helpers import (
     check_admin_and_bot,
     esc,
@@ -20,6 +20,7 @@ from AoiMusic.utils.manage_helpers import (
 )
 from AoiMusic.utils.premium_emoji import pe
 from AoiMusic.utils.background import spawn
+from AoiMusic.utils.deferred_deletions import schedule_message_deletion
 
 __MODULE__ = "Purge"
 __HELP__ = f"""
@@ -32,6 +33,10 @@ __HELP__ = f"""
 <code>/mediadelete</code> &lt;on|off&gt; — Auto-delete media in group
 <code>/setmediadelay</code> &lt;seconds&gt; — Set delay (5–3600s, default 60s)
 <code>/mediastatus</code> — Check media auto-delete settings
+Media deletion includes voice, audio, video notes, and survives bot restarts.
+
+<b>• ᴅᴇʟᴀʏᴇᴅ ᴀɴᴛɪ-ᴇᴅɪᴛ</b>
+<code>/editdelay</code> &lt;seconds|off&gt; — Delay anti-edit deletion (0 keeps immediate deletion)
 
 <b>• ᴀᴜᴛᴏ-ᴅᴇʟᴇᴛᴇ ᴍᴇssᴀɢᴇs</b>
 <code>/msgdelete</code> &lt;on|off&gt; — Auto-delete all non-admin messages
@@ -134,6 +139,36 @@ async def setmediadelay_cmd(client, message: Message):
     )
 
 
+@app.on_message(filters.command("editdelay") & filters.group & ~BANNED_USERS)
+async def editdelay_cmd(client, message: Message):
+    chat_id = message.chat.id
+    if not await check_admin_and_bot(client, message, chat_id, "can_delete_messages"):
+        return
+    if len(message.command) < 2:
+        return await mgmt_reply(
+            message,
+            f"<blockquote>{pe('INFO')} <b>ᴜsᴀɢᴇ:</b> <code>/editdelay 30</code>\n"
+            "Use 0 or <code>off</code> for immediate anti-edit deletion (maximum 21600 seconds).</blockquote>",
+        )
+    raw = message.command[1].lower()
+    if raw == "off":
+        seconds = 0
+    elif raw.isdigit() and 0 <= int(raw) <= 21600:
+        seconds = int(raw)
+    else:
+        return await mgmt_reply(
+            message,
+            f"<blockquote>{pe('WARNING')} ᴅᴇʟᴀʏ ᴍᴜsᴛ ʙᴇ <code>0</code>–<code>21600</code> sᴇᴄᴏɴᴅs ᴏʀ <code>off</code>.</blockquote>",
+        )
+    await set_chat_setting(chat_id, "antieditdelay", seconds)
+    label = "immediate" if seconds == 0 else f"{seconds}s"
+    await mgmt_reply(
+        message,
+        f"<blockquote>{pe('CHECK_CIRCLE')} ᴀɴᴛɪ-ᴇᴅɪᴛ ᴅᴇʟᴀʏ sᴇᴛ ᴛᴏ <code>{label}</code>. "
+        "Enable <code>/antiedit on</code> to apply it.</blockquote>",
+    )
+
+
 @app.on_message(filters.command("mediastatus") & filters.group & ~BANNED_USERS)
 async def mediastatus_cmd(client, message: Message):
     s = await get_chat_settings(message.chat.id)
@@ -209,10 +244,27 @@ async def auto_delete_watcher(client, message: Message):
         return
     if await is_user_admin(client, chat_id, message.from_user.id):
         return
+    if await is_approved(chat_id, message.from_user.id):
+        return
     is_media = any(
-        [message.photo, message.video, message.animation, message.sticker, message.document, message.video_note]
+        getattr(message, field, None)
+        for field in (
+            "photo",
+            "video",
+            "audio",
+            "voice",
+            "animation",
+            "sticker",
+            "document",
+            "video_note",
+            "paid_media",
+        )
     )
     if media_on and is_media:
-        spawn(_delayed_delete(client, chat_id, message.id, int(s.get("mediadelay", 60))))
+        await schedule_message_deletion(
+            client, chat_id, message.id, int(s.get("mediadelay", 60))
+        )
     elif msg_on:
-        spawn(_delayed_delete(client, chat_id, message.id, int(s.get("msgdelay", 60))))
+        await schedule_message_deletion(
+            client, chat_id, message.id, int(s.get("msgdelay", 60))
+        )

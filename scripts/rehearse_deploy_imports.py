@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Rehearse the merged bot's startup import phase (CI gate).
 
-The 2026-12-01 outage: the deployment crash-looped because one plugin
-(`plugins/manage/manage.py`) imported `ChatPermissions` from
-`pyrogram.enums` instead of `pyrogram.types` — an ImportError that killed
+A deployment can crash-loop if one plugin
+(`plugins/manage/manage.py`) imports `ChatPermissions` from
+`pyrogram.enums` instead of `pyrogram.types` — an ImportError that kills
 the whole process *after* the client connected, silently killing every
 command. Unit tests can't catch this: they deliberately never import
 pyrogram.
@@ -28,29 +28,48 @@ import sys
 import traceback
 from pathlib import Path
 
-MUSIC_ROOT = Path(__file__).resolve().parents[1] / "music"
-WAIFU_ROOT = Path(__file__).resolve().parents[1] / "waifu"
+ROOT = Path(__file__).resolve().parents[1]
+MUSIC_ROOT = ROOT / "music"
+WAIFU_ROOT = ROOT / "waifu"
 
-os.environ.setdefault("SET_CMDS", "False")
-os.environ.setdefault("EXTRA_PLUGINS", "False")
-os.environ.setdefault("API_ID", "12345")
-os.environ.setdefault("API_HASH", "0" * 32)
-_TOKEN = os.environ.get("BOT_TOKEN") or os.environ.get("TOKEN") or ("123456789:" + "A" * 35)
-os.environ["BOT_TOKEN"] = _TOKEN
-os.environ["TOKEN"] = _TOKEN
-os.environ.setdefault("MONGO_DB_URI", "mongodb://127.0.0.1:27017/nyxa-import-rehearsal")
-os.environ["MONGO_URL"] = os.environ["MONGO_DB_URI"]
-os.environ.setdefault("BACKUP_MONGO_URL", os.environ["MONGO_DB_URI"])
-os.environ.setdefault("OWNER_ID", "123456789")
-os.environ.setdefault("STRING_SESSIONS", "1AXXimport_rehearsal_placeholder")
-os.environ.setdefault("LOGGER_ID", "-1001234567890")
 
-for package_path in (str(MUSIC_ROOT), str(WAIFU_ROOT)):
+def _configure_rehearsal_environment() -> None:
+    """Force inert test credentials before importing any application module.
+
+    In particular, never inherit EXTRA_PLUGINS=true or a live bot/database
+    credential from the shell: importing the optional-plugin loader must not
+    clone repositories, install packages, or gain access to production config.
+    """
+    token = "123456789:" + "A" * 35
+    mongo_uri = "mongodb://127.0.0.1:27017/nyxa-import-rehearsal"
+    os.environ.update(
+        {
+            "SET_CMDS": "False",
+            "EXTRA_PLUGINS": "False",
+            "EXTRA_PLUGINS_REPO": "",
+            "API_ID": "12345",
+            "API_HASH": "0" * 32,
+            "BOT_TOKEN": token,
+            "TOKEN": token,
+            "MONGO_DB_URI": mongo_uri,
+            "MONGO_URL": mongo_uri,
+            "BACKUP_MONGO_URL": mongo_uri,
+            "TEMP_MONGO_DB_URI": mongo_uri,
+            "OWNER_ID": "123456789",
+            "STRING_SESSIONS": "1AXXimport_rehearsal_placeholder",
+            "LOGGER_ID": "-1001234567890",
+        }
+    )
+
+
+_configure_rehearsal_environment()
+
+for package_path in (str(ROOT), str(MUSIC_ROOT), str(WAIFU_ROOT)):
     if package_path not in sys.path:
         sys.path.insert(0, package_path)
 
 DISABLED_MUSIC_MODULES = {"AoiMusic.plugins.sudo.dev"}
-DISABLED_WAIFU_MODULES = {"aoiwaifu.modules.ping", "aoiwaifu.admin.eval"}
+DISABLED_WAIFU_MODULES = {"aoiwaifu.modules.ping"}
 FAILURES: list[tuple[str, BaseException]] = []
 
 

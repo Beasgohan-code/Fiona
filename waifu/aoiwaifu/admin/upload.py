@@ -13,6 +13,7 @@ from aoiwaifu.unit.rich_ui import (
 )
 import asyncio
 import html
+import logging
 import os
 import re
 import requests
@@ -20,7 +21,7 @@ import time
 import uuid
 from urllib.parse import urlparse
 from pyrogram import filters
-from pyrogram.types import InlineKeyboardMarkup
+from pyrogram.types import ForceReply, InlineKeyboardMarkup
 
 from aoiwaifu import (
     CHARA_CHANNEL_ID,
@@ -35,6 +36,7 @@ from aoiwaifu.unit.media_kind import media_kind
 from AoiMusic.utils.premium_emoji import pe
 
 IMGBB_UPLOAD_URL = "https://api.imgbb.com/1/upload"
+logger = logging.getLogger(__name__)
 
 
 def _media_type_label(source_message=None, url: str = "") -> str:
@@ -133,12 +135,13 @@ def _rarity_index_text() -> str:
 
 
 def gupload_format_card() -> str:
-    """Usage card for /gupload — shows syntax, an example, and the rarity index."""
+    """Usage card for the guided flow and its legacy quick-entry shortcut."""
     return rich_card(
         "Character upload",
-        "Reply to the character media with:\n"
-        "<code>/gupload &lt;name&gt; &lt;anime&gt; &lt;rarity&gt;</code>\n\n"
-        "<b>Example</b>\n"
+        "Reply to a photo, GIF, or video with <code>/gupload</code> to start the guided wizard.\n"
+        "It collects name and anime, lets you tap a rarity, reviews the metadata, then asks for a host.\n\n"
+        "<b>Quick entry</b>\n"
+        "<code>/gupload &lt;name&gt; &lt;anime&gt; &lt;rarity&gt;</code>\n"
         "<code>/gupload muzan-kibutsuji demon-slayer 14</code>\n\n"
         "<b>Rarity numbers</b>\n"
         + _rarity_index_text(),
@@ -146,13 +149,19 @@ def gupload_format_card() -> str:
     )
 
 
-def host_prompt_card(name, anime, user_id, user_name, *, footer: str) -> str:
+def host_prompt_card(name, anime, user_id, user_name, *, footer: str, rarity=None, media_type=None) -> str:
     """Shared 'choose an upload host' prompt for /gupload and /addchar."""
+    details = [
+        f"<b>{html.escape(str(name))}</b> · {html.escape(str(anime))}",
+    ]
+    if rarity:
+        details.append(f"💎 <b>Rarity:</b> {html.escape(str(rarity))}")
+    if media_type:
+        details.append(f"🎞 <b>Media:</b> {html.escape(str(media_type))}")
+    details.append(f"From: <a href='tg://user?id={int(user_id)}'>{html.escape(str(user_name or 'Admin'))}</a>")
     return rich_card(
         "Choose an upload host",
-        f"<b>{html.escape(str(name))}</b> · {html.escape(str(anime))}\n"
-        f"From: <a href='tg://user?id={int(user_id)}'>{html.escape(str(user_name or 'Admin'))}</a>\n\n"
-        f"{footer}",
+        "\n".join(details) + f"\n\n{footer}",
         "📤",
     )
 
@@ -488,6 +497,10 @@ def _prune_pending_uploads() -> None:
     for token, pending in list(_pending_uploads.items()):
         if now - pending["created"] > _PENDING_UPLOAD_TTL:
             _pending_uploads.pop(token, None)
+    if len(_pending_uploads) > 4096:
+        oldest = sorted(_pending_uploads, key=lambda token: _pending_uploads[token]["created"])
+        for token in oldest[: len(_pending_uploads) - 4096]:
+            _pending_uploads.pop(token, None)
 
 
 def _provider_keyboard(token: str) -> InlineKeyboardMarkup:
@@ -499,6 +512,168 @@ def _provider_keyboard(token: str) -> InlineKeyboardMarkup:
         ],
         [premium_button("Cancel", emoji="CLOSE", style="DANGER", callback_data=f"gupload:{token}:cancel")],
     ])
+
+
+def _upload_cancel_keyboard(token: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([[
+        premium_button("Cancel upload", emoji="CLOSE", style="DANGER", callback_data=f"gupload:{token}:cancel"),
+    ]])
+
+
+def _upload_rarity_keyboard(token: str) -> InlineKeyboardMarkup:
+    items = list(rarity_map.items())
+    rows = []
+    for index in range(0, len(items), 3):
+        rows.append([
+            premium_button(
+                f"{number} · {label}",
+                emoji="STAR",
+                style="PRIMARY",
+                callback_data=f"gupload:{token}:rarity:{number}",
+            )
+            for number, label in items[index : index + 3]
+        ])
+    rows.append([premium_button("Cancel upload", emoji="CLOSE", style="DANGER", callback_data=f"gupload:{token}:cancel")])
+    return InlineKeyboardMarkup(rows)
+
+
+def _upload_review_keyboard(token: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [
+            premium_button("Edit name", emoji="USER", style="PRIMARY", callback_data=f"gupload:{token}:edit_name"),
+            premium_button("Edit anime", emoji="ANIME", style="PRIMARY", callback_data=f"gupload:{token}:edit_anime"),
+            premium_button("Edit rarity", emoji="STAR", style="PRIMARY", callback_data=f"gupload:{token}:edit_rarity"),
+        ],
+        [premium_button("Choose host", emoji="UPLOAD", style="SUCCESS", callback_data=f"gupload:{token}:host")],
+        [premium_button("Cancel upload", emoji="CLOSE", style="DANGER", callback_data=f"gupload:{token}:cancel")],
+    ])
+
+
+def _upload_session_is_owned(pending: dict, user_id: int, chat_id: int, *, now: float | None = None) -> bool:
+    """Bind upload steps to both the initiating admin and the starting chat."""
+    if not pending:
+        return False
+    now = time.monotonic() if now is None else now
+    created = pending.get("created")
+    return (
+        created is not None
+        and now - created <= _PENDING_UPLOAD_TTL
+        and pending.get("user_id") == user_id
+        and pending.get("chat_id") == chat_id
+    )
+
+
+def _upload_text_value(raw: str, field: str) -> str:
+    value = " ".join(str(raw or "").split())
+    if not value:
+        raise ValueError("Please send a non-empty value.")
+    if value.startswith("/"):
+        raise ValueError("That looks like a command, so it was not used as metadata.")
+    if len(value) > 80:
+        raise ValueError("Keep the name and anime title to 80 characters or fewer.")
+    if "-" in value or "_" in value:
+        value = value.replace("-", " ").replace("_", " ").title()
+    if field not in {"name", "anime"}:
+        raise ValueError("Unknown upload field.")
+    return value
+
+
+def _upload_step_card(pending: dict, step: str) -> str:
+    name = html.escape(str(pending.get("name") or "—"))
+    anime = html.escape(str(pending.get("anime") or "—"))
+    rarity = html.escape(str(pending.get("rarity") or "—"))
+    media_type = html.escape(_media_type_label(pending.get("source_message")))
+    summary = (
+        f"🎴 <b>Name:</b> {name}\n"
+        f"📺 <b>Anime:</b> {anime}\n"
+        f"💎 <b>Rarity:</b> {rarity}\n"
+        f"🎞 <b>Media:</b> {media_type}"
+    )
+    if step == "name":
+        return rich_card("Upload wizard · 1/3", summary + "\n\nReply with the character's display name.", "🎴")
+    if step == "anime":
+        return rich_card("Upload wizard · 2/3", summary + "\n\nReply with the anime or series title.", "📺")
+    if step == "rarity":
+        return rich_card("Upload wizard · 3/3", summary + "\n\nTap the rarity that belongs to this character.", "💎")
+    if step == "review":
+        return rich_card("Review character details", summary + "\n\nEdit any field or continue to choose an upload host. Selecting a host starts the upload.", "🔎")
+    if step == "host":
+        return host_prompt_card(
+            pending["name"],
+            pending["anime"],
+            pending["user_id"],
+            pending["user_name"],
+            rarity=pending["rarity"],
+            media_type=_media_type_label(pending.get("source_message")),
+            footer="ImgBB is images-only — videos and GIFs go to Catbox or Endtrz. Choosing a host starts publishing.",
+        )
+    raise ValueError(f"Unknown upload wizard step: {step}")
+
+
+async def _send_upload_value_prompt(client, hint_message, pending: dict, field: str) -> None:
+    field_label = "character name" if field == "name" else "anime or series title"
+    placeholder = "Character name…" if field == "name" else "Anime title…"
+    text = f"✏️ Reply to THIS message with the {field_label}. You can use spaces; max 80 characters."
+    reply_text = getattr(hint_message, "reply_text", None)
+    chat_id = pending.get("chat_id") or getattr(getattr(hint_message, "chat", None), "id", None)
+    message_id = pending.get("command_message_id")
+    if message_id is None:
+        message_id = getattr(hint_message, "id", None) or getattr(hint_message, "message_id", None)
+    if chat_id is None or message_id is None:
+        raise RuntimeError("Could not target the upload wizard prompt.")
+    force_reply = ForceReply(selective=True, placeholder=placeholder)
+    if pending.get("command_message_id") is not None or not callable(reply_text):
+        try:
+            sent = await client.send_message(
+                chat_id=chat_id,
+                text=text,
+                reply_to_message_id=message_id,
+                reply_markup=force_reply,
+                disable_web_page_preview=True,
+            )
+        except Exception:
+            if not callable(reply_text):
+                raise
+            sent = await reply_text(
+                text,
+                reply_markup=force_reply,
+                disable_web_page_preview=True,
+            )
+    else:
+        sent = await reply_text(
+            text,
+            reply_markup=force_reply,
+            disable_web_page_preview=True,
+        )
+    pending["prompt_id"] = getattr(sent, "id", None) or getattr(sent, "message_id", None)
+    pending["prompt_message"] = sent
+
+
+async def _show_upload_step(client, pending: dict, token: str, step: str) -> bool:
+    """Edit the upload card and prompt for exactly one guided step."""
+    hint = pending.get("hint_message")
+    if hint is None:
+        return False
+    pending["step"] = step
+    pending["prompt_id"] = None
+    if step in {"name", "anime"}:
+        markup = _upload_cancel_keyboard(token)
+    elif step == "rarity":
+        markup = _upload_rarity_keyboard(token)
+    elif step == "review":
+        markup = _upload_review_keyboard(token)
+    elif step == "host":
+        markup = _provider_keyboard(token)
+    else:
+        return False
+    try:
+        await edit_panel(hint, _upload_step_card(pending, step), reply_markup=markup)
+        if step in {"name", "anime"}:
+            await _send_upload_value_prompt(client, hint, pending, step)
+        return True
+    except Exception as exc:
+        logger.warning("gupload wizard step %s could not be displayed: %s", step, exc)
+        return False
 
 
 async def _finish_upload(client, status_message, pending, provider: str, lang: str) -> None:
@@ -583,7 +758,7 @@ async def ul_main(client, message):
     lang = await get_effective_lang(message)
     reply = message.reply_to_message
     if not reply or not (reply.photo or reply.video or reply.animation or reply.document):
-        await reply_notice(message, tr("Please reply to a photo, GIF, or video.", lang))
+        await reply_panel(message, gupload_format_card())
         return
 
     if reply.document:
@@ -593,24 +768,24 @@ async def ul_main(client, message):
             return
 
     args = (message.text or "").split()
-    if len(args) != 4:
+    if len(args) not in {1, 4}:
         await reply_panel(message, gupload_format_card())
         return
 
-    character_name = args[1].replace("-", " ").title()
-    anime = args[2].replace("-", " ").title()
-    try:
-        rarity_number = int(args[3])
-    except ValueError:
-        await reply_panel(message, gupload_format_card())
-        return
+    quick_entry = len(args) == 4
+    character_name = ""
+    anime = ""
+    rarity = None
+    if quick_entry:
+        try:
+            character_name = _upload_text_value(args[1], "name")
+            anime = _upload_text_value(args[2], "anime")
+            rarity_number = int(args[3])
+            rarity = rarity_map[rarity_number]
+        except (ValueError, KeyError):
+            await reply_panel(message, gupload_format_card())
+            return
 
-    if rarity_number not in rarity_map:
-        await reply_notice(
-            message,
-            tr(f"Invalid rarity value. Choose a number from 1 to {len(rarity_map)}.", lang),
-        )
-        return
     if not CHARA_CHANNEL_ID:
         await reply_notice(
             message,
@@ -625,50 +800,109 @@ async def ul_main(client, message):
         return
 
     _prune_pending_uploads()
+    chat_id = int(message.chat.id)
+    user_id = int(message.from_user.id)
+    for old_token, old_pending in list(_pending_uploads.items()):
+        if old_pending.get("user_id") == user_id and old_pending.get("chat_id") == chat_id:
+            _pending_uploads.pop(old_token, None)
+
     token = uuid.uuid4().hex[:10]
-    _pending_uploads[token] = {
+    pending = {
         "created": time.monotonic(),
-        "user_id": message.from_user.id,
+        "user_id": user_id,
         "user_name": message.from_user.first_name or "Admin",
+        "chat_id": chat_id,
+        "command_message_id": getattr(message, "id", None) or getattr(message, "message_id", None),
         "source_message": reply,
         "name": character_name,
         "anime": anime,
-        "rarity": rarity_map[rarity_number],
+        "rarity": rarity,
+        "mode": "quick" if quick_entry else "wizard",
+        "step": None,
+        "prompt_id": None,
+        "prompt_message": None,
+        "hint_message": None,
     }
-    prompt = await reply_panel(
-        message,
-        host_prompt_card(
-            character_name,
-            anime,
-            message.from_user.id,
-            message.from_user.first_name,
-            footer="ImgBB is images-only — videos and GIFs go to Catbox or Endtrz.",
-        ),
-        reply_markup=_provider_keyboard(token),
-    )
+    _pending_uploads[token] = pending
+    first_step = "host" if quick_entry else "name"
+    try:
+        prompt = await reply_panel(
+            message,
+            _upload_step_card(pending, first_step),
+            reply_markup=_provider_keyboard(token) if quick_entry else _upload_cancel_keyboard(token),
+        )
+    except Exception as exc:
+        logger.warning("gupload wizard: could not open the card: %s", exc)
+        prompt = None
     if not prompt:
         _pending_uploads.pop(token, None)
+        return
+
+    pending["hint_message"] = prompt
+    if not await _show_upload_step(client, pending, token, first_step):
+        _pending_uploads.pop(token, None)
+        await reply_notice(message, "Could not open the upload wizard. Nothing was downloaded or published; please try again.")
 
 
-@ZYRO.on_callback_query(filters.regex(r"^gupload:([a-f0-9]{10}):(imgbb|catbox|endtrz|cancel)$"))
+@ZYRO.on_message(filters.reply & (filters.text | filters.caption) & ~filters.service)
+async def _capture_upload_wizard_value(client, message):
+    try:
+        user = getattr(message, "from_user", None)
+        reply = getattr(message, "reply_to_message", None)
+        chat = getattr(message, "chat", None)
+        reply_id = getattr(reply, "id", None) if reply else None
+        if user is None or chat is None or reply_id is None:
+            return
+        _prune_pending_uploads()
+        token, pending = None, None
+        for candidate_token, candidate in list(_pending_uploads.items()):
+            if candidate.get("step") in {"name", "anime"} and candidate.get("prompt_id") == reply_id:
+                token, pending = candidate_token, candidate
+                break
+        if pending is None:
+            return
+        if not _upload_session_is_owned(pending, int(user.id), int(chat.id)):
+            return
+
+        field = pending["step"]
+        raw = (getattr(message, "text", None) or getattr(message, "caption", None) or "").strip()
+        try:
+            value = _upload_text_value(raw, field)
+        except ValueError as exc:
+            await reply_notice(message, f"⚠️ {html.escape(str(exc))} Reply to the prompt with a valid value; nothing was published.")
+            return
+        pending[field] = value
+        pending["prompt_id"] = None
+        if pending.pop("editing_review", False):
+            next_step = "review"
+        else:
+            next_step = "anime" if field == "name" else "rarity"
+        if not await _show_upload_step(client, pending, token, next_step):
+            await reply_notice(message, "Could not continue the upload wizard. Nothing was downloaded or published; run /gupload again.")
+    except Exception as exc:
+        logger.exception("gupload wizard value capture failed: %s", exc)
+        try:
+            await reply_notice(message, "⚠️ Something went wrong — nothing was published. Run /gupload again.")
+        except Exception:
+            pass
+
+
+@ZYRO.on_callback_query(filters.regex(r"^gupload:([a-f0-9]{10}):(imgbb|catbox|endtrz|cancel|edit_name|edit_anime|edit_rarity|rarity|host)(?::(\d+))?$"))
 @require_power("add_character")
 async def choose_upload_provider(client, callback_query):
     lang = await get_effective_lang(callback_query)
-    token, provider = callback_query.matches[0].group(1, 2)
+    token, action, argument = callback_query.matches[0].group(1, 2, 3)
     pending = _pending_uploads.get(token)
-    if not pending or time.monotonic() - pending["created"] > _PENDING_UPLOAD_TTL:
+    chat_id = getattr(getattr(callback_query.message, "chat", None), "id", None)
+    if not pending or time.monotonic() - pending.get("created", 0) > _PENDING_UPLOAD_TTL:
         _pending_uploads.pop(token, None)
         await callback_query.answer("This upload choice expired. Run /gupload again.", show_alert=True)
         return
-    if callback_query.from_user.id != pending["user_id"]:
-        await callback_query.answer("Only the admin who started this upload can choose its host.", show_alert=True)
+    if not _upload_session_is_owned(pending, int(callback_query.from_user.id), chat_id):
+        await callback_query.answer("Only the admin who started this upload, in its original chat, can use these buttons.", show_alert=True)
         return
 
-    if provider == "imgbb" and _is_video_reply(pending.get("source_message")):
-        await callback_query.answer("Videos can only go to Catbox or Endtrz — ImgBB accepts images only.", show_alert=True)
-        return
-
-    if provider == "cancel":
+    if action == "cancel":
         _pending_uploads.pop(token, None)
         await callback_query.answer("Upload cancelled.")
         await edit_panel(
@@ -676,6 +910,55 @@ async def choose_upload_provider(client, callback_query):
             rich_card("Upload cancelled", "No media was downloaded or published.", "ℹ️"),
             reply_markup=None,
         )
+        return
+
+    if action in {"edit_name", "edit_anime", "edit_rarity"}:
+        if pending.get("mode") != "wizard" or pending.get("step") != "review":
+            await callback_query.answer("Return to the review step before editing details.", show_alert=True)
+            return
+        step = {"edit_name": "name", "edit_anime": "anime", "edit_rarity": "rarity"}[action]
+        pending["editing_review"] = True
+        pending["hint_message"] = callback_query.message
+        await callback_query.answer()
+        if not await _show_upload_step(client, pending, token, step):
+            _pending_uploads.pop(token, None)
+            await reply_notice(callback_query.message, "Could not reopen the wizard. Nothing was published.")
+        return
+
+    if action == "rarity":
+        if pending.get("mode") != "wizard" or pending.get("step") != "rarity":
+            await callback_query.answer("That rarity picker is no longer active.", show_alert=True)
+            return
+        try:
+            rarity_number = int(argument or "")
+            pending["rarity"] = rarity_map[rarity_number]
+        except (TypeError, ValueError, KeyError):
+            await callback_query.answer("Unknown rarity. Choose one from the current picker.", show_alert=True)
+            return
+        pending["hint_message"] = callback_query.message
+        await callback_query.answer()
+        if not await _show_upload_step(client, pending, token, "review"):
+            _pending_uploads.pop(token, None)
+            await reply_notice(callback_query.message, "Could not open the review step. Nothing was published.")
+        return
+
+    if action == "host":
+        if pending.get("mode") != "wizard" or pending.get("step") != "review":
+            await callback_query.answer("Review the character details before choosing a host.", show_alert=True)
+            return
+        pending["hint_message"] = callback_query.message
+        await callback_query.answer()
+        if not await _show_upload_step(client, pending, token, "host"):
+            _pending_uploads.pop(token, None)
+            await reply_notice(callback_query.message, "Could not open host selection. Nothing was published.")
+        return
+
+    provider = action
+    if provider not in {"imgbb", "catbox", "endtrz"} or pending.get("step") != "host":
+        await callback_query.answer("Choose an upload host from the current step.", show_alert=True)
+        return
+    if provider == "imgbb" and _is_video_reply(pending.get("source_message")):
+        await callback_query.answer("Videos can only go to Catbox or Endtrz — ImgBB accepts images only.", show_alert=True)
         return
 
     lock = _get_upload_lock()

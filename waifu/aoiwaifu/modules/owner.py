@@ -5,7 +5,7 @@
 - **Landing page** — live Mongo-backed stats (collectors, groups, catalog,
   premium members, maintenance state, backup status, uptime).
 - **Docs pages** — every admin workflow, grouped: characters, economy,
-  premium, spawning, safety, music & voice (sudo), system.
+  premium, spawning, safety, music & voice, staff/sudo, and system.
 - **Quick actions** — premium grant/revoke/check as button flows (no command
   syntax needed), maintenance / logger toggles, on-demand backup and a
   full process restart — every risky action goes through a two-tap confirm
@@ -40,8 +40,11 @@ from aoiwaifu import (
     user_collection,
     group_user_totals_collection,
     premium_users_collection,
+    sudo_users,
 )
 from aoiwaifu.unit.aoi_lang import get_effective_lang, tr
+from aoiwaifu.unit.admin_audit import AUDIT_EVENTS as _AUDIT, record_admin_action
+from aoiwaifu.unit.aoi_sudo import ALL_POWERS
 from aoiwaifu.unit.rich_ui import (
     edit_panel,
     premium_button,
@@ -57,16 +60,13 @@ logger = logging.getLogger(__name__)
 _PANEL_STARTED = time.time()
 
 # ---------------------------------------------------------------------------
-# In-memory state: audit ring buffer + pending quick-flow sessions
+# In-memory state: shared audit ring buffer + pending quick-flow sessions
 # ---------------------------------------------------------------------------
-_AUDIT: list[str] = []
 _QUICK_STATE: dict[int, dict] = {}
 
 
 def _audit(line: str) -> None:
-    stamp = datetime.now().strftime("%H:%M:%S")
-    _AUDIT.append(f"{stamp} · {line}")
-    del _AUDIT[:-12]
+    record_admin_action(line)
 
 
 def _esc(value) -> str:
@@ -93,7 +93,7 @@ async def _live_stats() -> list[tuple[str, str]]:
         except Exception:
             return default
 
-    user_count, group_count, catalog_count, premium_count, maintenance, logger_state, backup_last = await asyncio.gather(
+    user_count, group_count, catalog_count, premium_count, sudo_count, maintenance, logger_state, backup_last = await asyncio.gather(
         _probe(user_collection.count_documents({})),
         _probe(group_user_totals_collection.distinct("group_id"), lambda d: f"{len(d or []):,}"),
         _probe(catalog_collection.count_documents({})),
@@ -102,6 +102,7 @@ async def _live_stats() -> list[tuple[str, str]]:
                 {"expires_at": {"$gt": datetime.utcnow(), "$type": "date"}}
             )
         ),
+        _probe(sudo_users.count_documents({})),
         _probe(_maintenance_state(), lambda v: v or "<code>unknown</code>", "<code>unknown</code>"),
         _probe(_logger_state(), lambda v: v or "<code>unknown</code>", "<code>unknown</code>"),
         _probe(
@@ -115,6 +116,7 @@ async def _live_stats() -> list[tuple[str, str]]:
         ("🌐 Active groups", f"<code>{group_count}</code>"),
         ("🎴 Catalog characters", f"<code>{catalog_count}</code>"),
         ("👑 Active premium", f"<code>{premium_count}</code>"),
+        ("🛡️ Stored sudo roles", f"<code>{sudo_count}</code>"),
         ("🛠 Maintenance", maintenance),
         ("📝 Logger", logger_state),
         ("💾 Last backup", backup_last),
@@ -308,7 +310,7 @@ _PAGES = {
         "<b>🗑 Removal</b>\n"
         "<code>/deletechar &lt;id&gt;</code> <i>(alias</i> <code>/gdelete</code><i>)</i> — delete the entry and its collection copies\n"
         "<code>/rdelete &lt;id&gt;</code> — remove every copy from all harems\n"
-        "<code>/maxupdate</code> — bulk-update catalog metadata\n\n"
+        "<code>/maxupdate</code> — preview and confirm bulk catalog metadata changes\n\n"
         "<i>Tip: reply to a user with <code>/give &lt;character_id&gt;</code> to grant them a character.</i>",
         "🪄",
     ),
@@ -401,6 +403,17 @@ _PAGES = {
         "<code>/restart</code> — notify voice chats, wipe caches, re-exec (see ⚡ Danger Zone)",
         "🎵",
     ),
+    "staff": (
+        "Staff & sudo access",
+        "<b>🛡️ Collector staff</b>\n"
+        "<code>/saddsudo &lt;user_id&gt;</code> or reply — starts a confirmation before granting all collector powers and mirroring Music sudo\n"
+        "<code>/seditsudo &lt;user_id&gt;</code> or reply — open the per-power editor; toggles are limited to this bot's known powers\n"
+        "<code>/sremovesudo &lt;user_id&gt;</code> or reply — confirm before revoking both staff records\n"
+        "<code>/waifusudolist [page]</code> — owner-only, paginated roster with edit shortcuts\n\n"
+        "<b>⚠️ Grant is full access</b> — new staff receive add, update, delete, approval and VIP powers; the same identity is mirrored to the music sudo list. Existing collector powers are preserved when a grant is re-confirmed.\n\n"
+        "<i>Permission changes are actor-bound, expire after ten minutes, and are written to the shared audit log. Fine-grained collector toggles do not change Music sudo membership.</i>",
+        "🛡️",
+    ),
     "system": (
         "System & backups",
         "<b>🩺 Diagnostics (buttons below)</b>\n"
@@ -475,6 +488,13 @@ def _system_markup() -> InlineKeyboardMarkup:
     ])
 
 
+def _staff_markup() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [premium_button("👥 View live roster", emoji="USERS_GROUP", style="PRIMARY", callback_data="ownerstaff:roster")],
+        _back_row(),
+    ])
+
+
 def _back_markup(page: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([[
         premium_button("← Back", emoji="BACK_ARROW", style="PRIMARY", callback_data=f"ownerpanel:{page}"),
@@ -499,6 +519,7 @@ def _home_markup() -> InlineKeyboardMarkup:
             premium_button("System & backups", emoji="CPU_SERVER", style="PRIMARY", callback_data="ownerpanel:system"),
             premium_button("⚡ Danger zone", emoji="POWER", style="DANGER", callback_data="ownerpanel:danger"),
         ],
+        [premium_button("Staff & sudo", emoji="USERS_GROUP", style="PRIMARY", callback_data="ownerpanel:staff")],
         [
             premium_button("🧾 Audit log", emoji="DOCUMENT_RULES", style="PRIMARY", callback_data="ownerpanel:audit"),
             premium_button("🔄 Refresh stats", emoji="REFRESH", style="SUCCESS", callback_data="oact:refresh"),
@@ -555,7 +576,7 @@ async def owner_overview(client: Client, message: Message):
     )
 
 
-@app.on_callback_query(filters.regex(r"^ownerpanel:(home|characters|economy|premium|spawning|safety|music|system|danger|audit)$"))
+@app.on_callback_query(filters.regex(r"^ownerpanel:(home|characters|economy|premium|spawning|safety|music|staff|system|danger|audit)$"))
 async def owner_panel_page(client: Client, callback_query: CallbackQuery):
     """Navigate owner-panel sections without exposing admin notes to other users."""
     if not callback_query.from_user or not OWNER_ID or callback_query.from_user.id != OWNER_ID:
@@ -581,13 +602,50 @@ async def owner_panel_page(client: Client, callback_query: CallbackQuery):
     elif page == "system":
         text = _page_text("system")
         markup = _system_markup()
+    elif page == "staff":
+        text = _page_text("staff")
+        markup = _staff_markup()
     elif page == "audit":
-        text = rich_card("Audit log", _audit_block() + "\n\n<i>Newest last · resets on restart. Grant, revoke, adjust and danger actions are recorded.</i>", "🧾")
+        text = rich_card("Audit log", _audit_block() + "\n\n<i>Newest last · resets on restart. Owner, staff-power, sudo grant/revoke, economy, premium and danger actions are recorded.</i>", "🧾")
         markup = _page_markup()
     else:
         text = _page_text(page)
         markup = _page_markup()
 
+    await _edit(callback_query, text, markup)
+
+
+@app.on_callback_query(filters.regex(r"^ownerstaff:roster$"))
+async def owner_staff_roster(client: Client, callback_query: CallbackQuery):
+    """Show a bounded live roster; write actions remain in the confirmed commands."""
+    if not callback_query.from_user or not OWNER_ID or callback_query.from_user.id != OWNER_ID:
+        await callback_query.answer("This owner panel is private.", show_alert=True)
+        return
+    await callback_query.answer("Loading staff roster…")
+    try:
+        users = await sudo_users.find().to_list(length=None)
+        users.sort(key=lambda user: str(user.get("_id", "")))
+        lines = []
+        for user in users[:15]:
+            user_id = user.get("_id")
+            powers = user.get("powers") or {}
+            enabled = [power for power in ALL_POWERS if powers.get(power)]
+            label = ", ".join(_esc(power) for power in enabled) or "no powers enabled"
+            lines.append(f"• <code>{_esc(user_id)}</code> — {label}")
+        if not users:
+            body = "<i>No stored collector sudo roles.</i>"
+        else:
+            body = "\n".join(lines)
+            if len(users) > 15:
+                body += f"\n\n<i>Showing 15 of {len(users):,}. Use /waifusudolist [page] for the paginated roster.</i>"
+        text = rich_card("Live staff roster", f"<b>Stored roles:</b> <code>{len(users):,}</code>\n\n{body}", "🛡️")
+    except Exception as exc:
+        logger.warning("owner staff roster unavailable: %s", exc)
+        text = rich_card("Staff roster unavailable", "Could not load the sudo collection. Try again shortly.", "⚠️")
+    markup = InlineKeyboardMarkup([
+        [premium_button("🔄 Refresh roster", emoji="REFRESH", style="PRIMARY", callback_data="ownerstaff:roster")],
+        [premium_button("← Staff & sudo", emoji="BACK_ARROW", style="PRIMARY", callback_data="ownerpanel:staff")],
+    ])
     await _edit(callback_query, text, markup)
 
 
@@ -701,10 +759,22 @@ async def _restart_now() -> str:
         except Exception:
             pass
     name = str(os.getenv("SERVICE_NAME", "") or "").strip()
-    if name and shutil.which("systemctl"):
-        os.system(f"sudo -n systemctl restart {name}")
-        return "systemd restart issued"
-    os.execvpe(sys.executable, [sys.executable] + sys.argv, os.environ)
+    systemctl = shutil.which("systemctl")
+    sudo = shutil.which("sudo")
+    if name and systemctl and sudo:
+        await asyncio.create_subprocess_exec(
+            sudo,
+            "-n",
+            systemctl,
+            "restart",
+            name,
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        return "systemd restart requested"
+    os.execvpe(sys.executable, [sys.executable, *sys.argv], os.environ.copy())
     return "re-exec issued"  # unreachable after execvpe
 
 

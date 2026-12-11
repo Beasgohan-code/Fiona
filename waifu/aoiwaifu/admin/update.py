@@ -284,6 +284,8 @@ async def update(client: Client, message: Message):
         _pending_updates[token] = {
             "created": time.monotonic(),
             "user_id": message.from_user.id,
+            "chat_id": message.chat.id,
+            "wizard_token": None,
             "user_name": message.from_user.first_name or "Admin",
             "character_pk": character["_id"],
             "stored_id": character.get("id"),
@@ -293,10 +295,7 @@ async def update(client: Client, message: Message):
             "sync_vid_url": sync_vid,
             "total_users": total_users,
         }
-        keyboard = InlineKeyboardMarkup([[
-            premium_button("Confirm update", emoji="CHECK_CIRCLE", style="SUCCESS", callback_data=f"gupd_yes_{token}"),
-            premium_button("Cancel", emoji="CLOSE", style="DANGER", callback_data=f"gupd_no_{token}"),
-        ]])
+        keyboard = _confirm_keyboard(token)
         image_url = character.get("img_url")
         if image_url and media_kind(str(image_url)) != "video":
             sent = await reply_photo_panel(message, photo=image_url, caption=caption, reply_markup=keyboard)
@@ -351,11 +350,14 @@ def _prune_update_wizards() -> None:
             _update_wizards.pop(token, None)
 
 
-def _confirm_keyboard(token: str):
-    return InlineKeyboardMarkup([[
+def _confirm_keyboard(token: str, *, editable: bool = False):
+    rows = [[
         premium_button("Confirm update", emoji="CHECK_CIRCLE", style="SUCCESS", callback_data=f"gupd_yes_{token}"),
         premium_button("Cancel", emoji="CLOSE", style="DANGER", callback_data=f"gupd_no_{token}"),
-    ]])
+    ]]
+    if editable:
+        rows.append([premium_button("Change value", emoji="PENCIL", style="PRIMARY", callback_data=f"gupd_edit_{token}")])
+    return InlineKeyboardMarkup(rows)
 
 
 def _field_keyboard(token: str):
@@ -432,16 +434,45 @@ async def _reply_safe(message, text: str) -> None:
         pass
 
 
-async def _send_value_prompt(hint_message, wiz: dict, field_key: str) -> None:
-    """Send the native ForceReply prompt the admin must reply to."""
+async def _send_value_prompt(client, hint_message, wiz: dict, field_key: str) -> None:
+    """Send a native ForceReply prompt, including Richgram-ref fallback."""
     example = _WIZARD_EXAMPLES.get(field_key, "")
+    text = (
+        f"✏️ Reply to THIS message with the new {field_key} "
+        f"({example}) — or tap Cancel on the card above."
+    )
+    reply_text = getattr(hint_message, "reply_text", None)
     try:
-        sent = await hint_message.reply_text(
-            f"✏️ Reply to THIS message with the new {field_key} "
-            f"({example}) — or tap Cancel on the card above.",
-            reply_markup=ForceReply(selective=True, placeholder="New value…"),
-            disable_web_page_preview=True,
-        )
+        chat_id = wiz.get("chat_id") or getattr(getattr(hint_message, "chat", None), "id", None)
+        message_id = wiz.get("command_message_id")
+        if message_id is None:
+            message_id = getattr(hint_message, "id", None) or getattr(hint_message, "message_id", None)
+        if chat_id is None or message_id is None:
+            raise RuntimeError("Could not target the update wizard prompt.")
+        force_reply = ForceReply(selective=True, placeholder="New value…")
+        if wiz.get("command_message_id") is not None or not callable(reply_text):
+            try:
+                sent = await client.send_message(
+                    chat_id=chat_id,
+                    text=text,
+                    reply_to_message_id=message_id,
+                    reply_markup=force_reply,
+                    disable_web_page_preview=True,
+                )
+            except Exception:
+                if not callable(reply_text):
+                    raise
+                sent = await reply_text(
+                    text,
+                    reply_markup=force_reply,
+                    disable_web_page_preview=True,
+                )
+        else:
+            sent = await reply_text(
+                text,
+                reply_markup=force_reply,
+                disable_web_page_preview=True,
+            )
         wiz["prompt_id"] = getattr(sent, "id", None) or getattr(sent, "message_id", None)
         wiz["prompt_message"] = sent
     except Exception as exc:
@@ -470,6 +501,7 @@ async def _start_field_wizard(client, message, character_id, lang: str, *, prese
         "user_id": message.from_user.id,
         "user_name": message.from_user.first_name or "Admin",
         "chat_id": message.chat.id,
+        "command_message_id": getattr(message, "id", None) or getattr(message, "message_id", None),
         "character_pk": character["_id"],
         "stored_id": character.get("id"),
         "field": None,
@@ -517,7 +549,7 @@ async def _enter_wizard_step(client, message, wiz, key: str, lang: str):
         "✏️",
     )
     await _edit_hint(wiz, panel, _cancel_keyboard(token))
-    await _send_value_prompt(message, wiz, key)
+    await _send_value_prompt(client, message, wiz, key)
 
 
 def _wizard_token(wiz) -> str:
@@ -562,6 +594,10 @@ async def update_wizard_button(client: Client, callback_query: CallbackQuery):
             await callback_query.answer("Only the admin who started this update can use its buttons.", show_alert=True)
             return
         message = callback_query.message
+        callback_chat_id = getattr(getattr(message, "chat", None), "id", None)
+        if callback_chat_id != wiz.get("chat_id"):
+            await callback_query.answer("This update wizard belongs to another chat.", show_alert=True)
+            return
         stored_id = wiz.get("stored_id")
         wiz["hint_message"] = message or wiz.get("hint_message")
         if action == "cancel":
@@ -669,6 +705,8 @@ async def _wizard_preview(client, message, wiz, token, new_value, lang, *, from_
     _pending_updates[new_token] = {
         "created": time.monotonic(),
         "user_id": wiz["user_id"],
+        "chat_id": wiz.get("chat_id"),
+        "wizard_token": token,
         "user_name": wiz.get("user_name") or "Admin",
         "character_pk": character["_id"],
         "stored_id": stored_id,
@@ -678,14 +716,15 @@ async def _wizard_preview(client, message, wiz, token, new_value, lang, *, from_
         "sync_vid_url": sync_vid,
         "total_users": total_users,
     }
-    _update_wizards.pop(token, None)
+    # Keep the wizard draft alive until the admin confirms, cancels, or edits.
+    wiz["step"] = "preview"
     # The hint card's job is done — edit it into a done-line. Never delete anything.
     await _edit_hint(
         wiz,
-        rich_card("Got it", "Confirm or cancel the update below.", "✅"),
+        rich_card("Got it", "Confirm, change the value, or cancel the update below.", "✅"),
         InlineKeyboardMarkup([]),
     )
-    keyboard = _confirm_keyboard(new_token)
+    keyboard = _confirm_keyboard(new_token, editable=True)
     image_url = character.get("img_url")
     sent = None
     if image_url and media_kind(str(image_url)) != "video":
@@ -719,7 +758,10 @@ async def _wizard_preview(client, message, wiz, token, new_value, lang, *, from_
         wiz["step"] = "await_value" if field_to_update != "rarity" else "rarity"
         _update_wizards[token] = wiz
         await _reply_safe(message, "⚠️ Could not post the preview (nothing was saved). Check the bot's logs / database and try again.")
-
+    else:
+        wiz["preview_message"] = sent
+        wiz["preview_id"] = getattr(sent, "id", None) or getattr(sent, "message_id", None)
+        wiz["pending_token"] = new_token
 
 
 async def _apply_character_update(client, status_message, pending, lang: str) -> None:
@@ -774,7 +816,7 @@ async def _apply_character_update(client, status_message, pending, lang: str) ->
     await edit_panel(status_message, rich_card("CHARACTER UPDATED", body, "✅"), reply_markup=InlineKeyboardMarkup([]))
 
 
-@app.on_callback_query(filters.regex(r"^gupd_(yes|no)_([a-f0-9]{10})$"))
+@app.on_callback_query(filters.regex(r"^gupd_(yes|no|edit)_([a-f0-9]{10})$"))
 @require_power("update_character")
 async def update_confirm(client: Client, callback_query: CallbackQuery):
     lang = await get_effective_lang(callback_query)
@@ -785,15 +827,50 @@ async def update_confirm(client: Client, callback_query: CallbackQuery):
         await callback_query.answer("This update confirmation expired. Run /gupdate again.", show_alert=True)
         return
     if callback_query.from_user.id != pending["user_id"]:
-        await callback_query.answer("Only the admin who started this update can confirm it.", show_alert=True)
+        await callback_query.answer("Only the admin who started this update can use its buttons.", show_alert=True)
         return
+    callback_chat_id = getattr(getattr(callback_query.message, "chat", None), "id", None)
+    if pending.get("chat_id") is not None and callback_chat_id != pending["chat_id"]:
+        await callback_query.answer("This update belongs to another chat.", show_alert=True)
+        return
+
+    if action == "edit":
+        wizard_token = pending.get("wizard_token")
+        wiz = _update_wizards.get(wizard_token)
+        if not wizard_token or not wiz or time.monotonic() - wiz["created"] > _WIZARD_TTL:
+            await callback_query.answer("This wizard has expired. Run /gupdate again.", show_alert=True)
+            return
+        field_key = {
+            "name": "name",
+            "anime": "anime",
+            "rarity": "rarity",
+            "img_url": "image",
+            "vid_url": "video",
+        }.get(pending.get("field_to_update"))
+        if not field_key:
+            await callback_query.answer("This value cannot be edited from the wizard.", show_alert=True)
+            return
+        _pending_updates.pop(token, None)
+        wiz["hint_message"] = callback_query.message
+        wiz["prompt_id"] = None
+        wiz.pop("pending_token", None)
+        await callback_query.answer("Choose a new value")
+        await _enter_wizard_step(client, callback_query.message, wiz, field_key, lang)
+        return
+
     if action == "no":
         _pending_updates.pop(token, None)
+        wizard_token = pending.get("wizard_token")
+        if wizard_token:
+            _update_wizards.pop(wizard_token, None)
         await callback_query.answer("Update cancelled.")
         await edit_notice(callback_query.message, tr("The character update was cancelled.", lang), emoji="ℹ️", title="Update cancelled", reply_markup=InlineKeyboardMarkup([]))
         return
 
     pending = _pending_updates.pop(token, None)
+    wizard_token = pending.get("wizard_token")
+    if wizard_token:
+        _update_wizards.pop(wizard_token, None)
     await callback_query.answer("Applying update…")
     await edit_panel(callback_query.message, rich_card("APPLYING UPDATE", f"⏳ <b>Updating character #{html_escape(str(pending['stored_id']))}…</b>", "⏳"), reply_markup=InlineKeyboardMarkup([]))
     try:
@@ -802,75 +879,312 @@ async def update_confirm(client: Client, callback_query: CallbackQuery):
         await edit_notice(callback_query.message, tr(f"Error: {str(exc)}", lang), emoji="❌", title="Update failed")
 
 
+# /maxupdate is a bulk/destructive action: stage a bounded, actor-and-chat-bound
+# confirmation first. No catalog or collector document is written by the command
+# handler; writes only happen after the explicit Confirm tap.
+_PENDING_MAX_UPDATES: dict[str, dict] = {}
+_MAXUPDATE_TTL = 10 * 60
+
+
+def _prune_pending_max_updates() -> None:
+    now = time.monotonic()
+    for token, pending in list(_PENDING_MAX_UPDATES.items()):
+        if now - pending["created"] > _MAXUPDATE_TTL:
+            _PENDING_MAX_UPDATES.pop(token, None)
+    if len(_PENDING_MAX_UPDATES) > 4096:
+        oldest = sorted(_PENDING_MAX_UPDATES, key=lambda token: _PENDING_MAX_UPDATES[token]["created"])
+        for token in oldest[: len(_PENDING_MAX_UPDATES) - 4096]:
+            _PENDING_MAX_UPDATES.pop(token, None)
+
+
+def _maxupdate_session_is_owned(pending: dict, user_id: int, chat_id: int, *, now: float | None = None) -> bool:
+    if not pending:
+        return False
+    now = time.monotonic() if now is None else now
+    created = pending.get("created")
+    if created is None or now - created > _MAXUPDATE_TTL:
+        return False
+    return pending.get("user_id") == user_id and pending.get("chat_id") == chat_id
+
+
+def _maxupdate_keyboard(token: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([[
+        premium_button(
+            "Confirm bulk update",
+            emoji="CHECK_CIRCLE",
+            style="DANGER",
+            callback_data=f"maxupd:confirm:{token}",
+        ),
+        premium_button(
+            "Cancel",
+            emoji="CLOSE",
+            style="PRIMARY",
+            callback_data=f"maxupd:cancel:{token}",
+        ),
+    ]])
+
+
+def _maxupdate_clip(value, limit: int = 72) -> str:
+    text = str(value if value is not None else "—")
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def _maxupdate_preview(pending: dict) -> str:
+    targets = pending.get("targets") or []
+    missing = pending.get("missing_ids") or []
+    field = pending.get("field_to_update")
+    label = FIELD_LABELS.get(field, field or "unknown")
+    new_value = html_escape(_maxupdate_clip(pending.get("new_value"), 96))
+    requested = pending.get("requested_count", len(targets) + len(missing))
+    lines = [
+        f"🎴 <b>Unique characters staged:</b> <code>{len(targets):,}</code> · <b>IDs requested:</b> <code>{requested:,}</code>",
+        f"🔧 <b>Field:</b> <code>{html_escape(str(label))}</code>",
+        f"↦ <b>New value:</b> <code>{new_value}</code>",
+        f"⚡ <b>Collectors with a matching harem entry:</b> <code>{pending.get('total_collectors', 0):,}</code>",
+    ]
+    if pending.get("sync_vid_url"):
+        lines.append("🎥 <b>Also sync:</b> <code>video URL</code>")
+    lines.extend(("", "<b>Preview (up to 4 characters):</b>"))
+    for target in targets[:4]:
+        character_id = html_escape(_maxupdate_clip(target.get("stored_id"), 32))
+        name = html_escape(_maxupdate_clip(target.get("name") or "Unknown", 36))
+        old_value = html_escape(_maxupdate_clip(target.get("old_value"), 52))
+        lines.append(f"• <code>#{character_id}</code> {name}: <code>{old_value}</code> → <code>{new_value}</code>")
+    if len(targets) > 4:
+        lines.append(f"• <i>…and {len(targets) - 4:,} more</i>")
+    if missing:
+        missing_preview = ", ".join(
+            f"<code>#{html_escape(_maxupdate_clip(character_id, 24))}</code>"
+            for character_id in missing[:8]
+        )
+        lines.extend(("", f"⚠️ <b>Not found:</b> <code>{len(missing):,}</code> — {missing_preview}"))
+        if len(missing) > 8:
+            lines.append(f"<i>…and {len(missing) - 8:,} more missing IDs</i>")
+    lines.extend((
+        "",
+        "<i>Repeated IDs resolving to the same character are applied once.</i>",
+        f"<i>No changes have been made. Confirm to apply this update to all {len(targets):,} staged character(s), or cancel.</i>",
+    ))
+    return rich_card("CONFIRM BULK UPDATE", "\n".join(lines), "📦")
+
+
+async def _apply_maxupdate(client, status_message, pending: dict, lang: str) -> None:
+    """Apply a confirmed staged batch and report partial progress accurately."""
+    targets = pending.get("targets") or []
+    field_to_update = pending["field_to_update"]
+    new_value = pending["new_value"]
+    sync_vid = bool(pending.get("sync_vid_url"))
+    set_fields = {field_to_update: new_value}
+    if sync_vid:
+        set_fields["vid_url"] = new_value
+
+    updated_characters = 0
+    skipped_characters = 0
+    total_users_updated = 0
+    error_text = None
+    next_progress_update = 10
+    total_characters = len(targets)
+
+    for index, target in enumerate(targets, start=1):
+        try:
+            result = await collection.update_one(
+                {"_id": target["character_pk"]},
+                {"$set": set_fields},
+            )
+            matched_count = getattr(result, "matched_count", None)
+            found = matched_count != 0
+            if matched_count is None and getattr(result, "modified_count", 0) == 0:
+                existing = await collection.find_one({"_id": target["character_pk"]}, {"_id": 1})
+                found = bool(existing)
+            if not found:
+                skipped_characters += 1
+            else:
+                updated_characters += 1
+                id_values = _id_candidates(target.get("stored_id"))
+                harem_set = {f"characters.$.{field_to_update}": new_value}
+                if sync_vid:
+                    harem_set["characters.$.vid_url"] = new_value
+                users_cursor = user_collection.find({"characters.id": {"$in": id_values}})
+                async for user in users_cursor:
+                    await user_collection.update_one(
+                        {"_id": user["_id"], "characters.id": {"$in": id_values}},
+                        {"$set": harem_set},
+                    )
+                    total_users_updated += 1
+        except Exception as exc:
+            logger.exception("maxupdate: bulk update interrupted at character %s", target.get("stored_id"))
+            error_text = str(exc)
+            break
+
+        progress = index / total_characters * 100 if total_characters else 100
+        if progress >= next_progress_update and index < total_characters:
+            try:
+                await edit_notice(status_message, tr(f"Bulk update: {int(progress)}% completed…", lang))
+            except Exception as exc:
+                logger.warning("maxupdate: could not update progress card: %s", exc)
+            next_progress_update = (int(progress // 10) + 1) * 10
+            await asyncio.sleep(0.2)
+
+    body = (
+        f"🎴 <b>Characters updated:</b> <code>{updated_characters:,}/{total_characters:,}</code>\n"
+        + (f"⚠️ <b>Skipped (removed after preview):</b> <code>{skipped_characters:,}</code>\n" if skipped_characters else "")
+        + f"⚡ <b>Collector harem sync operations:</b> <code>{total_users_updated:,}</code>\n"
+        + f"🔧 <b>Field:</b> <code>{html_escape(FIELD_LABELS.get(field_to_update, field_to_update))}</code>\n"
+        + f"↦ <b>New value:</b> <code>{html_escape(_maxupdate_clip(new_value, 96))}</code>"
+        + ("\n🎥 <b>Video URL synced too.</b>" if sync_vid else "")
+    )
+    if error_text is not None:
+        body += f"\n\n❌ <b>Stopped after a database error:</b> <code>{html_escape(_maxupdate_clip(error_text, 180))}</code>"
+        title = "BULK UPDATE INTERRUPTED"
+        emoji = "⚠️"
+    else:
+        title = "BULK UPDATE COMPLETE"
+        emoji = "📦"
+    await edit_panel(status_message, rich_card(title, body, emoji), reply_markup=InlineKeyboardMarkup([]))
+
+
 @app.on_message(filters.command('maxupdate'))
 @require_power('update_character')
 async def update_multiple(client: Client, message: Message):
-    lang = await get_effective_lang(message)
+    lang = await _safe_lang(message)
     try:
-        args = message.text.split()
+        args = (message.text or "").split()
         if len(args) < 4:
             await reply_notice(message, tr('Usage: /maxupdate id1,id2,id3 <name|anime|rarity|image|video> new_value', lang))
             return
-        character_ids = [cid.strip() for cid in args[1].split(',') if cid.strip()]
+        character_ids = list(dict.fromkeys(cid.strip() for cid in args[1].split(',') if cid.strip()))
+        if not character_ids:
+            await reply_notice(message, tr("Provide at least one character ID. No changes were made.", lang))
+            return
         field_to_update = _FIELD_ALIASES.get(args[2].strip().lower(), args[2].strip().lower())
         new_value = ' '.join(args[3:])
-        valid_fields = ['img_url', 'vid_url', 'name', 'anime', 'rarity']
-        if field_to_update not in valid_fields:
-            await reply_notice(message, tr(f"Invalid field. Use one of: {', '.join(valid_fields)}", lang))
+        if field_to_update not in VALID_FIELDS:
+            await reply_notice(message, tr(f"Invalid field. Use one of: {', '.join(FIELD_LABELS.values())}", lang))
             return
         try:
             new_value = _coerce_field_value(field_to_update, new_value, lang)
         except ValueError as exc:
             await reply_notice(message, tr(str(exc), lang))
             return
-        sync_vid = field_to_update == "img_url" and media_kind(str(new_value)) == "video"
-        set_fields = {field_to_update: new_value}
-        if sync_vid:
-            set_fields["vid_url"] = new_value
 
-        total_characters = len(character_ids)
-        updated_characters = 0
-        skipped_characters = 0
-        total_users_updated = 0
-        progress_message = await reply_notice(message, tr('Updating: 0% completed...', lang))
-        next_progress_update = 10
-        for i, character_id in enumerate(character_ids, start=1):
-            id_values = _id_candidates(character_id)
-            result = await collection.update_one({'id': {'$in': id_values}}, {'$set': set_fields})
-            if result.modified_count == 0:
-                # match-but-unchanged still counts as found for reporting purposes
-                existing = await collection.find_one({'id': {'$in': id_values}}, {'_id': 1})
-                if not existing:
-                    skipped_characters += 1
-                    continue
-            harem_set = {f'characters.$.{field_to_update}': new_value}
-            if sync_vid:
-                harem_set['characters.$.vid_url'] = new_value
-            users_cursor = user_collection.find({'characters.id': {'$in': id_values}})
-            async for user in users_cursor:
-                await user_collection.update_one({'_id': user['_id'], 'characters.id': {'$in': id_values}}, {'$set': harem_set})
-                total_users_updated += 1
-            updated_characters += 1
-            progress = i / total_characters * 100
-            if progress >= next_progress_update:
-                await edit_notice(progress_message, tr(f'Updating: {int(progress)}% completed...', lang))
-                next_progress_update += 10
-                await asyncio.sleep(0.2)
+        targets = []
+        missing_ids = []
+        seen_character_ids = set()
+        for character_id in character_ids:
+            character = await _find_character_by_id(character_id)
+            if not character:
+                missing_ids.append(character_id)
+                continue
+            character_pk = character.get("_id")
+            if character_pk in seen_character_ids:
+                continue
+            seen_character_ids.add(character_pk)
+            targets.append({
+                "character_pk": character_pk,
+                "stored_id": character.get("id"),
+                "name": character.get("name") or "Unknown",
+                "old_value": character.get(field_to_update),
+            })
+        if not targets:
+            missing_preview = ", ".join(f"#{html_escape(_maxupdate_clip(value, 32))}" for value in missing_ids[:8])
+            await reply_notice(
+                message,
+                tr(f"No matching characters were found ({missing_preview}). No changes were made.", lang),
+            )
+            return
+
+        sync_vid = field_to_update == "img_url" and media_kind(str(new_value)) == "video"
+        harem_ids = list(dict.fromkeys(
+            candidate
+            for target in targets
+            for candidate in _id_candidates(target.get("stored_id"))
+        ))
+        total_collectors = await user_collection.count_documents({"characters.id": {"$in": harem_ids}})
+        pending = {
+            "created": time.monotonic(),
+            "user_id": int(message.from_user.id),
+            "chat_id": int(message.chat.id),
+            "targets": targets,
+            "requested_count": len(character_ids),
+            "missing_ids": missing_ids,
+            "field_to_update": field_to_update,
+            "new_value": new_value,
+            "sync_vid_url": sync_vid,
+            "total_collectors": total_collectors,
+        }
+        _prune_pending_max_updates()
+        token = uuid.uuid4().hex[:10]
+        card = _maxupdate_preview(pending)
+        keyboard = _maxupdate_keyboard(token)
+        _PENDING_MAX_UPDATES[token] = pending
+        sent = None
+        try:
+            sent = await reply_panel(message, card, reply_markup=keyboard)
+        except Exception as exc:
+            logger.warning("maxupdate: rich confirmation preview failed: %s", exc)
+        if sent is None:
+            try:
+                sent = await reply_notice(
+                    message,
+                    tr(_plain_preview_text(card), lang),
+                    reply_markup=keyboard,
+                    title="CONFIRM BULK UPDATE",
+                )
+            except Exception as exc:
+                logger.warning("maxupdate: confirmation fallback failed: %s", exc)
+        if sent is None:
+            _PENDING_MAX_UPDATES.pop(token, None)
+            await _reply_safe(message, "Could not show the bulk-update confirmation. Nothing was changed; please try again.")
+    except Exception as exc:
+        logger.exception("maxupdate: could not prepare bulk update")
+        await reply_notice(message, tr(f'Error: {str(exc)}. No changes were made.', lang))
+
+
+@app.on_callback_query(filters.regex(r"^maxupd:(confirm|cancel):([a-f0-9]{10})$"))
+@require_power('update_character')
+async def maxupdate_confirm(client: Client, callback_query: CallbackQuery):
+    lang = await _safe_lang(callback_query)
+    action, token = callback_query.matches[0].group(1, 2)
+    pending = _PENDING_MAX_UPDATES.get(token)
+    if not pending or time.monotonic() - pending.get("created", 0) > _MAXUPDATE_TTL:
+        _PENDING_MAX_UPDATES.pop(token, None)
+        await callback_query.answer("This bulk update expired. Run /maxupdate again.", show_alert=True)
+        return
+
+    callback_chat_id = getattr(getattr(callback_query.message, "chat", None), "id", None)
+    if not _maxupdate_session_is_owned(pending, callback_query.from_user.id, callback_chat_id):
+        await callback_query.answer("Only the admin who opened this preview in this chat can use it.", show_alert=True)
+        return
+
+    _PENDING_MAX_UPDATES.pop(token, None)
+    if action == "cancel":
+        await callback_query.answer("Bulk update cancelled.")
         await edit_panel(
-            progress_message,
-            rich_card(
-                "BULK UPDATE COMPLETE",
-                f"✅ <b>Done.</b>\n\n"
-                f"🎴 <b>Characters updated:</b> <code>{updated_characters:,}/{total_characters:,}</code>\n"
-                + (f"⚠️ <b>Skipped (not found):</b> <code>{skipped_characters:,}</code>\n" if skipped_characters else "")
-                + f"⚡ <b>User collections synced:</b> <code>{total_users_updated:,}</code>"
-                + ("  ·  🎥 vid_url synced" if sync_vid else ""),
-                "📦",
-            ),
+            callback_query.message,
+            rich_card("BULK UPDATE CANCELLED", "No catalog or collector records were changed.", "ℹ️"),
             reply_markup=InlineKeyboardMarkup([]),
         )
-    except Exception as e:
-        await reply_notice(message, tr(f'Error: {str(e)}', lang))
+        return
+
+    await callback_query.answer("Applying bulk update…")
+    try:
+        await edit_panel(
+            callback_query.message,
+            rich_card("APPLYING BULK UPDATE", f"⏳ Updating <code>{len(pending.get('targets') or []):,}</code> character(s)…", "⏳"),
+            reply_markup=InlineKeyboardMarkup([]),
+        )
+    except Exception as exc:
+        logger.warning("maxupdate: could not display applying status: %s", exc)
+    try:
+        await _apply_maxupdate(client, callback_query.message, pending, lang)
+    except Exception as exc:
+        logger.exception("maxupdate: confirmed bulk update failed")
+        await edit_notice(
+            callback_query.message,
+            tr(f"Bulk update stopped with an error after confirmation: {exc}. Check the catalog and collectors for partial changes.", lang),
+            emoji="❌",
+            title="Bulk update interrupted",
+        )
 
 @app.on_message(filters.command('findani') & filters.user(SUDO_USERS))
 async def find_anime_ids(client: Client, message: Message):

@@ -10,7 +10,8 @@
 - 🎴 **Collection** — an anime-character collecting economy in the style of the
   Summon bot: spawns, catching, harem, sets, auctions, market, daily/weekly
   rewards, shop, premium tiers (Telegram Stars), referrals, achievements —
-  localized in 20+ languages.
+  localized in 20+ languages, plus toggleable group-game, karma, social, and
+  opt-in AI assistant plugins.
 
 Both halves run on **one bot client** (`merged.py`), so group chats and DMs
 experience a single bot with a single command namespace.
@@ -24,7 +25,8 @@ unified_commands.py       Curated BotFather command menus (validated at import)
 keep_alive.py             Shim → music/AoiMusic/core/keep_alive.py (HTTP health)
 music/                    AoiMusic package — music player + gate, strings, i18n
 waifu/                    aoiwaifu package — collection economy (PTB + pyrogram)
-docs/                     Operations playbook, SUDO guide, changelog
+  aoiwaifu/plugins/       Manifest-driven, owner-toggleable feature plugins
+docs/                     Operations playbook, feature plugins, SUDO guide, changelog
 tests/                    600+ unit/contract tests (CI gate)
 requirements/             merged.txt (full deps), music/, waifu/ subsets
 render.yaml, Dockerfile   Render blueprint + image build
@@ -47,18 +49,25 @@ The bot is deployed on **Render** (web service, port `PORT`/`10000`):
 
 ## Development
 
+Use Python **3.11.5 or newer**. The security-fixed SoupSieve pin requires
+Python 3.11.5+, so earlier 3.11 patch releases are not supported. The Docker
+image and CI's Python 3.11 selector use the latest 3.11 patch release.
+
 ```bash
 python3 -m unittest discover -s tests -q   # full test suite
 python3 -m ruff check .                    # lint (CI enforces F821/F811/F541)
 ```
 
 CI (GitHub Actions) runs unit tests on Python 3.11/3.12, an import rehearsal of
-the deployment on Python 3.11, and the ruff gate on every push/PR.
+the deployment on Python 3.11, Ruff, and Bandit/pip-audit security gates on
+every push/PR.
 
 ## Documentation
 
 - [docs/CHANGELOG.md](docs/CHANGELOG.md) — what shipped and when
 - [docs/OPERATIONS.md](docs/OPERATIONS.md) — incident playbook for production
+- [docs/FEATURE_PLUGINS.md](docs/FEATURE_PLUGINS.md) — plugin lifecycle, commands, and chatbot configuration
+- [docs/FEATURE_SOURCE_REVIEW.md](docs/FEATURE_SOURCE_REVIEW.md) — Master/Nobara/Kafka feature inventory and Fiona adaptations
 - [docs/SUDO.md](docs/SUDO.md) — staff/sudo setup and owner commands
 - [SUMMON_BOT_COMPATIBILITY.md](SUMMON_BOT_COMPATIBILITY.md) — collection feature map
 - [DEPLOY.txt](DEPLOY.txt) — deployment walkthrough

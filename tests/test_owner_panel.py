@@ -41,7 +41,7 @@ class OwnerControlCenterTests(unittest.TestCase):
             self.assertIn(f'"{page}": (', self.source)
         for page in ("premium", "music", "system", "danger", "audit"):
             self.assertIn(f'ownerpanel:{page}', self.source)
-        self.assertIn("ownerpanel:(home|characters|economy|premium|spawning|safety|music|system|danger|audit)", self.source)
+        self.assertIn("ownerpanel:(home|characters|economy|premium|spawning|safety|music|staff|system|danger|audit)", self.source)
         # Music sudo coverage is documented with the real strings-command names.
         for command in ("/maintenance", "/logger", "/gban", "/blacklistchat", "/set_video_limit", "/addsudo"):
             self.assertIn(command, self.source)
@@ -65,10 +65,13 @@ class OwnerControlCenterTests(unittest.TestCase):
         # Music DB: doc present == maintenance ON (sudo-only). Guard the pin.
         self.assertIn("under_maintenance = not await is_maintenance()", self.source)
 
-    def test_restart_is_real_and_multi_platform(self):
+    def test_restart_is_real_and_multi_platform_without_shell_interpolation(self):
         self.assertIn("os.execvpe(sys.executable", self.source)
         self.assertIn("SERVICE_NAME", self.source)
-        self.assertIn("systemctl restart", self.source)
+        self.assertIn("create_subprocess_exec", self.source)
+        self.assertIn('"restart",\n            name,', self.source)
+        self.assertNotIn("os.system(", self.source)
+        self.assertNotIn("create_subprocess_shell(", self.source)
 
     def test_premium_quick_flow_is_button_driven(self):
         for step in ("oprem:grant", "oprem:revoke", "oprem:check", "oprem:cancel", "oprem:dur:", "oprem:tier:"):
@@ -83,6 +86,15 @@ class OwnerControlCenterTests(unittest.TestCase):
     def test_audit_log_page(self):
         self.assertIn("async def owner_panel_page", self.source)
         self.assertIn("_audit_block()", self.source)
+
+    def test_staff_page_has_live_count_roster_and_command_help(self):
+        self.assertIn('"staff": (', self.source)
+        self.assertIn('("🛡️ Stored sudo roles", f"<code>{sudo_count}</code>")', self.source)
+        self.assertIn('callback_data="ownerpanel:staff"', self.source)
+        self.assertIn('callback_data="ownerstaff:roster"', self.source)
+        self.assertIn("async def owner_staff_roster", self.source)
+        self.assertIn("/waifusudolist [page]", self.source)
+        self.assertIn("record_admin_action", self.source)
 
     def test_all_buttons_are_full_colour(self):
         # Every premium_button call must carry an explicit style (no unstyled buttons).

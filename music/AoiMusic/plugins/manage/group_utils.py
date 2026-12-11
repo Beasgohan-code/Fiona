@@ -92,8 +92,9 @@ _GROUP_HELP = {
     "safety": (
         "Safety & filters",
         "SHIELD_CHECK",
-        "<code>/setflood</code>, <code>/setfloodmode</code>, <code>/lockdown</code> — Configure flood controls\n"
-        "<code>/antiedit</code>, <code>/biolink</code>, <code>/nsfw</code>, <code>/abuse</code> — Toggle safety filters\n"
+        "<code>/setflood</code>, <code>/setfloodtimer</code>, <code>/setfloodmode</code>, <code>/flood</code> — Configure and inspect flood controls\n"
+        "<code>/clearflood</code> — Toggle deletion of messages that trigger a flood\n"
+        "<code>/antichannel</code>, <code>/antiedit</code>, <code>/biolink</code>, <code>/nsfw</code>, <code>/abuse</code> — Toggle safety filters\n"
         "<code>/blacklist</code>, <code>/addblacklist</code>, <code>/unblacklist</code> — Manage blocked phrases"
     ),
     "tools": (
