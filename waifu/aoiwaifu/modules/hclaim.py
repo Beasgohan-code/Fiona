@@ -103,6 +103,19 @@ def _claim_group_label(chat_id, title) -> str:
     return f"<code>{int(chat_id)}</code>"
 
 
+def _claim_redirect_details(claim_chat_id, claim_title, support_chat_url):
+    """Build the redirect copy and optional configured support invite URL."""
+    body = (
+        f'Daily claims run in {_claim_group_label(claim_chat_id, claim_title)}.\n'
+        'Head over there to claim your character.'
+    )
+    invite_url = str(support_chat_url or '').strip() or None
+    if invite_url:
+        safe_url = html.escape(invite_url, quote=True)
+        body += f'\n\n🔗 Invite link: <a href="{safe_url}">{safe_url}</a>'
+    return body, invite_url
+
+
 def pick_claim_rarity(available_ids, weights, rng=None, high_boost: float = 1.0):
     """Weighted-pick a claim rarity from the available, enabled IDs."""
     choices = []
@@ -326,12 +339,12 @@ async def mclaim(_, message: t_types.Message):
     mention = user_mention(message.from_user)
     claim_chat_id, claim_title, _claim_source = await _get_claim_gate()
     if not _claim_settings.is_claim_allowed(message.chat.id, claim_chat_id):
+        body, invite_url = _claim_redirect_details(claim_chat_id, claim_title, SUPPORT_CHAT)
         reply_markup = None
-        if SUPPORT_CHAT:
+        if invite_url:
             reply_markup = InlineKeyboardMarkup([[
-                premium_button('Join claim group', emoji='CHAT_BUBBLE', style='PRIMARY', url=SUPPORT_CHAT)
+                premium_button('Join now', emoji='CHAT_BUBBLE', style='PRIMARY', url=invite_url)
             ]])
-        body = f'Daily claims run in {_claim_group_label(claim_chat_id, claim_title)}.\nHead over there to claim your character.'
         return await reply_panel(message,
             premium_text(rich_card('Daily claim', body, '🔔')),
             reply_markup=reply_markup,
