@@ -51,6 +51,10 @@ class _InlineKeyboardMarkup:
         self.inline_keyboard = inline_keyboard
 
 
+class _BadRequest(Exception):
+    pass
+
+
 class _TTLCache(dict):
     def __init__(self, maxsize=0, ttl=0):
         super().__init__()
@@ -126,9 +130,18 @@ class _FakeDatabase:
 class _FakeClient:
     def __init__(self):
         self.documents = []
+        self.videos = []
+        self.video_attempts = 0
+        self.video_error = None
 
     async def send_document(self, **kwargs):
         self.documents.append(kwargs)
+
+    async def send_video(self, **kwargs):
+        self.video_attempts += 1
+        if self.video_error is not None:
+            raise self.video_error
+        self.videos.append(kwargs)
 
 
 def _sample_metadata():
@@ -167,6 +180,8 @@ def _loaded_plugin():
     pyrogram_types.CallbackQuery = object
     pyrogram_types.InlineKeyboardMarkup = _InlineKeyboardMarkup
     pyrogram.types = pyrogram_types
+    pyrogram_errors = types.ModuleType("pyrogram.errors")
+    pyrogram_errors.BadRequest = _BadRequest
     cachetools = types.ModuleType("cachetools")
     cachetools.TTLCache = _TTLCache
     rich_ui = types.ModuleType("aoiwaifu.unit.rich_ui")
@@ -191,6 +206,7 @@ def _loaded_plugin():
     stubs = {
         "pyrogram": pyrogram,
         "pyrogram.types": pyrogram_types,
+        "pyrogram.errors": pyrogram_errors,
         "cachetools": cachetools,
         "aoiwaifu": aoiwaifu,
         "aoiwaifu.unit": unit,
@@ -211,6 +227,43 @@ class MediaDownloaderTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertEqual(url, "https://example.org/post/42")
             self.assertEqual(kind, "audio")
+
+    def test_default_media_type_is_video_and_auto_remains_an_explicit_choice(self):
+        with _loaded_plugin() as plugin:
+            settings = plugin._normalize_settings(None)
+            self.assertEqual(settings["media_type"], "video")
+            selection, explicit, force_wizard = plugin._selection_from_args(
+                ["https://example.org/clip"], settings
+            )
+            self.assertEqual(selection["kind"], "video")
+            self.assertFalse(explicit)
+            self.assertFalse(force_wizard)
+            auto_settings = plugin._normalize_settings({"media_type": "auto"})
+            self.assertEqual(auto_settings["media_type"], "auto")
+            auto_selection, _, _ = plugin._selection_from_args(
+                ["https://example.org/clip", "now"], auto_settings
+            )
+            self.assertEqual(auto_selection["kind"], "auto")
+            self.assertEqual(
+                plugin._resolve_selection(auto_selection, {"media_kind": "audio"})["kind"],
+                "audio",
+            )
+
+            direct_selection, direct, _ = plugin._selection_from_args(
+                ["https://example.org/clip", "now"], settings
+            )
+            self.assertEqual(direct_selection["kind"], "video")
+            self.assertTrue(direct)
+
+            keyboard = plugin._settings_keyboard(-10042, 42, settings)
+            video_button = next(
+                button
+                for row in keyboard.inline_keyboard
+                for button in row
+                if button.callback_data.endswith("kind:video")
+            )
+            self.assertTrue(video_button.text.startswith("✓ Video"))
+            self.assertEqual(video_button.kwargs["style"], "SUCCESS")
 
     def test_reply_accepts_plain_or_hidden_text_link(self):
         with _loaded_plugin() as plugin:
@@ -429,7 +482,7 @@ class MediaDownloaderTests(unittest.IsolatedAsyncioTestCase):
             wrong_user = _FakeQuery(message, "mds:-10042:42:kind:audio", user_id=43)
             await plugin.download_settings_callback(None, wrong_user)
             self.assertTrue(wrong_user.answers[-1][1])
-            self.assertEqual((await plugin._get_user_settings((-10042, 42)))["media_type"], "auto")
+            self.assertEqual((await plugin._get_user_settings((-10042, 42)))["media_type"], "video")
 
             owner = _FakeQuery(message, "mds:-10042:42:kind:audio")
             await plugin.download_settings_callback(None, owner)
@@ -618,11 +671,37 @@ class MediaDownloaderTests(unittest.IsolatedAsyncioTestCase):
             ), patch.object(plugin, "_download_media_sync", side_effect=fake_download):
                 await plugin.media_download_command(client, message)
 
-            self.assertEqual(len(client.documents), 1)
-            uploaded_path = Path(client.documents[0]["document"])
+            self.assertEqual(len(client.videos), 1)
+            self.assertEqual(client.documents, [])
+            uploaded_path = Path(client.videos[0]["video"])
+            self.assertTrue(client.videos[0]["supports_streaming"])
             self.assertFalse(uploaded_path.exists(), "temporary media should be removed after sending")
-            self.assertIn("Prepared media", client.documents[0]["caption"])
+            self.assertIn("Prepared media", client.videos[0]["caption"])
             self.assertFalse(plugin._BUSY)
+
+    async def test_non_mp4_video_uses_document_and_bad_video_request_falls_back(self):
+        with _loaded_plugin() as plugin, tempfile.TemporaryDirectory() as temp_dir:
+            message = _FakeMessage(["download"])
+            mkv_path = Path(temp_dir) / "clip.mkv"
+            mkv_path.write_bytes(b"video")
+            client = _FakeClient()
+
+            await plugin._send_downloaded_media(
+                client, message, mkv_path, "clip.mkv", "caption", "video"
+            )
+            self.assertEqual(client.video_attempts, 0)
+            self.assertEqual(client.documents[0]["document"], str(mkv_path))
+
+            mp4_path = Path(temp_dir) / "rejected.mp4"
+            mp4_path.write_bytes(b"video")
+            fallback_client = _FakeClient()
+            fallback_client.video_error = plugin.BadRequest("Unsupported video")
+            await plugin._send_downloaded_media(
+                fallback_client, message, mp4_path, "rejected.mp4", "caption", "video"
+            )
+            self.assertEqual(fallback_client.video_attempts, 1)
+            self.assertEqual(fallback_client.videos, [])
+            self.assertEqual(fallback_client.documents[0]["document"], str(mp4_path))
 
     async def test_plugin_shutdown_gates_new_requests_until_reenabled(self):
         with _loaded_plugin() as plugin:

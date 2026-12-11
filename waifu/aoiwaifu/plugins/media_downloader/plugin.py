@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 
 from cachetools import TTLCache
 from pyrogram import Client, filters
+from pyrogram.errors import BadRequest
 from pyrogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 
 from aoiwaifu.unit.rich_ui import edit_panel, premium_button, reply_panel, rich_card
@@ -64,7 +65,7 @@ _DOWNLOAD_SEMAPHORE: asyncio.Semaphore | None = None
 _SETTINGS_COLLECTION = None
 _DEFAULT_SETTINGS = {
     "auto_links": False,
-    "media_type": "auto",
+    "media_type": "video",
     "quality": "best",
     "container": "original",
     "include_metadata": True,
@@ -523,8 +524,9 @@ def _metadata_card(metadata: dict, settings: dict) -> str:
         description = html.escape(_clean_title(metadata["description"], 240))
         fields.append(f"📝 {description}")
     media_type = str(metadata.get("media_kind") or "video").title()
+    default_type = settings.get("media_type", _DEFAULT_SETTINGS["media_type"])
     default = (
-        f"Saved default · {html.escape(str(settings.get('media_type', 'auto')).title())}"
+        f"Saved default · {html.escape(str(default_type).title())}"
         f" · {html.escape(str(settings.get('quality', 'best')).upper())}"
         f" · {html.escape(str(settings.get('container', 'original')).upper())}"
     )
@@ -705,7 +707,9 @@ def _normalize_settings(values: dict | None) -> dict:
     settings = dict(_DEFAULT_SETTINGS)
     settings["auto_links"] = bool(values.get("auto_links", settings["auto_links"]))
     kind = str(values.get("media_type", settings["media_type"])).casefold()
-    settings["media_type"] = kind if kind in {"auto", "video", "audio", "image"} else "auto"
+    settings["media_type"] = (
+        kind if kind in {"auto", "video", "audio", "image"} else _DEFAULT_SETTINGS["media_type"]
+    )
     quality = str(values.get("quality", settings["quality"])).casefold().removesuffix("p")
     settings["quality"] = quality if quality in _VIDEO_QUALITIES else "best"
     container = str(values.get("container", settings["container"])).casefold().lstrip(".")
@@ -1020,6 +1024,44 @@ async def _inspect_request(url: str, status):
             semaphore.release()
 
 
+async def _send_downloaded_media(
+    client,
+    message: Message,
+    media_path: Path,
+    filename: str,
+    caption: str,
+    kind: str,
+) -> None:
+    """Send MP4 video as a playable message, falling back to a document."""
+    chat_id = message.chat.id
+    reply_to_message_id = getattr(message, "id", None)
+    if kind == "video" and media_path.suffix.casefold() == ".mp4":
+        try:
+            await client.send_video(
+                chat_id=chat_id,
+                video=os.fspath(media_path),
+                caption=caption,
+                parse_mode="html",
+                supports_streaming=True,
+                reply_to_message_id=reply_to_message_id,
+            )
+            return
+        except BadRequest as exc:
+            logger.info(
+                "Telegram rejected a video upload; retrying as a document (%s)",
+                type(exc).__name__,
+            )
+
+    await client.send_document(
+        chat_id=chat_id,
+        document=os.fspath(media_path),
+        file_name=filename,
+        caption=caption,
+        parse_mode="html",
+        reply_to_message_id=reply_to_message_id,
+    )
+
+
 async def _download_and_send(
     client,
     message: Message,
@@ -1124,13 +1166,13 @@ async def _download_and_send(
             selection["include_metadata"],
         )
         filename = re.sub(r"[^A-Za-z0-9._-]+", "_", media_path.name)[:120] or "media.bin"
-        await client.send_document(
-            chat_id=message.chat.id,
-            document=os.fspath(media_path),
-            file_name=filename,
-            caption=caption,
-            parse_mode="html",
-            reply_to_message_id=getattr(message, "id", None),
+        await _send_downloaded_media(
+            client,
+            message,
+            media_path,
+            filename,
+            caption,
+            selection["kind"],
         )
         await _update_status(
             status,
