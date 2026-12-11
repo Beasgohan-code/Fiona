@@ -60,6 +60,134 @@ def _filter_collection_by_anime(characters, query):
     ]
 
 
+def _build_harem_keyboard(user_id, page, total_pages, filter_rarity, anime_filter, lang):
+    """Build the collection shortcuts, rarity filter, and owner-scoped navigation."""
+    keyboard = [
+        [
+            premium_button(
+                tr('Collection', lang),
+                emoji='GLOBE_LANG',
+                style='PRIMARY',
+                switch_inline_query_current_chat=f'collection.{user_id}',
+            ),
+            premium_button(
+                tr('AMV', lang),
+                emoji='VIDEO_ON',
+                style='SUCCESS',
+                switch_inline_query_current_chat=f'collection.{user_id}.AMV',
+            ),
+        ],
+        [
+            premium_button(
+                tr('Change rarity' if filter_rarity else 'Filter by rarity', lang),
+                emoji='SLIDERS_EQ',
+                style='PRIMARY',
+                callback_data=f'harem_rarity_filter:{user_id}:{page}',
+            )
+        ],
+    ]
+
+    noop_callback = 'harem_page_indicator:noop'
+    nav_buttons = []
+    if page > 0:
+        nav_buttons.append(
+            premium_button(
+                '⬅️',
+                emoji='BACK_ARROW',
+                style='PRIMARY',
+                callback_data=f"harem:{page - 1}:{user_id}:{filter_rarity or 'None'}",
+            )
+        )
+    else:
+        nav_buttons.append(premium_button('🚫', emoji='BAN_BLOCK', style='DANGER', callback_data=noop_callback))
+    nav_buttons.append(
+        premium_button(f'{page + 1} / {total_pages}', emoji='GRID', style='SUCCESS', callback_data=noop_callback)
+    )
+    if page < total_pages - 1:
+        nav_buttons.append(
+            premium_button(
+                '➡️',
+                emoji='FORWARD_ARROW',
+                style='PRIMARY',
+                callback_data=f"harem:{page + 1}:{user_id}:{filter_rarity or 'None'}",
+            )
+        )
+    else:
+        nav_buttons.append(premium_button('🚫', emoji='BAN_BLOCK', style='DANGER', callback_data=noop_callback))
+    keyboard.append(nav_buttons)
+
+    if anime_filter:
+        keyboard.append([
+            premium_button(
+                tr('Clear anime filter', lang),
+                emoji='CLOSE',
+                style='DANGER',
+                callback_data=f'remove_anime_filter:{user_id}',
+            )
+        ])
+    if filter_rarity:
+        keyboard.append([
+            premium_button(
+                tr('Remove filter', lang),
+                emoji='CLOSE',
+                style='DANGER',
+                callback_data=f'remove_filter:{user_id}',
+            )
+        ])
+    return InlineKeyboardMarkup(keyboard)
+
+
+def _build_rarity_filter_keyboard(user_id, current_filter=None, lang='en', return_page=None):
+    """Render a selectable rarity grid, optionally with a link back to /harem."""
+    keyboard = []
+    row = []
+    for index, (rarity, emoji) in enumerate(rarity_map2.items(), 1):
+        label = rarity.split(maxsplit=1)[1] if ' ' in rarity else rarity
+        if label.endswith(' Edition'):
+            label = label[:-len(' Edition')]
+        selected = rarity == current_filter
+        button_text = f"{'✅ ' if selected else ''}{emoji} {label}"
+        row.append(premium_button(
+            tr(button_text, lang),
+            emoji=emoji,
+            style='SUCCESS' if selected else 'PRIMARY',
+            callback_data=f'set_rarity:{user_id}:{rarity}',
+        ))
+        if index % 3 == 0:
+            keyboard.append(row)
+            row = []
+    if row:
+        keyboard.append(row)
+
+    keyboard.append([
+        premium_button(
+            tr('✅ All rarities' if current_filter is None else 'All rarities', lang),
+            emoji='GRID',
+            style='SUCCESS' if current_filter is None else 'PRIMARY',
+            callback_data=f'set_rarity:{user_id}:None',
+        )
+    ])
+    if return_page is not None:
+        keyboard.append([
+            premium_button(
+                tr('Back to collection', lang),
+                emoji='BACK_ARROW',
+                style='PRIMARY',
+                callback_data=f"harem:{return_page}:{user_id}:{current_filter or 'None'}",
+            )
+        ])
+    return InlineKeyboardMarkup(keyboard)
+
+
+def _build_rarity_filter_panel(current_filter=None):
+    current = escape(str(current_filter or 'All rarities'))
+    return rich_card(
+        'Collection filter',
+        f"Choose a rarity to narrow your collection.\nCurrent filter: <b>{current}</b>\nYour choice applies immediately.",
+        '💎',
+    )
+
+
 async def _fetch_catalog_anime_counts(anime_titles):
     """Count catalog characters for several anime titles with one query."""
     anime_titles = list(dict.fromkeys(anime_titles))
@@ -273,7 +401,20 @@ async def display_harem(client, message, user_id, page, filter_rarity, is_initia
         if filter_rarity:
             filtered_characters = [c for c in characters if c.get('rarity') == filter_rarity]
             if not filtered_characters:
-                keyboard = [[premium_button(tr('Remove filter', lang), emoji='CLOSE', style='DANGER', callback_data=f'remove_filter:{user_id}')]]
+                keyboard = [
+                    [premium_button(
+                        tr('Change rarity', lang),
+                        emoji='SLIDERS_EQ',
+                        style='PRIMARY',
+                        callback_data=f'harem_rarity_filter:{user_id}:0',
+                    )],
+                    [premium_button(
+                        tr('Remove filter', lang),
+                        emoji='CLOSE',
+                        style='DANGER',
+                        callback_data=f'remove_filter:{user_id}',
+                    )],
+                ]
                 reply_markup = InlineKeyboardMarkup(keyboard)
                 empty_filter_text = rich_card(
                     'Collection filter',
@@ -330,81 +471,14 @@ async def display_harem(client, message, user_id, page, filter_rarity, is_initia
                 )
             harem_message += "\n"
         harem_message += f"\n<b>Page: {page + 1}/{total_pages}</b>"
-        keyboard = [
-            [
-                premium_button(
-                    tr('Collection', lang),
-                    emoji='GLOBE_LANG',
-                    style='PRIMARY',
-                    switch_inline_query_current_chat=f'collection.{user_id}',
-                ),
-                premium_button(
-                    tr('AMV', lang),
-                    emoji='VIDEO_ON',
-                    style='SUCCESS',
-                    switch_inline_query_current_chat=f'collection.{user_id}.AMV',
-                ),
-            ],
-            [
-                premium_button(
-                    tr('Value summary', lang),
-                    emoji='COIN',
-                    style='SUCCESS',
-                    callback_data=f'collectionvalue:{user_id}',
-                ),
-            ],
-        ]
-        noop_callback = 'harem_page_indicator:noop'
-        nav_buttons = []
-        if page > 0:
-            nav_buttons.append(
-                premium_button(
-                    '⬅️',
-                    emoji='BACK_ARROW',
-                    style='PRIMARY',
-                    callback_data=f"harem:{page - 1}:{user_id}:{filter_rarity or 'None'}",
-                )
-            )
-        else:
-            nav_buttons.append(
-                premium_button('🚫', emoji='BAN_BLOCK', style='DANGER', callback_data=noop_callback)
-            )
-        nav_buttons.append(
-            premium_button(f'{page + 1} / {total_pages}', emoji='GRID', style='SUCCESS', callback_data=noop_callback)
+        reply_markup = _build_harem_keyboard(
+            user_id,
+            page,
+            total_pages,
+            filter_rarity,
+            anime_filter,
+            lang,
         )
-        if page < total_pages - 1:
-            nav_buttons.append(
-                premium_button(
-                    '➡️',
-                    emoji='FORWARD_ARROW',
-                    style='PRIMARY',
-                    callback_data=f"harem:{page + 1}:{user_id}:{filter_rarity or 'None'}",
-                )
-            )
-        else:
-            nav_buttons.append(
-                premium_button('🚫', emoji='BAN_BLOCK', style='DANGER', callback_data=noop_callback)
-            )
-        keyboard.append(nav_buttons)
-        if anime_filter:
-            keyboard.append([
-                premium_button(
-                    tr('Clear anime filter', lang),
-                    emoji='CLOSE',
-                    style='DANGER',
-                    callback_data=f'remove_anime_filter:{user_id}',
-                )
-            ])
-        if filter_rarity:
-            keyboard.append([
-                premium_button(
-                    tr('Remove filter', lang),
-                    emoji='CLOSE',
-                    style='DANGER',
-                    callback_data=f'remove_filter:{user_id}',
-                )
-            ])
-        reply_markup = InlineKeyboardMarkup(keyboard)
 
         # Summon-bot parity: media is sent only for the favorite ("cover")
         # character — never a random wallpaper when there is no favorite.
@@ -490,6 +564,42 @@ async def remove_anime_filter_callback(client: Client, callback_query: CallbackQ
         )
     except Exception as exc:
         logger.warning(f'Error removing anime collection filter: {exc}')
+@app.on_callback_query(filters.regex(r'^harem_rarity_filter:\d+:\d+$'))
+async def harem_rarity_filter_callback(client: Client, callback_query: CallbackQuery):
+    lang = await get_effective_lang(callback_query)
+    try:
+        _, raw_user_id, raw_page = callback_query.data.split(':')
+        user_id = int(raw_user_id)
+        page = max(0, int(raw_page))
+        if getattr(getattr(callback_query, 'from_user', None), 'id', None) != user_id:
+            await callback_query.answer(tr("It's not your Harem!", lang), show_alert=True)
+            return
+        if callback_query.message is None:
+            await callback_query.answer(tr('This collection panel is no longer available.', lang), show_alert=True)
+            return
+        user = await user_collection.find_one({'id': user_id}) or {}
+        current_filter = user.get('filter_rarity')
+        keyboard = _build_rarity_filter_keyboard(
+            user_id,
+            current_filter=current_filter,
+            lang=lang,
+            return_page=page,
+        )
+        prompt = _build_rarity_filter_panel(current_filter)
+        await callback_query.answer()
+        await edit_panel(
+            callback_query.message,
+            premium_text(tr(prompt, lang)),
+            reply_markup=keyboard,
+        )
+    except Exception as exc:
+        logger.warning(f'Error opening harem rarity filter: {exc}')
+        try:
+            await callback_query.answer(tr('Could not open the rarity filter. Please try again.', lang), show_alert=True)
+        except Exception:
+            pass
+
+
 @app.on_callback_query(filters.regex('^harem:'))
 async def harem_callback(client: Client, callback_query: CallbackQuery):
     lang = await get_effective_lang(callback_query)
@@ -531,41 +641,21 @@ async def harem_refresh_callback(client: Client, callback_query: CallbackQuery):
 @app.on_message(filters.command('hmode'))
 async def hmode_handler(client: Client, message: Message):
     lang = await get_effective_lang(message)
+    if not message.from_user:
+        return
     user_id = message.from_user.id
-    keyboard = []
-    row = []
-    for i, (rarity, emoji) in enumerate(rarity_map2.items(), 1):
-        label = rarity.split(maxsplit=1)[1] if ' ' in rarity else rarity
-        if label.endswith(' Edition'):
-            label = label[:-len(' Edition')]
-        row.append(premium_button(
-            f'{emoji} {label}',
-            emoji=emoji,
-            style='PRIMARY',
-            callback_data=f'set_rarity:{user_id}:{rarity}',
-        ))
-        if i % 3 == 0:
-            keyboard.append(row)
-            row = []
-    if row:
-        keyboard.append(row)
-    keyboard.append([
-        premium_button(
-            tr('All rarities', lang),
-            emoji='GRID',
-            style='PRIMARY',
-            callback_data=f'set_rarity:{user_id}:None',
-        )
-    ])
-    reply_markup = InlineKeyboardMarkup(keyboard)
-    prompt = rich_card(
-        'Collection filter',
-        "Choose a rarity to focus your collection.\nYour choice is saved for the next /harem view.",
-        '💎',
+    user = await user_collection.find_one({'id': user_id}) or {}
+    current_filter = user.get('filter_rarity')
+    keyboard = _build_rarity_filter_keyboard(
+        user_id,
+        current_filter=current_filter,
+        lang=lang,
     )
-    await reply_panel(message,
+    prompt = _build_rarity_filter_panel(current_filter)
+    return await reply_panel(
+        message,
         premium_text(tr(prompt, lang)),
-        reply_markup=reply_markup,
+        reply_markup=keyboard,
         parse_mode=enums.ParseMode.HTML,
     )
 

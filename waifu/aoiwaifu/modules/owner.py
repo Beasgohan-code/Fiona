@@ -302,7 +302,7 @@ _PAGES = {
         "Character administration",
         "<b>➕ Catalog write</b>\n"
         "<code>/add &lt;name&gt; &lt;anime&gt; &lt;rarity&gt; &lt;image_url&gt;</code> — add a catalog entry\n"
-        "<code>/gupload</code> <i>(aliases</i> <code>/u</code>, <code>/upload</code><i>)</i> — upload through ImgBB or Catbox\n"
+        "<code>/gupload</code> <i>(aliases</i> <code>/u</code>, <code>/upload</code><i>)</i> — reply to media for the guided name/anime/rarity review and host picker; supports ImgBB, Catbox, and Endtrz\n"
         "<code>/update &lt;id&gt; &lt;field&gt; &lt;value&gt;</code> — rename, re-anime, re-rarity or replace the image\n\n"
         "<b>🔎 Lookup</b>\n"
         "<code>/find &lt;query&gt;</code> — search the catalog from chat\n"

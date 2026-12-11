@@ -6,13 +6,13 @@ Nyxa's group games and social add-ons run as built-in plugins. The lifecycle des
 
 Only the configured `OWNER_ID` can manage plugins:
 
-- `/plugins` — list manifests, commands, and current state
-- `/plugins info <name>` — inspect one plugin
+- `/plugins` — opens a Videl1-inspired owner dashboard: a 12-per-page rich table of plugin, version, state, and commands, with load diagnostics, inline plugin toggles, Info buttons, pagination, Refresh, and Close controls.
+- `/plugins info <name>` — inspect manifest details, lifecycle, commands, tags, settings, and diagnostics in a detail table with Enable/Disable, Reload, All plugins, and Close controls.
 - `/plugins start <name>` — load handlers and persist the enabled state
 - `/plugins stop <name>` — remove handlers, run the shutdown hook, and persist the stopped state
 - `/plugins reload <name>` — stop and re-import an enabled plugin
 
-`/plugin` is an alias. Plugin state is stored in MongoDB's `feature_plugins` collection. Manifest defaults are used when no saved state is available. A failed database write does not silently claim a change was persisted; start/stop operations roll back where possible. If a plugin fails during initial startup, the rest of Nyxa continues and the owner can inspect the error in `/plugins`.
+`/plugin` is an alias. Dashboard callbacks re-check the owner and reject malformed or stale controls; the text commands remain available as a fallback. Plugin state is stored in MongoDB's `feature_plugins` collection. Manifest defaults are used when no saved state is available. A failed database write does not silently claim a change was persisted; start/stop operations roll back where possible. If a plugin fails during initial startup, the rest of Nyxa continues and the owner can inspect the error in `/plugins`.
 
 The manager discovers `plugin.yaml` files under `waifu/aoiwaifu/plugins/<name>/`. Each manifest is validated before any plugin module is imported. Only the bundled `plugin.py` entrypoint is accepted. Handlers are declared using cbgram's unbound `Client` decorators, then registered or removed by the manager. Plugins can expose async `startup(client)` and `shutdown(client)` hooks; shutdown hooks must release transient resources without deleting persisted game data.
 

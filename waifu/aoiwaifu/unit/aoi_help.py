@@ -148,8 +148,8 @@ HELP_DATA = {
         "HELP_NAME": "Collection",
         "HELP": (
             "Manage and browse your character collection:\n\n"
-            "• `/harem [anime]` / `/collection [anime]` / `/claimlist [anime]` — View all characters or filter by anime title\n"
-            "• `/hmode` — Filter your harem by rarity\n"
+            "• `/harem [anime]` / `/collection [anime]` / `/claimlist [anime]` — View all characters or filter by anime title; use the inline Filter by rarity button to narrow by rarity\n"
+            "• `/hmode` — Open the rarity filter picker\n"
             "• `/fav <id>` — Set your featured profile character\n"
             "• `/wishlist [id]` (alias `/wish`) — View your wishlist or add a catalog character; `/unwish <id>` removes one\n"
             "• `/pincharacter <id>` / `/unpincharacter <id>` / `/pinnedcharacters` — Manage pinned collection characters; `/pinnedcharacters` includes one-tap unpin buttons (aliases: `/hpin`, `/hunpin`, `/pinlist`)\n"
@@ -255,7 +255,7 @@ HELP_DATA = {
         "HELP": (
             "Available owner and admin controls:\n\n"
             "• `/add <name> <anime> <rarity-id> <media-url>` — Add from a Catbox/ImgBB/Endtrz HTTPS image or video URL\n"
-            "• `/gupload` — Reply to media for a guided name/anime/rarity wizard, metadata review, then host selection; `/gupload <name> <anime> <rarity>` keeps quick entry (videos/GIFs use Catbox or Endtrz)\n"
+            "• `/gupload` — Reply to media for a guided name/anime/rarity wizard, metadata review, then host selection; `/gupload <name> <anime> <rarity number>` is quick entry but still requires a media reply (videos/GIFs use Catbox or Endtrz)\n"
             "• `/update` or `/gupdate <id>` — Button wizard with rarity picker, reply-only values, preview, Confirm/Cancel, and Change value; `/gupdate <id> <field> <value>` remains a one-shot preview; syncs every collector harem\n"
             "• `/deletechar <id>` or `/gdelete <id>` — Confirm, then delete a character and remove it from every collection\n"
             "• `/maxupdate` — Preview and confirm bulk character changes\n"

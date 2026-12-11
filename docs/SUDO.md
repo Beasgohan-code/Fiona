@@ -99,7 +99,8 @@ Invariants and notes:
    Edit buttons, then asks for a host. Picking a host starts the upload;
    ImgBB is images-only, while Catbox and Endtrz accept videos/GIFs too.
    For quick entry, `/gupload <name> <anime> <rarity-id>` skips metadata
-   prompts and opens host selection. `/gupload`, `/u`, and `/upload` are
+   prompts and opens host selection; it still requires replying to the source
+   media. `/gupload`, `/u`, and `/upload` are
    aliases. Wizard replies and buttons are bound to the initiating admin and
    chat, and sessions expire after ten minutes.
 3. **Check the next free ID:** `/find` (and `/findani <query>` for the static

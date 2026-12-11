@@ -42,6 +42,12 @@ def _exec_fn(path: Path, name: str, namespace: dict):
     return ns[name]
 
 
+def _rich_table(headers, rows):
+    header = " | ".join(headers)
+    body = "".join("<tr>" + " | ".join(row) + "</tr>" for row in rows)
+    return f"<table><thead>{header}</thead><tbody>{body}</tbody></table>"
+
+
 RARITY_STUB = {1: "⚪ Common", 2: "🔵 Rare"}
 
 
@@ -84,6 +90,7 @@ class UploadCardContentTests(unittest.TestCase):
             "html": html,
             "rarity_map": RARITY_STUB,
             "rich_card": lambda title, body, emoji="✨": f"<h4>{emoji} {title}</h4>\n{body}",
+            "rich_table": _rich_table,
         }
 
     def test_gupload_format_card_shows_usage_example_and_rarity_index(self):
@@ -91,8 +98,11 @@ class UploadCardContentTests(unittest.TestCase):
         # _rarity_index_text is a sibling helper; exec it into the namespace first.
         self.ns["_rarity_index_text"] = _exec_fn(UPLOAD, "_rarity_index_text", dict(self.ns))
         card = _exec_fn(UPLOAD, "gupload_format_card", self.ns)()
-        self.assertIn("/gupload &lt;name&gt; &lt;anime&gt; &lt;rarity&gt;", card)
+        self.assertIn("/gupload &lt;name&gt; &lt;anime&gt; &lt;rarity number&gt;", card)
         self.assertIn("/gupload muzan-kibutsuji demon-slayer 14", card)
+        self.assertIn("still requires replying to the source media", card)
+        self.assertIn("<table>", card)
+        self.assertIn("# | Rarity", card)
         self.assertIn("⚪ Common", card)
         self.assertIn("🔵 Rare", card)
 
@@ -118,6 +128,25 @@ class UploadCardContentTests(unittest.TestCase):
         self.assertIn("/addchar &lt;name&gt; &lt;anime&gt;", card)
         self.assertIn("muzan-kibutsuji", card)
         self.assertIn("nothing is added yet", card)
+
+    def test_upload_wizard_steps_show_escaped_metadata_in_a_table(self):
+        namespace = dict(self.ns)
+        namespace["_media_type_label"] = lambda _source: "VIDEO"
+        card = _exec_fn(UPLOAD, "_upload_step_card", namespace)(
+            {
+                "name": "<Muzan>",
+                "anime": "Demon Slayer",
+                "rarity": "⭐ Legendary",
+                "source_message": None,
+            },
+            "review",
+        )
+
+        self.assertIn("<table>", card)
+        self.assertIn("&lt;Muzan&gt;", card)
+        self.assertIn("Demon Slayer", card)
+        self.assertIn("VIDEO", card)
+        self.assertIn("choose a host", card)
 
     def test_usage_replies_use_the_cards(self):
         src = (ROOT / "waifu" / "aoiwaifu" / "admin" / "upload.py").read_text(encoding="utf-8")

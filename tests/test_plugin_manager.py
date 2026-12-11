@@ -130,7 +130,12 @@ class PluginManagerTests(unittest.IsolatedAsyncioTestCase):
         client = _FakeClient()
 
         self.assertEqual(await manager.initialize(client), 1)
-        self.assertEqual([row["name"] for row in manager.summary() if row["loaded"]], ["beta"])
+        summary = manager.summary()
+        self.assertEqual([row["name"] for row in summary if row["loaded"]], ["beta"])
+        beta = next(row for row in summary if row["name"] == "beta")
+        self.assertEqual(beta["entry"], "plugin.py")
+        self.assertFalse(beta["enabled_by_default"])
+        self.assertEqual(beta["tags"], ())
         self.assertEqual(len(client.registered_handlers()), 1)
         self.assertEqual(client.lifecycle, [("startup", "beta")])
 

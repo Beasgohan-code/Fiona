@@ -9,6 +9,7 @@ from aoiwaifu.unit.rich_ui import (
     reply_panel,
     rich_card,
     rich_showcase_panel,
+    rich_table,
     premium_button,
 )
 import asyncio
@@ -131,22 +132,30 @@ def _uploaded_character_panel(
 
 
 def _rarity_index_text() -> str:
-    return "\n".join(f"<code>{number:>2}</code> · {html.escape(name)}" for number, name in rarity_map.items())
+    rows = [
+        (f"<code>{number:02}</code>", f"<b>{html.escape(name)}</b>")
+        for number, name in rarity_map.items()
+    ]
+    return rich_table(("#", "Rarity"), rows)
 
 
 def gupload_format_card() -> str:
-    """Usage card for the guided flow and its legacy quick-entry shortcut."""
-    return rich_card(
-        "Character upload",
-        "Reply to a photo, GIF, or video with <code>/gupload</code> to start the guided wizard.\n"
-        "It collects name and anime, lets you tap a rarity, reviews the metadata, then asks for a host.\n\n"
-        "<b>Quick entry</b>\n"
-        "<code>/gupload &lt;name&gt; &lt;anime&gt; &lt;rarity&gt;</code>\n"
-        "<code>/gupload muzan-kibutsuji demon-slayer 14</code>\n\n"
-        "<b>Rarity numbers</b>\n"
-        + _rarity_index_text(),
-        "🎴",
+    """Rich usage card for the guided flow and its quick-entry shortcut."""
+    body = (
+        "<blockquote>"
+        "Reply to a <b>photo, GIF, or video</b> with <code>/gupload</code>. "
+        "The wizard collects a name and anime, lets you tap a rarity, shows a review, "
+        "then asks where to host the media."
+        "</blockquote>\n\n"
+        "<b>⚡ Quick entry</b>\n"
+        "<code>/gupload &lt;name&gt; &lt;anime&gt; &lt;rarity number&gt;</code>\n"
+        "<code>/gupload muzan-kibutsuji demon-slayer 14</code>\n"
+        "<i>Quick entry still requires replying to the source media.</i>\n\n"
+        "<b>💎 Rarity numbers</b>\n"
+        f"{_rarity_index_text()}\n\n"
+        "<i>ImgBB accepts still images; Catbox and Endtrz also support videos and GIFs.</i>"
     )
+    return rich_card("Character upload", body, "🎴")
 
 
 def host_prompt_card(name, anime, user_id, user_name, *, footer: str, rarity=None, media_type=None) -> str:
@@ -583,20 +592,23 @@ def _upload_step_card(pending: dict, step: str) -> str:
     anime = html.escape(str(pending.get("anime") or "—"))
     rarity = html.escape(str(pending.get("rarity") or "—"))
     media_type = html.escape(_media_type_label(pending.get("source_message")))
-    summary = (
-        f"🎴 <b>Name:</b> {name}\n"
-        f"📺 <b>Anime:</b> {anime}\n"
-        f"💎 <b>Rarity:</b> {rarity}\n"
-        f"🎞 <b>Media:</b> {media_type}"
+    summary = rich_table(
+        ("Field", "Details"),
+        [
+            ("🎴 Name", f"<b>{name}</b>"),
+            ("📺 Anime", anime),
+            ("💎 Rarity", rarity),
+            ("🎞 Media", media_type),
+        ],
     )
     if step == "name":
-        return rich_card("Upload wizard · 1/3", summary + "\n\nReply with the character's display name.", "🎴")
+        return rich_card("Upload wizard · 1/3", summary + "\n\n<b>Step 1</b> · Reply with the character's display name.", "🎴")
     if step == "anime":
-        return rich_card("Upload wizard · 2/3", summary + "\n\nReply with the anime or series title.", "📺")
+        return rich_card("Upload wizard · 2/3", summary + "\n\n<b>Step 2</b> · Reply with the anime or series title.", "📺")
     if step == "rarity":
-        return rich_card("Upload wizard · 3/3", summary + "\n\nTap the rarity that belongs to this character.", "💎")
+        return rich_card("Upload wizard · 3/3", summary + "\n\n<b>Step 3</b> · Tap the rarity that belongs to this character.", "💎")
     if step == "review":
-        return rich_card("Review character details", summary + "\n\nEdit any field or continue to choose an upload host. Selecting a host starts the upload.", "🔎")
+        return rich_card("Review character details", summary + "\n\nCheck the details, edit any field, or continue to host selection. Upload starts after you choose a host.", "🔎")
     if step == "host":
         return host_prompt_card(
             pending["name"],
@@ -613,7 +625,10 @@ def _upload_step_card(pending: dict, step: str) -> str:
 async def _send_upload_value_prompt(client, hint_message, pending: dict, field: str) -> None:
     field_label = "character name" if field == "name" else "anime or series title"
     placeholder = "Character name…" if field == "name" else "Anime title…"
-    text = f"✏️ Reply to THIS message with the {field_label}. You can use spaces; max 80 characters."
+    text = (
+        f"<b>✏️ Upload wizard · {html.escape(field_label.title())}</b>\n"
+        f"Reply to this message with the {field_label}. You can use spaces; up to 80 characters."
+    )
     reply_text = getattr(hint_message, "reply_text", None)
     chat_id = pending.get("chat_id") or getattr(getattr(hint_message, "chat", None), "id", None)
     message_id = pending.get("command_message_id")
@@ -629,6 +644,7 @@ async def _send_upload_value_prompt(client, hint_message, pending: dict, field: 
                 text=text,
                 reply_to_message_id=message_id,
                 reply_markup=force_reply,
+                parse_mode="html",
                 disable_web_page_preview=True,
             )
         except Exception:
@@ -637,12 +653,14 @@ async def _send_upload_value_prompt(client, hint_message, pending: dict, field: 
             sent = await reply_text(
                 text,
                 reply_markup=force_reply,
+                parse_mode="html",
                 disable_web_page_preview=True,
             )
     else:
         sent = await reply_text(
             text,
             reply_markup=force_reply,
+            parse_mode="html",
             disable_web_page_preview=True,
         )
     pending["prompt_id"] = getattr(sent, "id", None) or getattr(sent, "message_id", None)

@@ -54,9 +54,11 @@ class UploadWizardTests(unittest.TestCase):
         self.assertIn('_show_upload_step(client, pending, token, "host")', callback)
         self.assertIn('pending.get("step") != "host"', callback)
 
-    def test_metadata_prompts_are_force_reply_and_capture_is_reply_scoped(self):
+    def test_metadata_prompts_are_rich_force_reply_and_capture_is_reply_scoped(self):
         prompt = _function_source(self.source, "_send_upload_value_prompt")
         self.assertIn("ForceReply(selective=True", prompt)
+        self.assertIn("<b>✏️ Upload wizard", prompt)
+        self.assertIn('parse_mode="html"', prompt)
         capture = _function_source(self.source, "_capture_upload_wizard_value")
         decorator = self.source[self.source.index("@ZYRO.on_message(filters.reply", self.source.index("async def ul_main")):self.source.index("async def _capture_upload_wizard_value")]
         self.assertIn("filters.reply", decorator)
