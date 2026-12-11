@@ -9,8 +9,9 @@ command. Unit tests can't catch this: they deliberately never import
 pyrogram.
 
 This rehearses `merged.py`'s import phase faithfully:
-* same module universe (waifu modules, waifu admin modules, music plugin
-  modules + `AoiMusic.plugins.waifu_help`), disabled modules excluded,
+* same module universe (waifu modules, waifu admin modules, manifest-driven
+  built-in feature plugins, music plugin modules + `AoiMusic.plugins.waifu_help`),
+  disabled modules excluded,
 * inside a running event loop (as `asyncio.run(run())` provides),
 * with the premium-emoji patches installed first, exactly like merged.py.
 
@@ -75,9 +76,37 @@ DISABLED_WAIFU_MODULES = {"aoiwaifu.modules.ping"}
 FAILURES: list[tuple[str, BaseException]] = []
 
 
+class _EmptyAsyncCursor:
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self):
+        raise StopAsyncIteration
+
+
+class _OfflinePluginSettings:
+    """Keep the plugin-manager rehearsal isolated from Mongo and live state."""
+
+    def find(self, _query):
+        return _EmptyAsyncCursor()
+
+    async def update_one(self, *_args, **_kwargs):
+        return None
+
+
 def step(name, fn):
     try:
         fn()
+        print(f"OK   {name}")
+    except BaseException as exc:  # noqa: BLE001 - report every failure class
+        FAILURES.append((name, exc))
+        print(f"FAIL {name}: {type(exc).__name__}: {exc}")
+        traceback.print_exc(limit=2)
+
+
+async def async_step(name, fn):
+    try:
+        await fn()
         print(f"OK   {name}")
     except BaseException as exc:  # noqa: BLE001 - report every failure class
         FAILURES.append((name, exc))
@@ -135,6 +164,30 @@ async def main() -> None:
             step(module_name, lambda m=module_name: imp(m))
 
     step("AoiMusic.plugins.waifu_help", lambda: imp("AoiMusic.plugins.waifu_help"))
+
+    async def initialize_bundled_plugins():
+        from aoiwaifu.unit.plugin_manager import plugin_manager
+
+        previous_database = plugin_manager.database
+        plugin_manager.database = _OfflinePluginSettings()
+        try:
+            loaded = await plugin_manager.initialize(music_app)
+            enabled = [item for item in plugin_manager.summary() if item["enabled"]]
+            failed = [
+                item["name"]
+                for item in enabled
+                if not item["loaded"] or item["error"]
+            ]
+            if failed or loaded != len(enabled):
+                raise RuntimeError(
+                    "bundled feature plugins failed to initialize: " + ", ".join(failed)
+                )
+            return loaded
+        finally:
+            await plugin_manager.unload_all()
+            plugin_manager.database = previous_database
+
+    await async_step("manifest-driven bundled feature plugins", initialize_bundled_plugins)
 
 
 asyncio.run(main())

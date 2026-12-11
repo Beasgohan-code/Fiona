@@ -220,6 +220,7 @@ _SELFTEST_KEY_ROWS = (
     ("maintenance_mode", "Maintenance mode (ON restricts commands)"),
     ("music_plugins_loaded", "Music plugins loaded"),
     ("collection_plugins_loaded", "Collection plugins loaded"),
+    ("feature_plugins_loaded", "Built-in feature plugins loaded"),
     ("uptime_seconds", "Uptime (seconds)"),
     ("recorded_at", "Recorded at"),
 )

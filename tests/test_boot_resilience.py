@@ -45,6 +45,25 @@ class BootResilienceTest(unittest.TestCase):
         body = MERGED.split('importlib.import_module("AoiMusic.plugins.waifu_help")', 1)[0]
         self.assertIn("try:", body.split("# Help gets one combined", 1)[-1])
 
+    def test_merged_runtime_initializes_and_unloads_manifest_plugins(self):
+        self.assertIn("from aoiwaifu.unit.plugin_manager import plugin_manager", MERGED)
+        self.assertIn("feature_plugins_loaded = await plugin_manager.initialize(app)", MERGED)
+        self.assertLess(
+            MERGED.index("plugin_manager.initialize(app)"),
+            MERGED.index("await app.start()"),
+        )
+        self.assertIn('"feature_plugins_loaded": feature_plugins_loaded', MERGED)
+        self.assertIn('"built-in feature plugins", plugin_manager.unload_all', MERGED)
+        self.assertLess(
+            MERGED.index("plugin_manager.unload_all"),
+            MERGED.index('await shutdown_step("Telegram bot client"'),
+        )
+
+    def test_ci_rehearsal_loads_bundled_plugins_without_mongo(self):
+        self.assertIn("_OfflinePluginSettings", REHEARSAL)
+        self.assertIn("plugin_manager.initialize(music_app)", REHEARSAL)
+        self.assertIn("manifest-driven bundled feature plugins", REHEARSAL)
+
     def test_ci_rehearsal_disabled_sets_match_boot(self):
         # If CI and boot disagree on which modules are disabled, the gate
         # rehearses a different universe than the deployment runs.

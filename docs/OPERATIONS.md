@@ -24,7 +24,8 @@ comparing logs with the current checkout; the configured deployment branch can c
    JSON). Add `?format=json` for the machine-readable snapshot: languages,
    `START_COMMAND` list, prefixes, handler count, /start plugin registration,
    owner-chat language, regex probe, plugin counts (`music_plugins_loaded`,
-   `collection_plugins_loaded`), `maintenance_mode`, `uptime_seconds`, and
+   `collection_plugins_loaded`, `feature_plugins_loaded`), `maintenance_mode`,
+   `uptime_seconds`, and
    `dm_catchall_pass_through` — the live regression probe for the group-0
    catch-all bug (must be `true`; anything else means DMs are being swallowed
    before the music command handlers run). `maintenance_mode: true` means the
@@ -43,6 +44,7 @@ Search the logs bottom-up after the last restart:
 |---|---|---|
 | `MUSIC MODULES FAILED TO LOAD (n/m): <modules>` | One or more music plugins crashed at import on the live box (works in CI, fails here — env difference) | The bot stays up; the listed commands stay down. Paste the module name — it identifies the import that failed (e.g. a missing env var at import time). |
 | `COLLECTION MODULES FAILED TO LOAD (n/m): <modules>` | Same for the collection side | Same — paste the names. |
+| `Plugin <name> was not started` / `Built-in feature plugin initialization failed` | A manifest-driven feature failed to register; the core bot continues | Open `/plugins` for that plugin's diagnostic and inspect the matching traceback. The self-test's `feature_plugins_loaded` count shows how many started. |
 | *(no such line, and no `Loaded … plugins` line at all)* | Boot died before plugins loaded (e.g. Mongo unreachable at import, invalid `MONGO_DB_URI`) | Check Atlas is not **paused** (free tier auto-pauses), check the URI, restart. |
 | `Could not preload bans` | Non-fatal; bot continues | Ignore unless bans matter right now. |
 | `send_rich (normal message) failed …` then `plain last-resort also failed` | Telegram rejected even a plain message — MTProto session/token problem | Check BOT_TOKEN validity / bot was kicked/blocked; redeploy; check for two instances (409). |

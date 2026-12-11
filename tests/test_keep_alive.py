@@ -142,6 +142,7 @@ class KeepAliveTests(unittest.TestCase):
                 "start_plugin_handlers": True,
                 "dm_catchall_pass_through": True,
                 "maintenance_mode": False,
+                "feature_plugins_loaded": 9,
                 "handlers": 451,
                 "recorded_at": "2026-12-02T00:00:00+00:00",
             }
@@ -155,6 +156,7 @@ class KeepAliveTests(unittest.TestCase):
             self.assertIn("Boot self-test", body)
             self.assertIn("HEALTHY", body)
             self.assertIn("dm_catchall_pass_through", body)
+            self.assertIn("Built-in feature plugins loaded", body)
             self.assertIn(">OFF</span>", body)
 
             with urlopen(f"{base_url}/selftest?format=json", timeout=2) as response:
@@ -164,6 +166,7 @@ class KeepAliveTests(unittest.TestCase):
             self.assertTrue(payload["ok"])
             self.assertTrue(payload["dm_catchall_pass_through"])
             self.assertEqual(payload["handlers"], 451)
+            self.assertEqual(payload["feature_plugins_loaded"], 9)
             self.assertIn("uptime_seconds", payload)
         finally:
             keep_alive.stop_server(server)

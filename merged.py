@@ -305,6 +305,7 @@ async def run() -> None:
     from AoiMusic.utils.premium_emoji import patch_pyrogram_premium_emoji
     from AoiMusic.core.keep_alive import beat, set_ready, start_server, stop_server
     from aoiwaifu.unit.event_logger import send_event_logs
+    from aoiwaifu.unit.plugin_manager import plugin_manager
 
     if not config.STRING_SESSIONS:
         raise RuntimeError("Music voice playback requires at least one STRING_SESSIONS assistant session.")
@@ -328,6 +329,7 @@ async def run() -> None:
     service_ready = False
     shutdown_trigger = None
     shutdown_failures: list[str] = []
+    feature_plugins_loaded = 0
 
     async def shutdown_step(name, operation, timeout: float = 20) -> None:
         """Keep one cleanup failure from skipping the remaining shutdown steps."""
@@ -343,6 +345,18 @@ async def run() -> None:
 
     try:
         health_server = start_server()
+        try:
+            feature_plugins_loaded = await plugin_manager.initialize(app)
+            LOGGER("Nyxa").info(
+                "Loaded %d enabled built-in feature plugins.", feature_plugins_loaded
+            )
+        except Exception as exc:
+            feature_plugins_loaded = len(plugin_manager.modules)
+            LOGGER("Nyxa").error(
+                "Built-in feature plugin initialization failed (%s); continuing without affected plugins.",
+                type(exc).__name__,
+                exc_info=True,
+            )
         await app.start()
         client_started = True
 
@@ -507,6 +521,7 @@ async def run() -> None:
             _selftest_payload = {
                 "music_plugins_loaded": music_loaded,
                 "collection_plugins_loaded": waifu_loaded,
+                "feature_plugins_loaded": feature_plugins_loaded,
                 "maintenance_mode": _maintenance,
                 "dm_catchall_pass_through": _dm_catchall,
                 "matched": bool(_probe_res) if isinstance(_probe_res, bool) else _probe_res,
@@ -619,6 +634,10 @@ async def run() -> None:
                 "temporary-file cleanup task",
                 lambda: asyncio.gather(trim_task, return_exceptions=True),
                 timeout=3,
+            )
+        if plugin_manager.client is app:
+            await shutdown_step(
+                "built-in feature plugins", plugin_manager.unload_all, timeout=45
             )
         await shutdown_step("voice calls", AoiCall.stop, timeout=25)
         if userbot_started:

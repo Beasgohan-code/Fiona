@@ -14,6 +14,8 @@ Only the configured `OWNER_ID` can manage plugins:
 
 `/plugin` is an alias. Dashboard callbacks re-check the owner and reject malformed or stale controls; the text commands remain available as a fallback. Plugin state is stored in MongoDB's `feature_plugins` collection. Manifest defaults are used when no saved state is available. A failed database write does not silently claim a change was persisted; start/stop operations roll back where possible. If a plugin fails during initial startup, the rest of Nyxa continues and the owner can inspect the error in `/plugins`.
 
+The merged `merged.py` runtime calls the manager before starting the shared Telegram client and unloads plugins during graceful shutdown. `/selftest` reports the number of successfully loaded built-in feature plugins as `feature_plugins_loaded`. After the service is Live, an enabled plugin should show **🟢 Running**; **🟡 Enabled · not loaded** indicates initialization has not completed or the manager could not start it, while a load error includes a diagnostic in `/plugins`.
+
 The manager discovers `plugin.yaml` files under `waifu/aoiwaifu/plugins/<name>/`. Each manifest is validated before any plugin module is imported. Only the bundled `plugin.py` entrypoint is accepted. Handlers are declared using cbgram's unbound `Client` decorators, then registered or removed by the manager. Plugins can expose async `startup(client)` and `shutdown(client)` hooks; shutdown hooks must release transient resources without deleting persisted game data.
 
 ## Reference repositories and adaptation decisions

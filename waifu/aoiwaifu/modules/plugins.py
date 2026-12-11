@@ -224,7 +224,7 @@ def _plugin_info_text(name: str, notice: str | None = None) -> str:
         ("Version", f"<code>{html.escape(str(item.get('version') or '—'))}</code>"),
         ("Entry", f"<code>{html.escape(str(item.get('entry') or 'plugin.py'))}</code>"),
         (
-            "Default",
+            "Manifest default",
             "<code>enabled</code>" if item.get("enabled_by_default") else "<code>disabled</code>",
         ),
         ("Commands", commands),

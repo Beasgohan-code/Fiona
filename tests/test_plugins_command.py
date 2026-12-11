@@ -215,6 +215,7 @@ class PluginCommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Social &lt;b&gt;interactions&lt;/b&gt;", owner.replies[-1][0])
         self.assertIn("Lifecycle", owner.replies[-1][0])
         self.assertIn("<code>loaded</code>", owner.replies[-1][0])
+        self.assertIn("Manifest default", owner.replies[-1][0])
         self.assertIn("social", owner.replies[-1][0])
         self.assertIn("<table>", owner.replies[-1][0])
 
