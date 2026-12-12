@@ -852,6 +852,80 @@ class MediaDownloaderTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("ᴅᴏᴡɴʟᴏᴀᴅ ᴄᴏᴍᴘʟᴇᴛᴇ", message.edits[-1][0])
             self.assertFalse(plugin._BUSY)
 
+    async def test_aoi_youtube_download_is_bounded_and_never_forwards_key(self):
+        with _loaded_plugin() as plugin, tempfile.TemporaryDirectory() as temp_dir:
+            calls = []
+
+            class Response:
+                def __init__(self, status, headers, content=b""):
+                    self.status, self.headers, self.content = status, headers, content
+                def __enter__(self):
+                    return self
+                def __exit__(self, *args):
+                    pass
+                def read(self, size):
+                    data, self.content = self.content[:size], self.content[size:]
+                    return data
+
+            def open_response(endpoint, params):
+                calls.append((endpoint, params))
+                if params:
+                    return Response(302, {"location": "https://cdn.example.org/video"})
+                return Response(200, {"content-type": "video/mp4"}, b"media")
+
+            with patch.object(plugin, "_open_aoi_response", side_effect=open_response), \
+                    patch.dict("os.environ", {"MEDIA_API_URL": "https://www.aoinetwork.in", "MEDIA_API_KEY": "secret"}), \
+                    patch.object(plugin, "_validate_public_url", return_value=(True, "")):
+                path = plugin._try_aoi_download("https://youtu.be/abcdefghijk", Path(temp_dir), "video", threading.Event(), "best", "mp4")
+                self.assertEqual(path.read_bytes(), b"media")
+                self.assertEqual(calls[0][1], {"key": "secret", "redirect": "1"})
+                self.assertIsNone(calls[1][1])
+                self.assertIsNone(plugin._try_aoi_download("https://youtube.com.evil.test/watch?v=abcdefghijk", Path(temp_dir), "video", threading.Event(), "best", "mp4"))
+                self.assertIsNone(plugin._try_aoi_download("https://youtu.be/abcdefghijk", Path(temp_dir), "video", threading.Event(), "720", "mp4"))
+                self.assertIsNone(plugin._try_aoi_download("https://youtu.be/abcdefghijk", Path(temp_dir), "video", threading.Event(), "best", "original"))
+                with patch.object(plugin, "_MAX_FILE_BYTES", 2):
+                    with self.assertRaises(plugin.MediaDownloadError):
+                        plugin._try_aoi_download("https://youtu.be/abcdefghijk", Path(temp_dir), "video", threading.Event(), "best", "mp4")
+                self.assertFalse((Path(temp_dir) / "aoi-media.mp4.part").exists())
+
+    async def test_aoi_rejects_key_leaking_and_private_redirects(self):
+        with _loaded_plugin() as plugin, tempfile.TemporaryDirectory() as temp_dir:
+            class Response:
+                status = 302
+                def __init__(self, url):
+                    self.headers = {"location": url}
+                def __enter__(self):
+                    return self
+                def __exit__(self, *args):
+                    pass
+
+            for location in ("https://cdn.example.org/?key=sec%72et", "https://127.0.0.1/private"):
+                def validate(url):
+                    return ("127.0.0.1" not in url, "")
+                with self.subTest(location=location), patch.dict(
+                    "os.environ", {"MEDIA_API_URL": "https://www.aoinetwork.in", "MEDIA_API_KEY": "secret"}
+                ), patch.object(plugin, "_validate_public_url", side_effect=validate), patch.object(
+                    plugin, "_open_aoi_response", return_value=Response(location)
+                ) as opened:
+                    result = plugin._try_aoi_download(
+                        "https://youtu.be/abcdefghijk", Path(temp_dir), "video", threading.Event(), "best", "mp4"
+                    )
+                    self.assertIsNone(result)
+                    self.assertEqual(opened.call_count, 1)
+
+    async def test_aoi_unavailable_preserves_existing_ytdlp_download(self):
+        with _loaded_plugin() as plugin, tempfile.TemporaryDirectory() as temp_dir:
+            directory = Path(temp_dir)
+            event = threading.Event()
+            expected = (directory / "fallback.mp4", "fallback title")
+            with patch.object(plugin, "_try_aoi_download", return_value=None), \
+                    patch.object(plugin, "_download_media_sync", return_value=expected) as fallback:
+                result = plugin._download_with_aoi_fallback_sync(
+                    "https://youtu.be/abcdefghijk", directory, "video", event, None, "best", "mp4", "title"
+                )
+            self.assertEqual(result, expected)
+            fallback.assert_called_once_with("https://youtu.be/abcdefghijk", directory, "video", event, None, "best", "mp4")
+
     async def test_audio_probe_and_silent_video_upload(self):
         with _loaded_plugin() as plugin, tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir) / "clip.mp4"

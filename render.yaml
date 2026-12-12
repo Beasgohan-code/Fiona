@@ -43,7 +43,7 @@ services:
       - key: KEEP_ALIVE_SELF_PING_START_DELAY
         value: "25"
       - key: MEDIA_API_URL
-        value: https://host-repository.vercel.app
+        value: https://www.aoinetwork.in
       - key: MEDIA_API_KEY
         sync: false
       - key: STORE_ID

@@ -120,7 +120,7 @@ you are allowed to store that content.
 YOUTUBE MEDIA API (OPTIONAL)
 ----------------------------
 Nyxa can use the configured media API before falling back to yt-dlp. The
-merged config defaults MEDIA_API_URL to the supplied Vercel API base; override
+merged config defaults MEDIA_API_URL to https://www.aoinetwork.in; override
 it if you use another endpoint. Set MEDIA_API_KEY as a private environment
 secret (for Render, add it in the service Environment settings; render.yaml
 marks it `sync: false`). The API may return either `stream_url` or `url` in its

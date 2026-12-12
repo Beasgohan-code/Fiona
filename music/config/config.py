@@ -106,7 +106,7 @@ def _first_nonempty_env(*names, default=""):
 # Aoi Hosting's JSON/stream API has its own explicit variables.
 MEDIA_API_URL = _first_nonempty_env(
     "MEDIA_API_URL", "MEDIA_API_BASE",
-    default="https://host-repository.vercel.app",
+    default="https://www.aoinetwork.in",
 )
 MEDIA_API_KEY = _first_nonempty_env("MEDIA_API_KEY")
 

@@ -510,8 +510,8 @@ class YouTubeExtractFallbackTests(unittest.TestCase):
 
         self.assertEqual(get_stream_url({"ok": True, "stream_url": "https://cdn.test/a"}), "https://cdn.test/a")
         self.assertEqual(get_stream_url({"ok": True, "url": "https://cdn.test/b"}), "https://cdn.test/b")
-        with self.assertRaisesRegex(RuntimeError, "quota exhausted"):
-            get_stream_url({"ok": False, "error": "quota exhausted"})
+        with self.assertRaisesRegex(RuntimeError, "Music API request failed"):
+            get_stream_url({"ok": False, "error": "secret URL"})
         with self.assertRaisesRegex(RuntimeError, "did not include"):
             get_stream_url({"ok": True})
 

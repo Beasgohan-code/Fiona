@@ -20,7 +20,7 @@ class DockerDeploymentTests(unittest.TestCase):
 
     def test_example_configuration_keeps_media_api_key_private(self):
         env_example = (ROOT / ".env.example").read_text(encoding="utf-8")
-        self.assertIn("MEDIA_API_URL=https://host-repository.vercel.app", env_example)
+        self.assertIn("MEDIA_API_URL=https://www.aoinetwork.in", env_example)
         self.assertIn("MEDIA_API_KEY=\n", env_example)
         self.assertNotIn("t.me/your_", env_example)
 

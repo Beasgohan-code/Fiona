@@ -16,7 +16,9 @@ import tempfile
 import threading
 import time
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.error import HTTPError
+from urllib.parse import parse_qs, unquote, urlencode, urljoin, urlsplit
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 from cachetools import TTLCache
 from pyrogram import Client, filters
@@ -492,6 +494,126 @@ def _download_options(
         if kind == "video":
             options["merge_output_format"] = container
     return options
+
+
+def _aoi_youtube_id(url: str) -> str | None:
+    """Extract only single-video IDs from exact YouTube hostnames."""
+    try:
+        parsed = urlsplit(url)
+        host = (parsed.hostname or "").casefold().rstrip(".")
+        parts = [part for part in parsed.path.split("/") if part]
+        if host in {"youtu.be", "www.youtu.be"}:
+            candidate = parts[0] if len(parts) == 1 else ""
+        elif host in {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"}:
+            if parsed.path == "/watch":
+                candidate = (parse_qs(parsed.query).get("v") or [""])[0]
+            elif len(parts) == 2 and parts[0] in {"shorts", "live", "embed"}:
+                candidate = parts[1]
+            else:
+                return None
+        else:
+            return None
+        return candidate if re.fullmatch(r"[A-Za-z0-9_-]{11}", candidate) else None
+    except ValueError:
+        return None
+
+
+class _NoAoiRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _open_aoi_response(url: str, params: dict | None):
+    """Open without automatic redirects, proxies, or HTTP-client URL logging."""
+    if params:
+        url += ("&" if "?" in url else "?") + urlencode(params)
+    request = Request(url, headers={"Accept-Encoding": "identity"})
+    try:
+        return build_opener(ProxyHandler({}), _NoAoiRedirect()).open(request, timeout=12)
+    except HTTPError as exc:
+        return exc
+
+
+def _try_aoi_download(url: str, directory: Path, kind: str, cancel_event: threading.Event,
+                      quality: str, container: str) -> Path | None:
+    """Use the documented Aoi endpoint only when it can honor the selection.
+
+    Never forward the Music API key to a media host. All redirects and returned
+    URLs are checked, response bytes are bounded, and partial files are removed.
+    """
+    video_id = _aoi_youtube_id(url)
+    key = os.getenv("MEDIA_API_KEY", "").strip()
+    base = (os.getenv("MEDIA_API_URL") or os.getenv("MEDIA_API_BASE") or "https://www.aoinetwork.in").strip().rstrip("/")
+    if not video_id or not key or quality != "best" or (kind, container) not in {("video", "mp4"), ("audio", "mp3")}:
+        return None
+    if not base.startswith("https://") or not _validate_public_url(base)[0]:
+        return None
+    target = directory / ("aoi-media.mp4" if kind == "video" else "aoi-media.mp3")
+    partial = target.with_suffix(target.suffix + ".part")
+    try:
+        endpoint = f"{base}/api/{kind}/{video_id}"
+        params = {"key": key, "redirect": "1"}
+        for _ in range(4):
+            if cancel_event.is_set():
+                raise MediaDownloadError("Download cancelled.")
+            parsed_endpoint = urlsplit(endpoint)
+            if parsed_endpoint.scheme.casefold() != "https" or not _validate_public_url(endpoint)[0]:
+                return None
+            if parsed_endpoint.netloc.casefold() != urlsplit(base).netloc.casefold() and key in unquote(endpoint):
+                return None
+            with _open_aoi_response(endpoint, params) as response:
+                params = None
+                if response.status in (301, 302, 303, 307, 308):
+                    location = response.headers.get("location")
+                    if not location:
+                        return None
+                    endpoint = urljoin(endpoint, location)
+                    continue
+                if response.status != 200:
+                    return None
+                content_type = response.headers.get("content-type", "").split(";", 1)[0].strip().casefold()
+                if content_type == "application/json" or content_type.endswith("+json"):
+                    content = response.read(65537)
+                    if len(content) > 65536:
+                        return None
+                    payload = json.loads(content)
+                    if not isinstance(payload, dict) or payload.get("ok") is False:
+                        return None
+                    endpoint = str(payload.get("stream_url") or payload.get("url") or "")
+                    continue
+                if not (content_type.startswith(("video/", "audio/")) or content_type == "application/octet-stream"):
+                    return None
+                written = 0
+                with partial.open("wb") as output:
+                    while True:
+                        if cancel_event.is_set():
+                            raise MediaDownloadError("Download cancelled.")
+                        chunk = response.read(65536)
+                        if not chunk:
+                            break
+                        written += len(chunk)
+                        if written > _MAX_FILE_BYTES:
+                            raise MediaDownloadError("This media is larger than the 45 MiB upload limit.")
+                        output.write(chunk)
+                if written:
+                    os.replace(partial, target)
+                    return target
+                return None
+    except MediaDownloadError:
+        raise
+    except Exception as exc:
+        # Exceptions can include signed URLs or the API key; never log them.
+        logger.info("Aoi downloader unavailable (%s); using yt-dlp", type(exc).__name__)
+    finally:
+        partial.unlink(missing_ok=True)
+    return None
+
+
+def _download_with_aoi_fallback_sync(url, directory, kind, cancel_event, on_progress, quality, container, title):
+    media_path = _try_aoi_download(url, directory, kind, cancel_event, quality, container)
+    if media_path is not None:
+        return media_path, _clean_title(title)
+    return _download_media_sync(url, directory, kind, cancel_event, on_progress, quality, container)
 
 
 def _download_media_sync(
@@ -1435,7 +1557,7 @@ async def _download_and_send(
         semaphore_acquired = True
         worker = asyncio.create_task(
             asyncio.to_thread(
-                _download_media_sync,
+                _download_with_aoi_fallback_sync,
                 url,
                 directory,
                 selection["kind"],
@@ -1443,6 +1565,7 @@ async def _download_and_send(
                 on_progress,
                 selection["quality"],
                 selection["container"],
+                metadata.get("title"),
             ),
             name=f"media-download-{key[0]}-{key[1]}",
         )

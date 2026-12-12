@@ -12,6 +12,7 @@ import sys
 import tempfile
 import threading
 import time
+from urllib.parse import urlsplit
 
 import aiohttp
 import httpx
@@ -265,7 +266,8 @@ def _media_api_stream_url(payload):
     if not isinstance(payload, dict):
         raise RuntimeError("Music API returned an invalid JSON response")
     if not payload.get("ok"):
-        raise RuntimeError(str(payload.get("error") or "Music API request failed"))
+        # Provider error text may contain signed URLs or credentials.
+        raise RuntimeError("Music API request failed")
     stream_url = payload.get("stream_url") or payload.get("url")
     if not stream_url:
         raise RuntimeError("Music API response did not include a stream URL")
@@ -1082,7 +1084,9 @@ class YouTube:
                 try:
                     async with session.get(
                         url,
-                        headers={"X-API-Key": api_key},
+                        headers={} if urlsplit(api_base).hostname == "www.aoinetwork.in" else {"X-API-Key": api_key},
+                        params={"key": api_key} if urlsplit(api_base).hostname == "www.aoinetwork.in" else None,
+                        allow_redirects=False,
                         timeout=aiohttp.ClientTimeout(total=58),
                     ) as resp:
                         if resp.status == 401:
@@ -1113,8 +1117,8 @@ class YouTube:
                     if attempt == 0 and (time.monotonic() - req_t0) < 15.0:
                         await asyncio.sleep(0.5)
                         continue
-                    raise
-            raise last_err or RuntimeError("Music API request failed")
+                    raise RuntimeError(f"Music API request failed ({type(exc).__name__})") from None
+            raise RuntimeError("Music API request failed") from None
 
     def invalidate_media_url(self, video_id: str, media_type: str = "audio") -> None:
         """Evict a stale or broken stream URL from the in-memory cache."""
@@ -1223,13 +1227,17 @@ class YouTube:
                     if used_cache:
                         req_url = cached[0]
                         req_headers = {}
+                        req_params = None
                     else:
                         req_url = f"{api_base}/api/{mtype}/{vid}?redirect=1"
-                        req_headers = {"X-API-Key": api_key}
+                        is_aoi_network = urlsplit(api_base).hostname == "www.aoinetwork.in"
+                        req_headers = {} if is_aoi_network else {"X-API-Key": api_key}
+                        req_params = {"key": api_key} if is_aoi_network else None
 
                     async with session.get(
                         req_url,
                         headers=req_headers,
+                        params=req_params,
                         allow_redirects=True,
                         timeout=aiohttp.ClientTimeout(total=120),
                     ) as resp:
@@ -1254,7 +1262,7 @@ class YouTube:
                             return None
                         # Cache the final redirected URL for any subsequent reuse
                         final_url = str(resp.url)
-                        if final_url and final_url != req_url:
+                        if final_url and final_url != req_url and not req_params:
                             self._media_url_cache[cache_key] = (final_url, time.monotonic() + 240)
                         with open(part_path, "wb") as f:
                             async for chunk in resp.content.iter_chunked(131072):
@@ -1274,7 +1282,7 @@ class YouTube:
                 except Exception:
                     pass
             except Exception as e:
-                _log("warning", "Aoi Music API download fallback (%s): %s", vid, e)
+                _log("warning", "Aoi Music API download fallback (%s): %s", vid, type(e).__name__)
                 try:
                     if os.path.exists(part_path):
                         os.remove(part_path)
