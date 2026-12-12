@@ -58,8 +58,8 @@ MIN_POSITIVE_WEIGHT = 0.1
 
 DEFAULT_CLAIM_WEIGHTS = {
     1: 13.55, 2: 0.0, 3: 40.65, 4: 20.33, 5: 10.16, 6: 1.69,
-    7: 1.69, 8: 1.69, 9: 1.69, 10: 0.0, 11: 0.1, 12: 1.69,
-    13: 1.35, 14: 0.5, 15: 3.39, 16: 1.35, 17: 0.0, 18: 0.68,
+    7: 1.69, 8: 1.69, 9: 1.69, 10: 0.0, 11: 0.1, 12: 0.5,
+    13: 0.5, 14: 0.5, 15: 3.39, 16: 1.35, 17: 0.0, 18: 0.68, 19: 0.5,
 }
 claim_rarity_weights = dict(DEFAULT_CLAIM_WEIGHTS)
 _claim_weights_loaded = False
@@ -150,6 +150,10 @@ async def load_claim_rarity_weights():
             except (AttributeError, TypeError, ValueError, OverflowError):
                 continue
             if rarity_id not in rarity_map:
+                continue
+            # Slots 12/13 were reassigned; old or unnamed overrides must not
+            # silently apply to the new rarity. Newly saved overrides name it.
+            if rarity_id in (12, 13) and document.get("rarity") != rarity_map[rarity_id]:
                 continue
             if not math.isfinite(weight) or weight < 0:
                 continue

@@ -23,6 +23,11 @@ def _load_helpers():
     )
     namespace = {
         "RARITY_PRICE": prices,
+        "LEGACY_RARITY_PRICE": next(
+            ast.literal_eval(node.value) for node in shop_tree.body
+            if isinstance(node, ast.Assign)
+            and any(isinstance(target, ast.Name) and target.id == "LEGACY_RARITY_PRICE" for target in node.targets)
+        ),
         "_SELL_RATIO": 0.10,
         "_UNKNOWN_SHOP_PRICE": 1000,
     }
@@ -61,7 +66,14 @@ class SellDuplicateCharacterTests(unittest.TestCase):
 
     def test_sale_price_is_a_small_rarity_based_refund(self):
         sale_price = self.helpers["_sale_price"]
-        self.assertEqual(sale_price({"rarity": "⚪ Common"}), 1500)
+        self.assertEqual(sale_price({"rarity": "⚪ Common"}), 2000)
+        self.assertEqual(sale_price({"rarity": "🔮 Limited Edition"}), 350_000)
+        self.assertEqual(sale_price({"rarity": "⚜️ Divine Edition"}), 250_000)
+        self.assertEqual(sale_price({"rarity": "💠 Prismatic Edition"}), 300_000)
+        self.assertEqual(sale_price({"rarity": "🎥 AMV Edition"}), 500_000)
+        self.assertEqual(sale_price({"rarity": "🎬 Cinematic Edition"}), 400_000)
+        self.assertEqual(sale_price({"rarity": "🎇 New Year Edition"}), 60_000)
+        self.assertEqual(sale_price({"rarity": "🎍 Festival Edition"}), 60_000)
         self.assertEqual(sale_price({"rarity": "unknown"}), 100)
         self.assertGreater(sale_price({"rarity": "🔮 Limited Edition"}), sale_price({"rarity": "⚪ Common"}))
 

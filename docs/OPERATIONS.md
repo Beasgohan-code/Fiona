@@ -185,3 +185,18 @@ that happens with a green CI has a log line in this file's table.
   latest deploy's branch and commit before assuming a PR change is live.
 - A pull request being open or merged does not itself prove which revision the
   running Render service has deployed; compare the deploy record with GitHub.
+
+## New Year / Festival rarity replacement
+
+IDs 12 and 13 now represent Divine and Prismatic. No startup migration or
+other automatic database conversion is performed: existing New Year and
+Festival characters and owned copies retain their old rarity names. They are
+legacy records, not automatically available under the new rarity filters or
+shop categories, and excluded from automatic spawn. They retain a 600,000-coin
+reference value for collection estimates and the existing 10% duplicate resale
+rule. Back up MongoDB before any separate conversion of the catalog, owned
+copies, escrow, filters or shop snapshots.
+
+Old spawn/claim overrides for the retired names do not transfer to the new
+rarities. Defaults are 0.5 weight each; use `/chance` and `/setclaim` with IDs
+12 and 13 to configure new overrides.

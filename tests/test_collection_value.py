@@ -1,6 +1,7 @@
 """Behavior and UI-safety coverage for the Waifu collection-value command."""
 from __future__ import annotations
 
+import ast
 import importlib.util
 import sys
 import types
@@ -88,6 +89,7 @@ def _loaded_module():
     modules_package = types.ModuleType("aoiwaifu.modules")
     modules_package.__path__ = []
     shop = types.ModuleType("aoiwaifu.modules.shop")
+    shop.LEGACY_RARITY_PRICE = {"🎇 New Year Edition": 600_000, "🎍 Festival Edition": 600_000}
     shop.RARITY_PRICE = {
         "⚪ Common": 100,
         "🔵 Rare": 500,
@@ -152,6 +154,37 @@ class CollectionValueTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(summary["unique_value"], 2600)
             self.assertEqual(summary["rarity_counts"]["⚪ Common"], 2)
             self.assertEqual(summary["highest_card"]["name"], "<Top & card>")
+
+    def test_amv_collection_estimate_uses_actual_reference_value(self):
+        tree = ast.parse((ROOT / "waifu/aoiwaifu/modules/shop.py").read_text(encoding="utf-8"))
+        prices = next(ast.literal_eval(node.value) for node in tree.body
+                      if isinstance(node, ast.Assign)
+                      and any(isinstance(target, ast.Name) and target.id == "RARITY_PRICE" for target in node.targets))
+        with _loaded_module() as (module, _collection):
+            module.RARITY_PRICE = prices
+            summary = module._summarize_collection([
+                {"id": 1, "name": "AMV", "rarity": "🎥 AMV Edition"},
+                {"id": 1, "name": "AMV copy", "rarity": "🎥 AMV Edition"},
+            ])
+            self.assertEqual(summary["total_value"], 10_000_000)
+            self.assertEqual(summary["unique_value"], 5_000_000)
+            panel = module._build_collection_value_panel(summary, "en")
+            self.assertIn("10,000,000", panel)
+            self.assertIn("spawn-only", panel)
+            mixed = module._summarize_collection([
+                {"id": 2, "name": "Common", "rarity": "⚪ Common"},
+                {"id": 3, "name": "Limited", "rarity": "🔮 Limited Edition"},
+            ])
+            self.assertEqual(mixed["total_value"], 3_520_000)
+
+    def test_legacy_cards_keep_their_value_without_being_reclassified(self):
+        with _loaded_module() as (module, _collection):
+            summary = module._summarize_collection([
+                {"id": 1, "rarity": "🎇 New Year Edition"},
+                {"id": 2, "rarity": "🎍 Festival Edition"},
+            ])
+            self.assertEqual(summary["total_value"], 1_200_000)
+            self.assertEqual(summary["rarity_counts"]["🎇 New Year Edition"], 1)
 
     def test_value_panel_keeps_formatting_and_escapes_collection_content(self):
         with _loaded_module() as (module, _collection):

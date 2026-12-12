@@ -155,7 +155,7 @@ HELP_DATA = {
             "• `/fav <id>` — Set your featured profile character\n"
             "• `/wishlist [id]` (alias `/wish`) — View your wishlist or add a catalog character; `/unwish <id>` removes one\n"
             "• `/pincharacter <id>` / `/unpincharacter <id>` / `/pinnedcharacters` — Manage pinned collection characters; `/pinnedcharacters` includes one-tap unpin buttons (aliases: `/hpin`, `/hunpin`, `/pinlist`)\n"
-            "• `/collectionvalue` — See a rarity breakdown and your collection's estimated Nyxa shop-price value; aliases: `/colvalue`, `/haremvalue`\n"
+            "• `/collectionvalue` — See a rarity breakdown and your collection's estimated rarity value; aliases: `/colvalue`, `/haremvalue`\n"
             "• Group-message pinning uses the separate admin commands `/pin` and `/unpin`."
         ),
     },

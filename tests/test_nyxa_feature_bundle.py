@@ -54,11 +54,11 @@ class NyxaFeatureBundleTests(unittest.TestCase):
 
     def test_collection_value_uses_Nyxa_rarity_prices(self):
         source = COLLECTION_VALUE.read_text(encoding="utf-8")
-        self.assertIn("from aoiwaifu.modules.shop import RARITY_PRICE", source)
+        self.assertIn("from aoiwaifu.modules.shop import LEGACY_RARITY_PRICE, RARITY_PRICE", source)
         self.assertIn('filters.command(["collectionvalue", "colvalue", "haremvalue"])', source)
         self.assertIn("Counter", source)
         self.assertIn("rich_ui", source)
-        self.assertIn("Shop-price estimate", source)
+        self.assertIn("Rarity-value estimate", source)
         self.assertIn("RARITY BREAKDOWN", source)
 
     def test_auction_history_settles_before_reading_and_reports_both_sides(self):

@@ -10,7 +10,7 @@ from pyrogram import enums, filters
 
 from aoiwaifu import app, user_collection
 from aoiwaifu.admin.blocklist import is_user_blocklisted
-from aoiwaifu.modules.shop import RARITY_PRICE
+from aoiwaifu.modules.shop import LEGACY_RARITY_PRICE, RARITY_PRICE
 from aoiwaifu.unit.aoi_lang import get_effective_lang, tr, tr_panel
 from aoiwaifu.unit.rich_ui import premium_text, reply_notice, reply_panel, rich_card, rich_table
 
@@ -42,9 +42,10 @@ def _character_id(character: dict) -> str | None:
 
 
 def _rarity_price(rarity: str) -> int:
-    """Use the same reference price as /shop, with its established fallback."""
+    """Use the configured rarity reference value, with the established fallback."""
     try:
-        return max(0, int(RARITY_PRICE.get(str(rarity or ""), _FALLBACK_RARITY_PRICE)))
+        name = str(rarity or "")
+        return max(0, int(RARITY_PRICE.get(name, LEGACY_RARITY_PRICE.get(name, _FALLBACK_RARITY_PRICE))))
     except (TypeError, ValueError, OverflowError):
         return _FALLBACK_RARITY_PRICE
 
@@ -104,7 +105,7 @@ def _build_collection_value_panel(summary: dict, lang: str) -> str:
             ("🃏 Copies", f"<b>{summary['copies']:,}</b>"),
             ("✨ Unique cards", f"<b>{summary['unique']:,}</b>"),
             ("♻️ Duplicate copies", f"<b>{summary['duplicates']:,}</b>"),
-            ("🪙 Shop-price estimate", f"<b>{_coins(summary['total_value'])}</b> coins"),
+            ("🪙 Rarity-value estimate", f"<b>{_coins(summary['total_value'])}</b> coins"),
             ("🎴 One-copy estimate", f"<b>{_coins(summary['unique_value'])}</b> coins"),
         ),
     )
@@ -140,7 +141,7 @@ def _build_collection_value_panel(summary: dict, lang: str) -> str:
     highest_line = ""
     if highest:
         highest_line = (
-            "\n\n<b>Highest shop-price card</b>\n"
+            "\n\n<b>Highest-value card</b>\n"
             f"{html.escape(highest['name'])} · {html.escape(highest['rarity'])} · "
             f"<code>#{html.escape(highest['id'])}</code> · "
             f"<b>{_coins(highest['price'])}</b> coins"
@@ -151,8 +152,8 @@ def _build_collection_value_panel(summary: dict, lang: str) -> str:
         else ""
     )
     footnote = (
-        "\n\n<i>Estimate uses current Nyxa /shop rarity prices. "
-        "It is not a guaranteed sale price.</i>"
+        "\n\n<i>Estimate uses current rarity values; AMV and Cinematic are spawn-only and not sold in /shop. "
+        "This is not a guaranteed sale price.</i>"
     )
     body = (
         f"{stats_table}\n\n<b>RARITY BREAKDOWN</b>\n{breakdown}"
@@ -234,7 +235,7 @@ async def collection_value_callback(client, query):
         return await query.answer(tr("Your collection has no valid character entries yet.", lang), show_alert=True)
 
     quick_summary = (
-        f"🪙 Shop-price estimate: {_coins(summary['total_value'])} coins · "
+        f"🪙 Rarity-value estimate: {_coins(summary['total_value'])} coins · "
         f"✨ {summary['unique']:,} unique · ♻️ {summary['duplicates']:,} duplicates. "
         "Use /collectionvalue for the full breakdown."
     )
