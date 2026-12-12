@@ -1,5 +1,4 @@
 import asyncio
-import os
 
 from pyrogram import Client, enums
 from pyrogram.errors import ChatWriteForbidden
@@ -23,8 +22,8 @@ class Userbot(Client):
                 api_hash=config.API_HASH,
                 in_memory=True,
                 no_updates=True,
-                workers=int(os.getenv("ASSISTANT_WORKERS", "4")),
-                max_concurrent_transmissions=int(os.getenv("ASSISTANT_MAX_TRANSMISSIONS", "2")),
+                workers=config.ASSISTANT_WORKERS,
+                max_concurrent_transmissions=config.ASSISTANT_MAX_TRANSMISSIONS,
                 session_string=session.strip(),
             )
             self.clients.append(client)

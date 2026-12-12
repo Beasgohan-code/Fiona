@@ -9,7 +9,7 @@ LOGGER = logging.getLogger(__name__)
 
 from strings import get_string
 from AoiMusic.misc import SUDOERS
-from AoiMusic.utils.database import get_lang, is_commanddelete_on, is_maintenance
+from AoiMusic.utils.database import get_lang, is_commanddelete_on, is_maintenance_active
 from AoiMusic.utils.rich_msg import forget_anchor, reply_note, status_card
 
 
@@ -21,11 +21,11 @@ def language(mystic):
         except Exception:
             language = get_string("en")
         try:
-            maintenance = await is_maintenance()
+            maintenance_active = await is_maintenance_active()
         except Exception as exc:
-            LOGGER.warning("language(): is_maintenance failed (%s); treating as not under maintenance", exc)
-            maintenance = True
-        if not maintenance:
+            LOGGER.warning("language(): maintenance check failed (%s); allowing command", exc)
+            maintenance_active = False
+        if maintenance_active:
             if not message.from_user or message.from_user.id not in SUDOERS:
                 if message.chat.type == ChatType.PRIVATE:
                     return await reply_note(message, language["maint_4"])
@@ -62,11 +62,11 @@ def languageCB(mystic):
         except Exception:
             language = get_string("en")
         try:
-            maintenance = await is_maintenance()
+            maintenance_active = await is_maintenance_active()
         except Exception as exc:
-            LOGGER.warning("languageCB(): is_maintenance failed (%s); treating as not under maintenance", exc)
-            maintenance = True
-        if not maintenance:
+            LOGGER.warning("languageCB(): maintenance check failed (%s); allowing callback", exc)
+            maintenance_active = False
+        if maintenance_active:
             if CallbackQuery.from_user.id not in SUDOERS:
                 if CallbackQuery.message.chat.type == ChatType.PRIVATE:
                     return await CallbackQuery.answer(

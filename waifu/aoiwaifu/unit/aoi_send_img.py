@@ -24,6 +24,7 @@ from aoiwaifu.unit.rich_ui import (
     send_media_panel,
     send_panel,
 )
+from aoiwaifu.unit.aoi_rarity import REPLACED_RARITIES
 from AoiMusic.utils.premium_emoji import pe
 from pyrogram.types import InlineKeyboardMarkup
 
@@ -48,13 +49,14 @@ RARITY_WEIGHTS = {
     "🎃 Halloween Edition": (0.5, True),
     "🎄 Christmas Edition": (0.5, True),
     "❄️ Winter Edition": (0.5, True),
-    "🎇 New Year Edition": (0.5, True),
-    "🎍 Festival Edition": (1.0, True),
+    "⚜️ Divine Edition": (0.5, True),
+    "💠 Prismatic Edition": (0.5, True),
     "🎥 AMV Edition": (0.5, True),
     "🔞 Ecchi": (1.0, True),
     "🌌 Celestial Edition": (1.0, True),
     "💎 Luxury Edition": (0.5, True),
     "🔮 Limited Edition": (0.5, True),
+    "🎬 Cinematic Edition": (0.5, True),
 }
 
 # Track recent character IDs to avoid repeats within a chat and across groups.
@@ -66,7 +68,7 @@ def active_spawn_rarities(rarities_list: list[str]) -> list[str]:
     """Return only rarities with a finite, positive automatic-spawn weight."""
     active = []
     for rarity in rarities_list:
-        if not isinstance(rarity, str) or not rarity.strip():
+        if not isinstance(rarity, str) or not rarity.strip() or rarity in REPLACED_RARITIES:
             continue
         try:
             weight, enabled = RARITY_WEIGHTS.get(rarity, (1.0, True))
@@ -131,7 +133,7 @@ async def load_spawn_weight_overrides() -> None:
                 weight = float(item.get("weight", 0))
             except (AttributeError, TypeError, ValueError, OverflowError):
                 continue
-            if not isinstance(rarity, str) or not rarity.strip():
+            if not isinstance(rarity, str) or not rarity.strip() or rarity in REPLACED_RARITIES:
                 continue
             if not math.isfinite(weight):
                 continue

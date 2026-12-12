@@ -4,6 +4,7 @@ import asyncio
 import time
 from datetime import datetime, timedelta
 
+from cachetools import TTLCache
 from pyrogram.types import InlineKeyboardMarkup
 
 from AoiMusic import LOGGER
@@ -17,15 +18,19 @@ from AoiMusic.utils.database import (
     is_music_playing,
     set_loop,
 )
+from AoiMusic.utils.background import spawn
 from AoiMusic.utils.formatters import seconds_to_min
 from AoiMusic.utils.inline import stream_markup_timer, telegram_markup_timer
 
 from ..admins.callback import wrong
 from .autoleave import autoend
 
-checker = {}
-muted = {}
-_call_presence_failures = {}
+_MAX_TRACKED_CALL_CHATS = 4096
+muted: TTLCache[int, dict] = TTLCache(maxsize=2048, ttl=120)
+_call_presence_failures: TTLCache[int, int] = TTLCache(
+    maxsize=_MAX_TRACKED_CALL_CHATS,
+    ttl=60,
+)
 
 
 async def timer():
@@ -201,6 +206,6 @@ async def markup_timer():
                 continue
 
 
-asyncio.create_task(timer(), name="timer")
-asyncio.create_task(markup_timer(), name="markup_timer")
-asyncio.create_task(leave_if_muted(), name="leave_if_muted")
+spawn(timer(), name="seeker-timer")
+spawn(markup_timer(), name="seeker-markup-timer")
+spawn(leave_if_muted(), name="seeker-muted-check")

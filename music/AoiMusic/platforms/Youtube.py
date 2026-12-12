@@ -12,6 +12,7 @@ import sys
 import tempfile
 import threading
 import time
+from urllib.parse import urlsplit
 
 import aiohttp
 import httpx
@@ -265,7 +266,8 @@ def _media_api_stream_url(payload):
     if not isinstance(payload, dict):
         raise RuntimeError("Music API returned an invalid JSON response")
     if not payload.get("ok"):
-        raise RuntimeError(str(payload.get("error") or "Music API request failed"))
+        # Provider error text may contain signed URLs or credentials.
+        raise RuntimeError("Music API request failed")
     stream_url = payload.get("stream_url") or payload.get("url")
     if not stream_url:
         raise RuntimeError("Music API response did not include a stream URL")
@@ -650,12 +652,16 @@ def _download_with_extracted(info, download_opts, link):
 NOTHING = {"cookies_dead": None}
 
 
-async def shell_cmd(cmd):
-    _log("debug", "shell_cmd: %s", cmd[:200])
+async def _run_ytdlp_command(cmd: list[str]) -> str:
+    """Run yt-dlp with an argv list; do not route playlist URLs through a shell."""
+    args = [str(part) for part in cmd]
+    if not args:
+        return ""
+    _log("debug", "yt-dlp command: %s", shlex.join(args)[:200])
     t0 = time.monotonic()
     try:
-        proc = await asyncio.create_subprocess_shell(
-            cmd,
+        proc = await asyncio.create_subprocess_exec(
+            *args,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
@@ -663,29 +669,37 @@ async def shell_cmd(cmd):
             proc.communicate(), timeout=_YT_SUBPROCESS_TIMEOUT
         )
         elapsed = time.monotonic() - t0
-        _log("debug", "shell_cmd completed in %.1fs", elapsed)
-        if errorz:
-            if "unavailable videos are hidden" in (errorz.decode("utf-8")).lower():
-                return out.decode("utf-8")
-            else:
-                return errorz.decode("utf-8")
-        return out.decode("utf-8")
+        _log("debug", "yt-dlp command completed in %.1fs", elapsed)
+        error_text = errorz.decode("utf-8", "replace")
+        output_text = out.decode("utf-8", "replace")
+        if proc.returncode == 0 or "unavailable videos are hidden" in error_text.lower():
+            return output_text
+        return error_text or output_text
     except asyncio.TimeoutError:
         elapsed = time.monotonic() - t0
-        _log("error", "shell_cmd TIMEOUT after %.1fs: %s", elapsed, cmd[:100])
+        _log("error", "yt-dlp command TIMEOUT after %.1fs: %s", elapsed, shlex.join(args)[:100])
         try:
             proc.kill()
+            await proc.communicate()
         except Exception:
             pass
         try:
             spawn(
-                notify_owner("Youtube.shell_cmd", Exception(f"shell subprocess timed out after {elapsed:.0f}s"), f"cmd={cmd[:120]}")
+                notify_owner("Youtube._run_ytdlp_command", Exception(f"yt-dlp subprocess timed out after {elapsed:.0f}s"), f"cmd={shlex.join(args)[:120]}")
             )
         except Exception:
             pass
         return ""
+    except asyncio.CancelledError:
+        try:
+            if proc.returncode is None:
+                proc.kill()
+            await proc.communicate()
+        except Exception:
+            pass
+        raise
     except Exception as e:
-        _log("error", "shell_cmd failed: %s", e)
+        _log("error", "yt-dlp command failed: %s", e)
         return ""
 
 
@@ -1070,7 +1084,9 @@ class YouTube:
                 try:
                     async with session.get(
                         url,
-                        headers={"X-API-Key": api_key},
+                        headers={} if urlsplit(api_base).hostname == "www.aoinetwork.in" else {"X-API-Key": api_key},
+                        params={"key": api_key} if urlsplit(api_base).hostname == "www.aoinetwork.in" else None,
+                        allow_redirects=False,
                         timeout=aiohttp.ClientTimeout(total=58),
                     ) as resp:
                         if resp.status == 401:
@@ -1101,8 +1117,8 @@ class YouTube:
                     if attempt == 0 and (time.monotonic() - req_t0) < 15.0:
                         await asyncio.sleep(0.5)
                         continue
-                    raise
-            raise last_err or RuntimeError("Music API request failed")
+                    raise RuntimeError(f"Music API request failed ({type(exc).__name__})") from None
+            raise RuntimeError("Music API request failed") from None
 
     def invalidate_media_url(self, video_id: str, media_type: str = "audio") -> None:
         """Evict a stale or broken stream URL from the in-memory cache."""
@@ -1211,13 +1227,17 @@ class YouTube:
                     if used_cache:
                         req_url = cached[0]
                         req_headers = {}
+                        req_params = None
                     else:
                         req_url = f"{api_base}/api/{mtype}/{vid}?redirect=1"
-                        req_headers = {"X-API-Key": api_key}
+                        is_aoi_network = urlsplit(api_base).hostname == "www.aoinetwork.in"
+                        req_headers = {} if is_aoi_network else {"X-API-Key": api_key}
+                        req_params = {"key": api_key} if is_aoi_network else None
 
                     async with session.get(
                         req_url,
                         headers=req_headers,
+                        params=req_params,
                         allow_redirects=True,
                         timeout=aiohttp.ClientTimeout(total=120),
                     ) as resp:
@@ -1242,7 +1262,7 @@ class YouTube:
                             return None
                         # Cache the final redirected URL for any subsequent reuse
                         final_url = str(resp.url)
-                        if final_url and final_url != req_url:
+                        if final_url and final_url != req_url and not req_params:
                             self._media_url_cache[cache_key] = (final_url, time.monotonic() + 240)
                         with open(part_path, "wb") as f:
                             async for chunk in resp.content.iter_chunked(131072):
@@ -1262,7 +1282,7 @@ class YouTube:
                 except Exception:
                     pass
             except Exception as e:
-                _log("warning", "Aoi Music API download fallback (%s): %s", vid, e)
+                _log("warning", "Aoi Music API download fallback (%s): %s", vid, type(e).__name__)
                 try:
                     if os.path.exists(part_path):
                         os.remove(part_path)
@@ -1376,19 +1396,27 @@ class YouTube:
             if api_result:
                 return api_result
 
-        proxy_part = f"--proxy {shlex.quote(PROXY)} " if PROXY else ""
-        cookie_path = cookies()
-        cookie_part = f"--cookies {shlex.quote(cookie_path)} " if cookie_path else ""
-        pot_part = f"--extractor-args 'youtubepot-wpc:browser_path={_WPC_BROWSER_PATH}' " if _WPC_BROWSER_PATH else ""
-        cmd = (
-            f"{shlex.quote(yt_dlp_binary())} {proxy_part}{cookie_part}{pot_part}"
-            f"-i --compat-options no-youtube-unavailable-videos "
-            f"--extractor-args 'youtube:player_client={_YT_CLIENTS_STR}' "
-            f'--get-id --flat-playlist --playlist-end {limit} --skip-download "{link}" '
-            f"2>/dev/null"
-        )
-
-        playlist = await shell_cmd(cmd)
+        cmd = [
+            yt_dlp_binary(),
+            *_proxy_args(),
+            *_cookie_args(),
+            *_pot_args(),
+            "-i",
+            "--compat-options",
+            "no-youtube-unavailable-videos",
+            "--extractor-args",
+            f"youtube:player_client={_YT_CLIENTS_STR}",
+            "--remote-components",
+            "ejs:github",
+            *_js_runtime_args(),
+            "--get-id",
+            "--flat-playlist",
+            "--playlist-end",
+            str(limit),
+            "--skip-download",
+            link,
+        ]
+        playlist = await _run_ytdlp_command(cmd)
 
         try:
             result = [key for key in playlist.split("\n") if key]
@@ -1406,13 +1434,25 @@ class YouTube:
             if not result:
                 watch_link = f"https://www.youtube.com/watch?list={plist_id}"
                 _log("info", "playlist() mix retry via watch page %s", plist_id)
-                mix_cmd = (
-                    f"{shlex.quote(yt_dlp_binary())} {proxy_part}{cookie_part}{pot_part}"
-                    f"-i --extractor-args 'youtube:player_client=android,tv'"
-                    f' --get-id --flat-playlist --playlist-end {limit} --skip-download "{watch_link}" '
-                    f"2>/dev/null"
-                )
-                mix_raw = await shell_cmd(mix_cmd)
+                mix_cmd = [
+                    yt_dlp_binary(),
+                    *_proxy_args(),
+                    *_cookie_args(),
+                    *_pot_args(),
+                    "-i",
+                    "--extractor-args",
+                    "youtube:player_client=android,tv",
+                    "--remote-components",
+                    "ejs:github",
+                    *_js_runtime_args(),
+                    "--get-id",
+                    "--flat-playlist",
+                    "--playlist-end",
+                    str(limit),
+                    "--skip-download",
+                    watch_link,
+                ]
+                mix_raw = await _run_ytdlp_command(mix_cmd)
                 try:
                     result = [key for key in mix_raw.split("\n") if key]
                 except Exception:

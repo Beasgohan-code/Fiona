@@ -1,4 +1,5 @@
 # Single-container deployment: one bot client loads both feature sets.
+# The rolling 3.11 image supplies the >=3.11.5 patch level required by SoupSieve.
 FROM python:3.11-slim-bookworm
 
 ENV PYTHONUNBUFFERED=1 \
@@ -28,8 +29,8 @@ HEALTHCHECK --interval=60s --timeout=5s --start-period=120s --retries=3 \
 # Install dependencies first so source changes don't invalidate this layer.
 COPY requirements.txt requirements.txt
 COPY requirements/ requirements/
-RUN python -m pip install --upgrade pip \
-    && python -m pip install -r requirements.txt
+RUN python -c 'import sys; assert sys.version_info >= (3, 11, 5), sys.version' \
+    && python -m pip install --require-hashes -r requirements.txt
 
 # Copy both feature packages and run them from the Music component directory,
 # which is where its bundled assets and runtime paths are expected.

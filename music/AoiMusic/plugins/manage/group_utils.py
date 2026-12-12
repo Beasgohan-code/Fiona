@@ -84,16 +84,20 @@ _GROUP_HELP = {
     "setup": (
         "Group setup",
         "SETTINGS",
-        "<code>/welcome</code>, <code>/setwelcome</code>, <code>/setgoodbye</code> — Configure member messages\n"
-        "<code>/rules</code>, <code>/setrules</code>, <code>/clearrules</code> — Manage group rules\n"
+        "<code>/welcome</code>, <code>/goodbye</code>, <code>/setwelcome</code>, <code>/setgoodbye</code> — Preview and configure member messages\n"
+        "<code>/cleanwelcome</code>, <code>/cleangoodbye</code>, <code>/resetwelcome</code>, <code>/resetgoodbye</code> — Clean or reset greetings\n"
+        "<code>/rules</code>, <code>/setrules</code>, <code>/clearrules</code>, <code>/botperms</code> — Manage rules and inspect bot permissions\n"
         "<code>/lock</code>, <code>/unlock</code>, <code>/locks</code> — Control group content types\n"
         "<code>/setgtitle</code>, <code>/setdesc</code>, <code>/invitelink</code> — Update group details"
     ),
     "safety": (
         "Safety & filters",
         "SHIELD_CHECK",
-        "<code>/setflood</code>, <code>/setfloodmode</code>, <code>/lockdown</code> — Configure flood controls\n"
-        "<code>/antiedit</code>, <code>/biolink</code>, <code>/nsfw</code>, <code>/abuse</code> — Toggle safety filters\n"
+        "<code>/setflood</code>, <code>/setfloodtimer</code>, <code>/setfloodmode</code>, <code>/flood</code> — Configure and inspect flood controls\n"
+        "<code>/clearflood</code> — Toggle deletion of messages that trigger a flood\n"
+        "<code>/antichannel</code>, <code>/antiedit</code>, <code>/biolink</code>, <code>/nsfw</code>, <code>/abuse</code> — Toggle safety filters\n"
+        "<code>/guard</code>, <code>/setdelay</code>, <code>/editdelay</code>, <code>/mediadelay</code> — Configure Guardian delays (1m–6h)\n"
+        "<code>/permit</code>, <code>/unpermit</code>, <code>/permitlist</code> — Manage Guardian trusted users\n"
         "<code>/blacklist</code>, <code>/addblacklist</code>, <code>/unblacklist</code> — Manage blocked phrases"
     ),
     "tools": (

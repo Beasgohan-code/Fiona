@@ -11,6 +11,7 @@ from pyrogram import enums
 from strings import command
 from AoiMusic import app
 from AoiMusic.misc import SUDOERS
+from AoiMusic.utils.background import spawn
 from AoiMusic.utils.rich_msg import edit_any, status_card
 
 logger = logging.getLogger(__name__)
@@ -107,13 +108,20 @@ async def testspeed(m):
     loop = asyncio.get_running_loop()
     last = None
 
+    def schedule_edit(message, text):
+        """Run the Pyrogram edit on the loop and keep its task strongly referenced."""
+        spawn(_safe_edit(message, text), name="speedtest-progress-edit")
+
     def progress(text):
         """Called from the worker thread — schedule the edit back on the loop."""
         nonlocal last
         if text == last:
             return
         last = text
-        loop.create_task(_safe_edit(m, text))
+        try:
+            loop.call_soon_threadsafe(schedule_edit, m, text)
+        except RuntimeError:
+            logger.debug("[SPEEDTEST] progress edit skipped after the event loop stopped")
 
     await _safe_edit(m, "⚡ ʀᴜɴɴɪɴɢ sᴘᴇᴇᴅᴛᴇsᴛ …")
 

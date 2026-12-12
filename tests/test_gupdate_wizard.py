@@ -45,10 +45,10 @@ class GupdateWizardTests(unittest.TestCase):
 
     def test_capture_only_accepts_replies_to_the_wizard_prompt(self):
         body = _fn_src(self.src, "_capture_wizard_value")
-        # Narrow decorator: replies only, never blanket text messages.
-        decorator = self.src[self.src.index("@app.on_message(filters.reply"):self.src.index("async def _capture_wizard_value")]
-        self.assertIn("filters.reply", decorator)
-        self.assertNotIn("(filters.group | filters.private)", decorator)
+        # The filter matches only this owner's active prompt, not every reply.
+        decorator = self.src[self.src.index("@app.on_message(filters.create(_is_update_wizard_reply)"):self.src.index("async def _capture_wizard_value")]
+        self.assertIn("filters.create(_is_update_wizard_reply)", decorator)
+        self.assertIn("same_chat_reply_id(message)", body)
         # Must match the replied-to message against the stored ForceReply prompt id.
         self.assertIn('candidate.get("step") == "await_value"', body)
         self.assertIn('candidate.get("prompt_id") == reply_id', body)
@@ -111,8 +111,23 @@ class GupdateWizardTests(unittest.TestCase):
     def test_confirm_pipeline_is_the_shared_one(self):
         body = _fn_src(self.src, "_wizard_preview")
         self.assertIn("_pending_updates[new_token]", body)
-        self.assertIn("_confirm_keyboard(new_token)", body)
+        self.assertIn("_confirm_keyboard(new_token, editable=True)", body)
+        self.assertIn('"wizard_token": token', body)
         self.assertIn("gupd_yes_", self.src)
+
+    def test_preview_can_reenter_the_same_wizard_to_change_a_value(self):
+        confirm = _fn_src(self.src, "update_confirm")
+        keyboard = _fn_src(self.src, "_confirm_keyboard", kind="def")
+        self.assertIn('gupd_edit_{token}', keyboard)
+        self.assertIn('if action == "edit":', confirm)
+        self.assertIn('pending.get("wizard_token")', confirm)
+        self.assertIn('_enter_wizard_step(client, callback_query.message, wiz, field_key, lang)', confirm)
+        self.assertIn('callback_chat_id != pending["chat_id"]', confirm)
+
+    def test_update_buttons_are_bound_to_user_and_chat(self):
+        button = _fn_src(self.src, "update_wizard_button")
+        self.assertIn('callback_query.from_user.id != wiz["user_id"]', button)
+        self.assertIn('callback_chat_id != wiz.get("chat_id")', button)
 
     def test_wizard_card_shows_current_media_urls(self):
         body = _fn_src(self.src, "_wizard_card_lines", kind="def")

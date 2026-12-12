@@ -1,6 +1,6 @@
 # Render Blueprint for the unified Nyxa bot.
 # Choose a paid always-on instance for reliable long-running Telegram polling.
-# The optional public self-ping is best-effort; an always-on paid plan is recommended.
+# The Render-only self-ping is explicitly opted in as a best-effort fallback for idle spin-down.
 services:
   - type: web
     name: fiona
@@ -22,6 +22,8 @@ services:
         sync: false
       - key: OWNER_ID
         sync: false
+      - key: ENABLE_TRUSTED_EXECUTION
+        value: "false"
       - key: STRING_SESSIONS
         sync: false
       # Add a Render Secret File named youtube-cookies.txt and use this path.
@@ -31,12 +33,17 @@ services:
         value: "10000"
       - key: KEEP_ALIVE_SELF_PING
         value: "true"
+      # Empty uses Render's per-service RENDER_EXTERNAL_URL instead of a stale hostname.
+      - key: KEEP_ALIVE_PING_URL
+        value: ""
       - key: KEEP_ALIVE_SELF_PING_INTERVAL
         value: "300"
       - key: KEEP_ALIVE_PING_TIMEOUT
         value: "10"
+      - key: KEEP_ALIVE_SELF_PING_START_DELAY
+        value: "25"
       - key: MEDIA_API_URL
-        value: https://host-repository.vercel.app
+        value: https://www.aoinetwork.in
       - key: MEDIA_API_KEY
         sync: false
       - key: STORE_ID

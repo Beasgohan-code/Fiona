@@ -19,6 +19,7 @@ def load_panel_builder():
     fn = _extract_fn()
     namespace = {
         "html": html,
+        "rarity_premium_html": html.escape,
         "rich_showcase_panel": lambda title, body, emoji: f"<{emoji}>{title}</{emoji}>\\n{body}",
         "premium_text": lambda text: text,
         "pe": lambda key, fallback=None: f"<emoji:{key}>",

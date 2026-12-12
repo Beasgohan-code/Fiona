@@ -150,7 +150,7 @@ class NoReceiptNoisePinTest(unittest.TestCase):
     def test_private_receipt_log_removed(self):
         # Per-DM receipt lines were debug-era noise; the guard must stay silent
         # for ordinary DMs and only speak for dropped sender-less commands.
-        src = open(GUARD_SRC, encoding="utf-8").read()
+        src = GUARD_SRC.read_text(encoding="utf-8")
         self.assertNotIn("update: private message from user=", src)
 
     def test_ordinary_dm_still_passes_through(self):

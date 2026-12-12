@@ -12,6 +12,7 @@ from AoiMusic.utils.premium_emoji import pbtn, pe
 from AoiMusic.utils.rich_msg import _rich_html_to_tg_html, edit_rich, premiumize_html, rich_esc
 
 from aoiwaifu.unit.media_kind import media_kind
+from aoiwaifu.unit.aoi_rarity import rarity_premium_html
 
 # Nyxa Nova card system — heading + body only, no divider rules.
 # Deliberately free of box art and noisy sparkle separator lines
@@ -154,7 +155,7 @@ def character_info_card(
         )
     lines.append(f"{pe('USER')} <b>Name</b> · <b>{rich_esc(name)}</b>")
     lines.append(f"{pe('ANIME')} <b>Anime</b> · {rich_esc(anime)}")
-    lines.append(f"{pe('SPARKLES_AI')} <b>Rarity</b> · <b>{rich_esc(rarity)}</b>")
+    lines.append(f"{pe('SPARKLES_AI')} <b>Rarity</b> · <b>{rarity_premium_html(rarity)}</b>")
     lines.append(f"{pe('GRID')} <b>ID</b> · <code>#{rich_esc(character_id)}</code>")
     lines.extend(extra_lines)
     body = "<blockquote>" + "\n".join(lines) + "</blockquote>"

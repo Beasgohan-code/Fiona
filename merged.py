@@ -32,14 +32,15 @@ def _prepare_runtime_paths() -> None:
     # config.
     os.environ["SET_CMDS"] = "False"
     os.environ["EXTRA_PLUGINS"] = "False"
-    for package_path in (str(MUSIC_ROOT), str(WAIFU_ROOT)):
+    for package_path in (str(ROOT), str(MUSIC_ROOT), str(WAIFU_ROOT)):
         if package_path not in sys.path:
             sys.path.insert(0, package_path)
 
-# These upstream admin modules execute arbitrary code. The merged deployment
-# deliberately omits them; owner-only operational controls remain available.
+# Keep the music development module (which trusts the whole SUDOERS set)
+# disabled. Waifu eval/shell stay disabled unless ENABLE_TRUSTED_EXECUTION is
+# explicitly true; then OWNER_ID, EXTRA_ADMIN_ID, and EVAL_USERS form the allowlist.
 DISABLED_MUSIC_MODULES = {"AoiMusic.plugins.sudo.dev"}
-DISABLED_WAIFU_MODULES = {"aoiwaifu.modules.ping", "aoiwaifu.admin.eval"}
+DISABLED_WAIFU_MODULES = {"aoiwaifu.modules.ping"}
 
 
 def _attach_waifu_to_music_client(music_app, waifu) -> None:
@@ -302,13 +303,24 @@ async def run() -> None:
     from AoiMusic.utils.database import get_banned_users, get_gbanned
     from AoiMusic.utils.premium import install_text_entities_patch, validate_db
     from AoiMusic.utils.premium_emoji import patch_pyrogram_premium_emoji
-    from AoiMusic.core.keep_alive import beat, set_ready, start_server, stop_server
+    from AoiMusic.core.keep_alive import (
+        beat,
+        health_snapshot,
+        set_ready,
+        start_server,
+        stop_server,
+    )
     from aoiwaifu.unit.event_logger import send_event_logs
+    from aoiwaifu.unit.plugin_manager import plugin_manager
+    from fiona_shared.reply_dispatch import install_reply_dispatch_recovery
+    from pyrogram.handlers import EditedMessageHandler, MessageHandler
+    from pyrogram.types import Message
 
     if not config.STRING_SESSIONS:
         raise RuntimeError("Music voice playback requires at least one STRING_SESSIONS assistant session.")
 
     _attach_waifu_to_music_client(app, aoiwaifu)
+    install_reply_dispatch_recovery(app, Message, MessageHandler, EditedMessageHandler)
     _install_global_error_safety(app)
     install_text_entities_patch()
     patch_pyrogram_premium_emoji()
@@ -326,6 +338,9 @@ async def run() -> None:
     runtime_started_at = time.monotonic()
     service_ready = False
     shutdown_trigger = None
+    shutdown_health = {}
+    shutdown_failures: list[str] = []
+    feature_plugins_loaded = 0
 
     async def shutdown_step(name, operation, timeout: float = 20) -> None:
         """Keep one cleanup failure from skipping the remaining shutdown steps."""
@@ -334,12 +349,25 @@ async def run() -> None:
             if inspect.isawaitable(result):
                 await asyncio.wait_for(result, timeout=timeout)
         except Exception as exc:
+            shutdown_failures.append(name)
             LOGGER("Nyxa").warning(
                 "Shutdown step '%s' failed (%s).", name, type(exc).__name__
             )
 
     try:
         health_server = start_server()
+        try:
+            feature_plugins_loaded = await plugin_manager.initialize(app)
+            LOGGER("Nyxa").info(
+                "Loaded %d enabled built-in feature plugins.", feature_plugins_loaded
+            )
+        except Exception as exc:
+            feature_plugins_loaded = len(plugin_manager.modules)
+            LOGGER("Nyxa").error(
+                "Built-in feature plugin initialization failed (%s); continuing without affected plugins.",
+                type(exc).__name__,
+                exc_info=True,
+            )
         await app.start()
         client_started = True
 
@@ -487,21 +515,24 @@ async def run() -> None:
 
             try:
                 _maint_fn = getattr(
-                    __import__("AoiMusic.utils.database", fromlist=["is_maintenance"]),
-                    "is_maintenance",
+                    __import__("AoiMusic.utils.database", fromlist=["get_maintenance_state"]),
+                    "get_maintenance_state",
                     None,
                 )
                 _maintenance = (
-                    bool(await asyncio.wait_for(_maint_fn(), timeout=10))
+                    await asyncio.wait_for(_maint_fn(), timeout=10)
                     if _maint_fn is not None
                     else "unavailable"
                 )
+                if _maintenance is None:
+                    _maintenance = "unknown"
             except Exception as _maint_exc:  # noqa: BLE001
                 _maintenance = f"error:{type(_maint_exc).__name__}"
 
             _selftest_payload = {
                 "music_plugins_loaded": music_loaded,
                 "collection_plugins_loaded": waifu_loaded,
+                "feature_plugins_loaded": feature_plugins_loaded,
                 "maintenance_mode": _maintenance,
                 "dm_catchall_pass_through": _dm_catchall,
                 "matched": bool(_probe_res) if isinstance(_probe_res, bool) else _probe_res,
@@ -576,12 +607,34 @@ async def run() -> None:
             logger_name="Nyxa.Lifecycle",
         )
         shutdown_trigger = await _wait_for_shutdown_signal(LOGGER("Nyxa"))
+        shutdown_health = health_snapshot()
+        LOGGER("Nyxa").info(
+            "Shutdown signal context: trigger=%s, health=%s, ready=%s, "
+            "heartbeat_age=%.3fs, unhealthy_components=%s, self_ping_failures=%s",
+            shutdown_trigger,
+            shutdown_health.get("status"),
+            shutdown_health.get("ready"),
+            float(shutdown_health.get("heartbeat_age_seconds", 0.0)),
+            shutdown_health.get("unhealthy_components"),
+            (shutdown_health.get("keepalive") or {}).get("consecutive_failures", 0),
+        )
     finally:
+        shutdown_started_at = time.monotonic()
         set_ready(False)
         if service_ready:
             uptime = max(0, int(time.monotonic() - runtime_started_at))
             hours, remainder = divmod(uptime, 3600)
             minutes, seconds = divmod(remainder, 60)
+            self_ping = shutdown_health.get("keepalive") or {}
+            if self_ping.get("enabled"):
+                ping_status = (
+                    f"{self_ping.get('mode') or 'enabled'}; last success: "
+                    f"{self_ping.get('last_success_at') or 'never'}; failures: "
+                    f"{self_ping.get('consecutive_failures', 0)}; last error: "
+                    f"{self_ping.get('last_error') or 'none'}"
+                )
+            else:
+                ping_status = "disabled"
             await shutdown_step(
                 "lifecycle notification",
                 lambda: send_event_logs(
@@ -590,6 +643,7 @@ async def run() -> None:
                     "<b>🔴 Nyxa stopping</b>\n"
                     f"<b>Uptime:</b> {hours}h {minutes}m {seconds}s\n"
                     f"<b>Shutdown trigger:</b> {shutdown_trigger or 'runtime exit'}\n"
+                    f"<b>Self-ping:</b> {ping_status}\n"
                     f"<b>Time (UTC):</b> {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')}",
                     logger_name="Nyxa.Lifecycle",
                 ),
@@ -613,6 +667,10 @@ async def run() -> None:
                 "temporary-file cleanup task",
                 lambda: asyncio.gather(trim_task, return_exceptions=True),
                 timeout=3,
+            )
+        if plugin_manager.client is app:
+            await shutdown_step(
+                "built-in feature plugins", plugin_manager.unload_all, timeout=45
             )
         await shutdown_step("voice calls", AoiCall.stop, timeout=25)
         if userbot_started:
@@ -641,6 +699,21 @@ async def run() -> None:
         except Exception as exc:
             LOGGER("Nyxa").debug(
                 "Music database cleanup unavailable (%s).", type(exc).__name__
+            )
+        shutdown_duration = max(0.0, time.monotonic() - shutdown_started_at)
+        if shutdown_failures:
+            LOGGER("Nyxa").warning(
+                "Shutdown cleanup finished with %d failed step(s) (trigger=%s, duration=%.1fs): %s",
+                len(shutdown_failures),
+                shutdown_trigger or "runtime exit",
+                shutdown_duration,
+                ", ".join(shutdown_failures),
+            )
+        else:
+            LOGGER("Nyxa").info(
+                "Shutdown cleanup completed (trigger=%s, duration=%.1fs).",
+                shutdown_trigger or "runtime exit",
+                shutdown_duration,
             )
 
 

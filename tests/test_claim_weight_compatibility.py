@@ -42,6 +42,20 @@ class ClaimWeightCompatibilityTests(unittest.TestCase):
         defaults, _pick = load_claim_picker()
         self.assertEqual(defaults[14], 0.5)
 
+    def test_new_rarities_have_enabled_claim_weights(self):
+        defaults, pick = load_claim_picker()
+        self.assertEqual(defaults[12], 0.5)
+        self.assertEqual(defaults[13], 0.5)
+        self.assertEqual(defaults[19], 0.5)
+        class Recorder:
+            def choices(self, population, weights, k):
+                self.call = (population, weights, k)
+                return [population[-1]]
+
+        rng = Recorder()
+        self.assertEqual(pick([12, 13], defaults, rng), 13)
+        self.assertEqual(rng.call, ([12, 13], [0.5, 0.5], 1))
+
     def test_claim_weights_are_percentage_scale(self):
         defaults, _pick = load_claim_picker()
         for rarity_id, weight in defaults.items():

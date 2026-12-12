@@ -35,9 +35,24 @@ def _optional_int(name: str, default: int = 0, minimum: int = 0, maximum: int = 
     try:
         value = int(raw)
     except ValueError:
-        print(f"[WARNING] - {name} is not a valid integer; leaving it disabled.")
+        print(f"[WARNING] - {name} is not a valid integer; using default {default}.")
         return default
     return min(maximum, max(minimum, value))
+
+
+# Resource-related settings use bounded optional parsing so a typo or extreme
+# value cannot prevent startup or create an unexpectedly large worker pool.
+BOT_WORKERS = _optional_int("BOT_WORKERS", 8, minimum=1, maximum=64)
+BOT_MAX_TRANSMISSIONS = _optional_int(
+    "BOT_MAX_TRANSMISSIONS", 4, minimum=1, maximum=16
+)
+ASSISTANT_WORKERS = _optional_int(
+    "ASSISTANT_WORKERS", 4, minimum=1, maximum=32
+)
+ASSISTANT_MAX_TRANSMISSIONS = _optional_int(
+    "ASSISTANT_MAX_TRANSMISSIONS", 2, minimum=1, maximum=16
+)
+ASYNCIFY_WORKERS = _optional_int("ASYNCIFY_WORKERS", 8, minimum=1, maximum=32)
 
 
 # --- Telegram Credentials (Required) ---
@@ -91,7 +106,7 @@ def _first_nonempty_env(*names, default=""):
 # Aoi Hosting's JSON/stream API has its own explicit variables.
 MEDIA_API_URL = _first_nonempty_env(
     "MEDIA_API_URL", "MEDIA_API_BASE",
-    default="https://host-repository.vercel.app",
+    default="https://www.aoinetwork.in",
 )
 MEDIA_API_KEY = _first_nonempty_env("MEDIA_API_KEY")
 
@@ -107,7 +122,9 @@ SHIZUMUSIC_API_KEY = _first_nonempty_env(
 )
 # Optional Telegram-only persistent audio cache. Set a private channel ID (usually -100...);
 # the bot must be able to search and post there. Audio is capped to stay within normal bot limits.
-STORE_ID = _optional_int("STORE_ID", 0)
+STORE_ID = _optional_int(
+    "STORE_ID", 0, minimum=-(2**63), maximum=2**63 - 1
+)
 STORE_MAX_MB = _optional_int("STORE_MAX_MB", 45, minimum=1, maximum=500)
 
 # --- Voice Chat Timed Lyrics ---

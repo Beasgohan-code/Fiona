@@ -15,7 +15,7 @@ from AoiMusic.utils.database import (
     get_lang,
     is_active_chat,
     is_commanddelete_on,
-    is_maintenance,
+    is_maintenance_active,
     is_nonadmin_chat,
 )
 
@@ -75,9 +75,8 @@ def _anon_note(_):
 
 def AdminRightsCheck(mystic):
     async def wrapper(client, message):
-        if not await is_maintenance():
-            if message.from_user.id not in SUDOERS:
-                return
+        if await is_maintenance_active() and message.from_user.id not in SUDOERS:
+            return
         if await is_commanddelete_on(message.chat.id):
             _bg_delete(message)
         try:
@@ -115,9 +114,8 @@ def AdminRightsCheck(mystic):
 
 def AdminActual(mystic):
     async def wrapper(client, message):
-        if not await is_maintenance():
-            if message.from_user.id not in SUDOERS:
-                return
+        if await is_maintenance_active() and message.from_user.id not in SUDOERS:
+            return
 
         if await is_commanddelete_on(message.chat.id):
             _bg_delete(message)
@@ -151,12 +149,11 @@ def ActualAdminCB(mystic):
         except Exception:
             _ = get_string("en")
 
-        if not await is_maintenance():
-            if CallbackQuery.from_user.id not in SUDOERS:
-                return await CallbackQuery.answer(
-                    _["maint_4"],
-                    show_alert=True,
-                )
+        if await is_maintenance_active() and CallbackQuery.from_user.id not in SUDOERS:
+            return await CallbackQuery.answer(
+                _["maint_4"],
+                show_alert=True,
+            )
 
         if CallbackQuery.message.chat.type == ChatType.PRIVATE:
             return await mystic(client, CallbackQuery, _)

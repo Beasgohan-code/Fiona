@@ -15,6 +15,7 @@ import config
 from config import adminlist, chatstats, clean, userstats
 from strings import command
 from AoiMusic import app
+from AoiMusic.utils.background import spawn
 from AoiMusic.utils.database import (
     get_active_chats,
     get_authuser_names,
@@ -293,4 +294,4 @@ async def auto_clean():
             continue
 
 
-asyncio.create_task(auto_clean())
+spawn(auto_clean(), name="clean-mode-auto-clean")

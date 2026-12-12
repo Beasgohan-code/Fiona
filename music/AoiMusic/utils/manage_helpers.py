@@ -6,6 +6,7 @@ All responses use ParseMode.HTML + Musiciconis premium custom emojis (`pe()`, `p
 from __future__ import annotations
 
 import html
+import logging
 import re
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Tuple
@@ -24,7 +25,9 @@ from AoiMusic.misc import SUDOERS
 from AoiMusic.utils.manage_db import get_chat_settings, get_connection
 from AoiMusic.utils.manage_ui import notice_block
 from AoiMusic.utils.premium_emoji import pbtn, pe
+from fiona_shared.replies import fetch_replied_message
 
+LOGGER = logging.getLogger(__name__)
 NO_PREVIEW = LinkPreviewOptions(is_disabled=True)
 
 
@@ -50,8 +53,31 @@ async def mgmt_reply(
             reply_markup=reply_markup,
             link_preview_options=NO_PREVIEW,
         )
-    except Exception:
-        return None
+    except Exception as exc:
+        chat_id = getattr(getattr(message, "chat", None), "id", None)
+        LOGGER.warning(
+            "Could not send management response in chat %s (%s); retrying without reply markup",
+            chat_id,
+            type(exc).__name__,
+        )
+        # A normal (non-reply) plain-text send is more robust for inaccessible
+        # replied-to messages and malformed rich text than silently dropping the response.
+        plain_text = html.unescape(re.sub(r"<[^>]*>", "", text))
+        try:
+            return await message.reply_text(
+                plain_text,
+                parse_mode=ParseMode.DISABLED,
+                reply_markup=reply_markup,
+                link_preview_options=NO_PREVIEW,
+                quote=False,
+            )
+        except Exception as fallback_exc:
+            LOGGER.warning(
+                "Could not send fallback management response in chat %s (%s)",
+                chat_id,
+                type(fallback_exc).__name__,
+            )
+            return None
 
 
 async def resolve_chat_id(message: Message) -> Optional[int]:
@@ -81,6 +107,39 @@ async def is_user_owner(client: Client, chat_id: int, user_id: int) -> bool:
         return member.status == ChatMemberStatus.OWNER
     except Exception:
         return False
+
+
+async def can_manage_guardian(client: Client, message: Message) -> bool:
+    """Allow bot owner, chat owner, or admins with Ban Users and Add Admins."""
+    if getattr(message, "sender_chat", None):
+        # Anonymous admins cannot be tied to an account whose exact rights we
+        # can verify; don't let the group identity bypass Guardian's gate.
+        return False
+    user = getattr(message, "from_user", None)
+    chat = getattr(message, "chat", None)
+    if user is None or chat is None:
+        return False
+    try:
+        user_id = int(user.id)
+        chat_id = int(chat.id)
+    except (TypeError, ValueError, AttributeError):
+        return False
+    if user_id in config.OWNER_ID:
+        return True
+    try:
+        member = await client.get_chat_member(chat_id, user_id)
+    except Exception:
+        return False
+    if member.status == ChatMemberStatus.OWNER:
+        return True
+    if member.status != ChatMemberStatus.ADMINISTRATOR:
+        return False
+    privileges = getattr(member, "privileges", None)
+    return bool(
+        privileges
+        and getattr(privileges, "can_restrict_members", False)
+        and getattr(privileges, "can_promote_members", False)
+    )
 
 
 async def has_admin_perm(
@@ -140,7 +199,9 @@ async def check_admin_and_bot(
                 notice_block(f"{pe('WARNING')} <b>ᴍɪssɪɴɢ ʙᴏᴛ ᴘᴇʀᴍɪssɪᴏɴ</b> — ɪ ɴᴇᴇᴅ <code>{perm}</code>", "warn"),
             )
             return False
-    except Exception:
+    except Exception as exc:
+        LOGGER.warning("Could not verify bot permissions in chat %s (%s)", chat_id, type(exc).__name__)
+        await mgmt_reply(message, notice_block("Could not verify my admin permissions. Please check that I am an admin and try again.", "warn"))
         return False
 
     return True
@@ -155,8 +216,9 @@ async def extract_user_and_reason(
     target: Optional[User] = None
     reason = ""
 
-    if message.reply_to_message and message.reply_to_message.from_user:
-        target = message.reply_to_message.from_user
+    replied = await fetch_replied_message(client, message)
+    if replied and replied.from_user:
+        target = replied.from_user
         reason = " ".join(args).strip()
         return target, reason
 
@@ -183,24 +245,56 @@ async def extract_user_and_reason(
 
 
 _TIME_RE = re.compile(r"^(\d+)([smhdw])$", re.IGNORECASE)
+_GUARDIAN_DELAY_RE = re.compile(r"^([1-9]\d*)([mh])$", re.IGNORECASE)
+_MAX_TIMED_ACTION_SECONDS = 366 * 24 * 60 * 60
+
+
+def parse_guardian_delay(value: str) -> Optional[int]:
+    """Parse Guardian delays from 1 minute through 6 hours; ``off`` means immediate."""
+    raw = str(value or "").strip().casefold()
+    if raw == "off":
+        return 0
+    match = _GUARDIAN_DELAY_RE.fullmatch(raw)
+    if not match:
+        return None
+    try:
+        amount = int(match.group(1))
+    except (TypeError, ValueError, OverflowError):
+        return None
+    seconds = amount * (60 if match.group(2).casefold() == "m" else 3600)
+    return seconds if 60 <= seconds <= 6 * 60 * 60 else None
 
 
 def parse_time(time_str: str) -> Tuple[Optional[datetime], int, str]:
-    """Parse duration like '30m', '2h', '7d', '1w'. Returns (until_dt, seconds, human_label)."""
+    """Parse a bounded duration like '30m'; invalid input never escapes as an exception."""
     if not time_str:
         return None, 0, ""
-    m = _TIME_RE.match(time_str.strip())
+    m = _TIME_RE.fullmatch(str(time_str).strip())
     if not m:
         return None, 0, ""
-    val = int(m.group(1))
-    unit = m.group(2).lower()
-    mult = {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}[unit]
-    names = {"s": "sec", "m": "min", "h": "hr", "d": "day", "w": "week"}
-    secs = val * mult
-    if secs < 35:
-        secs = 35
-    until = datetime.now(timezone.utc) + timedelta(seconds=secs)
-    return until, secs, f"{val} {names[unit]}{'s' if val != 1 else ''}"
+    raw_value = m.group(1)
+    if len(raw_value) > 9:
+        return None, 0, ""
+    try:
+        val = int(raw_value)
+        unit = m.group(2).lower()
+        mult = {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}[unit]
+        requested_seconds = val * mult
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return None, 0, ""
+    if requested_seconds > _MAX_TIMED_ACTION_SECONDS:
+        return None, 0, ""
+    secs = max(35, requested_seconds)
+    try:
+        until = datetime.now(timezone.utc) + timedelta(seconds=secs)
+    except (OverflowError, ValueError):
+        return None, 0, ""
+    if requested_seconds < 35:
+        label = f"{secs} secs"
+    else:
+        names = {"s": "sec", "m": "min", "h": "hr", "d": "day", "w": "week"}
+        label = f"{val} {names[unit]}{'s' if val != 1 else ''}"
+    return until, secs, label
 
 
 def format_duration(seconds: int) -> str:

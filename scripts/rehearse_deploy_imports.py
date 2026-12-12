@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """Rehearse the merged bot's startup import phase (CI gate).
 
-The 2026-12-01 outage: the deployment crash-looped because one plugin
-(`plugins/manage/manage.py`) imported `ChatPermissions` from
-`pyrogram.enums` instead of `pyrogram.types` — an ImportError that killed
+A deployment can crash-loop if one plugin
+(`plugins/manage/manage.py`) imports `ChatPermissions` from
+`pyrogram.enums` instead of `pyrogram.types` — an ImportError that kills
 the whole process *after* the client connected, silently killing every
 command. Unit tests can't catch this: they deliberately never import
 pyrogram.
 
 This rehearses `merged.py`'s import phase faithfully:
-* same module universe (waifu modules, waifu admin modules, music plugin
-  modules + `AoiMusic.plugins.waifu_help`), disabled modules excluded,
+* same module universe (waifu modules, waifu admin modules, manifest-driven
+  built-in feature plugins, music plugin modules + `AoiMusic.plugins.waifu_help`),
+  disabled modules excluded,
 * inside a running event loop (as `asyncio.run(run())` provides),
 * with the premium-emoji patches installed first, exactly like merged.py.
 
@@ -28,35 +29,84 @@ import sys
 import traceback
 from pathlib import Path
 
-MUSIC_ROOT = Path(__file__).resolve().parents[1] / "music"
-WAIFU_ROOT = Path(__file__).resolve().parents[1] / "waifu"
+ROOT = Path(__file__).resolve().parents[1]
+MUSIC_ROOT = ROOT / "music"
+WAIFU_ROOT = ROOT / "waifu"
 
-os.environ.setdefault("SET_CMDS", "False")
-os.environ.setdefault("EXTRA_PLUGINS", "False")
-os.environ.setdefault("API_ID", "12345")
-os.environ.setdefault("API_HASH", "0" * 32)
-_TOKEN = os.environ.get("BOT_TOKEN") or os.environ.get("TOKEN") or ("123456789:" + "A" * 35)
-os.environ["BOT_TOKEN"] = _TOKEN
-os.environ["TOKEN"] = _TOKEN
-os.environ.setdefault("MONGO_DB_URI", "mongodb://127.0.0.1:27017/nyxa-import-rehearsal")
-os.environ["MONGO_URL"] = os.environ["MONGO_DB_URI"]
-os.environ.setdefault("BACKUP_MONGO_URL", os.environ["MONGO_DB_URI"])
-os.environ.setdefault("OWNER_ID", "123456789")
-os.environ.setdefault("STRING_SESSIONS", "1AXXimport_rehearsal_placeholder")
-os.environ.setdefault("LOGGER_ID", "-1001234567890")
 
-for package_path in (str(MUSIC_ROOT), str(WAIFU_ROOT)):
+def _configure_rehearsal_environment() -> None:
+    """Force inert test credentials before importing any application module.
+
+    In particular, never inherit EXTRA_PLUGINS=true or a live bot/database
+    credential from the shell: importing the optional-plugin loader must not
+    clone repositories, install packages, or gain access to production config.
+    """
+    token = "123456789:" + "A" * 35
+    mongo_uri = "mongodb://127.0.0.1:27017/nyxa-import-rehearsal"
+    os.environ.update(
+        {
+            "SET_CMDS": "False",
+            "EXTRA_PLUGINS": "False",
+            "EXTRA_PLUGINS_REPO": "",
+            "API_ID": "12345",
+            "API_HASH": "0" * 32,
+            "BOT_TOKEN": token,
+            "TOKEN": token,
+            "MONGO_DB_URI": mongo_uri,
+            "MONGO_URL": mongo_uri,
+            "BACKUP_MONGO_URL": mongo_uri,
+            "TEMP_MONGO_DB_URI": mongo_uri,
+            "OWNER_ID": "123456789",
+            "ENABLE_TRUSTED_EXECUTION": "false",
+            "EVAL_USERS": "",
+            "STRING_SESSIONS": "1AXXimport_rehearsal_placeholder",
+            "LOGGER_ID": "-1001234567890",
+        }
+    )
+
+
+_configure_rehearsal_environment()
+
+for package_path in (str(ROOT), str(MUSIC_ROOT), str(WAIFU_ROOT)):
     if package_path not in sys.path:
         sys.path.insert(0, package_path)
 
 DISABLED_MUSIC_MODULES = {"AoiMusic.plugins.sudo.dev"}
-DISABLED_WAIFU_MODULES = {"aoiwaifu.modules.ping", "aoiwaifu.admin.eval"}
+DISABLED_WAIFU_MODULES = {"aoiwaifu.modules.ping"}
 FAILURES: list[tuple[str, BaseException]] = []
+
+
+class _EmptyAsyncCursor:
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self):
+        raise StopAsyncIteration
+
+
+class _OfflinePluginSettings:
+    """Keep the plugin-manager rehearsal isolated from Mongo and live state."""
+
+    def find(self, _query):
+        return _EmptyAsyncCursor()
+
+    async def update_one(self, *_args, **_kwargs):
+        return None
 
 
 def step(name, fn):
     try:
         fn()
+        print(f"OK   {name}")
+    except BaseException as exc:  # noqa: BLE001 - report every failure class
+        FAILURES.append((name, exc))
+        print(f"FAIL {name}: {type(exc).__name__}: {exc}")
+        traceback.print_exc(limit=2)
+
+
+async def async_step(name, fn):
+    try:
+        await fn()
         print(f"OK   {name}")
     except BaseException as exc:  # noqa: BLE001 - report every failure class
         FAILURES.append((name, exc))
@@ -100,6 +150,13 @@ async def main() -> None:
         if module not in DISABLED_WAIFU_MODULES:
             step(module, lambda m=module: imp(m))
 
+    def verify_trusted_execution_disabled():
+        module = __import__("aoiwaifu.admin.eval", fromlist=["EVAL"])
+        if module.EVAL:
+            raise RuntimeError("trusted /eval and /sh must remain disabled in import rehearsal")
+
+    step("trusted /eval and /sh disabled by default", verify_trusted_execution_disabled)
+
     from AoiMusic.plugins import ALL_MODULES as MUSIC_MODULES
 
     for module_name in MUSIC_MODULES:
@@ -107,6 +164,30 @@ async def main() -> None:
             step(module_name, lambda m=module_name: imp(m))
 
     step("AoiMusic.plugins.waifu_help", lambda: imp("AoiMusic.plugins.waifu_help"))
+
+    async def initialize_bundled_plugins():
+        from aoiwaifu.unit.plugin_manager import plugin_manager
+
+        previous_database = plugin_manager.database
+        plugin_manager.database = _OfflinePluginSettings()
+        try:
+            loaded = await plugin_manager.initialize(music_app)
+            enabled = [item for item in plugin_manager.summary() if item["enabled"]]
+            failed = [
+                item["name"]
+                for item in enabled
+                if not item["loaded"] or item["error"]
+            ]
+            if failed or loaded != len(enabled):
+                raise RuntimeError(
+                    "bundled feature plugins failed to initialize: " + ", ".join(failed)
+                )
+            return loaded
+        finally:
+            await plugin_manager.unload_all()
+            plugin_manager.database = previous_database
+
+    await async_step("manifest-driven bundled feature plugins", initialize_bundled_plugins)
 
 
 asyncio.run(main())

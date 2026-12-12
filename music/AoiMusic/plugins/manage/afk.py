@@ -1,12 +1,13 @@
 """
 AFK (Away From Keyboard) module for AoiMusic.
-Supports `/afk [reason]` and `brb [reason]`, auto-clears on return, and
+Supports `/afk [reason]`, `/brb [reason]`, and `brb [reason]`, auto-clears on return, and
 notifies users who mention or reply to an AFK user.
 Uses cbgram 3.1.9 + Motor MongoDB + Musiciconis premium emojis.
 """
 
 from __future__ import annotations
 
+import re
 import time
 from pyrogram import filters
 from pyrogram.types import Message
@@ -27,14 +28,24 @@ __HELP__ = f"""
 {pe('CLOCK_DURATION')} <b>ᴀғᴋ sᴛᴀᴛᴜs</b>
 
 <code>/afk</code> [reason] — Mark yourself as AFK
-<code>brb</code> [reason] — Shortcut to go AFK without slash
+<code>/brb</code> or <code>brb</code> [reason] — Shortcut to go AFK
 
 <i>When anyone replies to you or mentions you, the bot will inform them how long you've been away. Sending any message in a group automatically ends your AFK.</i>
 """
 
+_AFK_SET_MESSAGE_RE = re.compile(
+    r"^(?:(?:/(?:afk|brb)(?:@[a-z0-9_]+)?)|brb)(?:\s|$)",
+    re.IGNORECASE,
+)
+
+
+def _is_afk_set_message(text: str) -> bool:
+    """Keep AFK-setting commands from being immediately treated as a return."""
+    return bool(_AFK_SET_MESSAGE_RE.match(str(text or "").strip()))
+
 
 @app.on_message(
-    (filters.command("afk") | filters.regex(r"(?i)^brb(?:\s+|$)"))
+    (filters.command(["afk", "brb"]) | filters.regex(r"(?i)^brb(?:\s+|$)"))
     & ~BANNED_USERS,
     group=3,
 )
@@ -57,7 +68,7 @@ async def afk_watcher(client, message: Message):
         return
     text = (message.text or "").strip()
     # Skip if this message itself is setting AFK
-    if text.lower().startswith(("/afk", "brb")):
+    if _is_afk_set_message(text):
         return
 
     # 1. Check if sender was AFK -> welcome back!

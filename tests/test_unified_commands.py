@@ -27,10 +27,10 @@ import unified_commands as uc  # noqa: E402
 def _load_en_cmds():
     """Parse strings/cmds/en.yml without requiring PyYAML.
 
-    The CI unit-test job runs with zero third-party packages, so this test
-    cannot import yaml. The file uses a simple ``KEY : ["a", "b"]`` /
-    ``KEY : value`` shape, which the fallback below parses exactly; where
-    PyYAML is available (local, import-rehearsal) the real parser wins."""
+    The focused test requirements intentionally stay small; this fallback also
+    lets the test run in environments without PyYAML. The file uses a simple
+    ``KEY : ["a", "b"]`` / ``KEY : value`` shape, which the fallback parses;
+    where PyYAML is installed, the real parser wins."""
     path = ROOT / "music" / "strings" / "cmds" / "en.yml"
     try:
         import yaml  # type: ignore
@@ -122,6 +122,11 @@ class MenuCoverageTests(unittest.TestCase):
             f"BotFather menus advertise commands no handler can answer: {missing}",
         )
 
+    def test_full_admin_command_catalog_resolves_to_handlers(self):
+        registered = _registered_tokens()
+        missing = sorted({name.lower() for name, _ in uc.ADMIN_ONLY_COMMANDS if name.lower() not in registered})
+        self.assertEqual([], missing, f"Admin help catalogue contains unregistered commands: {missing}")
+
     def test_every_command_key_reference_exists_in_en_yml(self):
         cmds = _load_en_cmds()
         missing = []
@@ -136,6 +141,7 @@ class MenuShapeTests(unittest.TestCase):
     def test_validate_command_list_accepts_repo_menus(self):
         for chunk in (uc.PRIVATE_COMMANDS, uc.GROUP_COMMANDS, uc.ADMIN_COMMANDS):
             uc.validate_command_list(chunk)  # must not raise
+        uc.validate_command_list(uc.ADMIN_ONLY_COMMANDS)
 
     def test_validate_command_list_rejects_duplicates(self):
         with self.assertRaises(ValueError):

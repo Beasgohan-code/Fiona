@@ -1,4 +1,6 @@
 """/allowclaim — owner-configured claim group helpers and handler wiring."""
+import ast
+import html
 import importlib.util
 import re
 import sys
@@ -84,6 +86,43 @@ class BuildClaimSettingTests(unittest.TestCase):
 
 
 class HclaimHandlerTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        source = HCLAIM.read_text(encoding="utf-8")
+        module = ast.parse(source, filename=str(HCLAIM))
+        helpers = [
+            node for node in module.body
+            if isinstance(node, ast.FunctionDef)
+            and node.name in {"_claim_group_label", "_claim_redirect_details"}
+        ]
+        cls.module_globals = {"html": html}
+        helper_module = ast.Module(body=helpers, type_ignores=[])
+        exec(compile(helper_module, str(HCLAIM), "exec"), cls.module_globals)
+
+    def test_claim_redirect_includes_escaped_configured_invite(self):
+        details = self.module_globals["_claim_redirect_details"]
+        body, invite_url = details(-100123, "Nyxa & Friends", 'https://t.me/+abc"<unsafe>')
+
+        self.assertEqual(invite_url, 'https://t.me/+abc"<unsafe>')
+        self.assertIn("<b>Nyxa &amp; Friends</b>", body)
+        self.assertIn('href="https://t.me/+abc&quot;&lt;unsafe&gt;"', body)
+        self.assertIn("&quot;&lt;unsafe&gt;", body)
+
+    def test_claim_redirect_omits_invite_link_when_unconfigured(self):
+        body, invite_url = self.module_globals["_claim_redirect_details"](
+            -100123, None, "   "
+        )
+
+        self.assertIsNone(invite_url)
+        self.assertNotIn("Invite link", body)
+        self.assertNotIn("href=", body)
+
+    def test_join_button_uses_the_configured_invite_url(self):
+        source = HCLAIM.read_text(encoding="utf-8")
+        self.assertIn("if invite_url:", source)
+        self.assertIn("premium_button('Join now'", source)
+        self.assertIn("url=invite_url", source)
+
     def test_allowclaim_is_owner_gated_and_registered(self):
         source = HCLAIM.read_text(encoding="utf-8")
         self.assertIn("filters.command('allowclaim')", source)

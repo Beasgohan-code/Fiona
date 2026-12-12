@@ -7,6 +7,7 @@ features together. Do not deploy music/ and waifu/ as separate bots.
 REQUIREMENTS
 ------------
 - Docker Engine with the Compose plugin
+- For a manual, non-Docker install, use Python 3.11.5 or newer; the pinned security-fixed SoupSieve release does not support earlier Python 3.11 patch versions
 - Compose maps host `${KEEP_ALIVE_PORT:-${PORT:-10000}}` to the same in-container port; with Docker's HEALTHCHECK (`/live`) the service shows healthy/unhealthy in `docker ps`
 - A Telegram bot token, API_ID, API_HASH, and numeric OWNER_ID
 - MongoDB URI reachable from the container
@@ -38,20 +39,29 @@ Music runtime and exposes `/health` (readiness) on the Render-provided PORT;
 The event loop sends a heartbeat every 30 seconds. `/health` and `/ready` return
 503 if startup is incomplete, the heartbeat is stale, or either Telegram bot
 or assistant session is disconnected; the JSON response identifies unhealthy
-components. `/live` and `/ping` stay 200 while the HTTP process can respond. A
+components and includes best-effort CPU, memory, disk, and last-watchdog-sweep
+telemetry. `/` serves a small HTML status card to browsers and plain text to
+probes. `/live` and `/ping` stay 200 while the HTTP process can respond. A
 lightweight watchdog logs each stale-heartbeat and component failure/recovery
-transition without force-restarting the bot. The launcher also records whether
-Render requested a graceful stop with SIGTERM or a local interrupt with SIGINT.
-Tune detection with `KEEP_ALIVE_MAX_AGE` (default 120 seconds) and
-`KEEP_ALIVE_WATCHDOG_INTERVAL` (default 30 seconds). On Render, a low-rate
-public `/live` self-ping is enabled by default using `RENDER_EXTERNAL_URL`;
-`KEEP_ALIVE_SELF_PING_INTERVAL` defaults to 300 seconds and
-`KEEP_ALIVE_PING_TIMEOUT` to 10 seconds. The first self-ping is delayed by
-`KEEP_ALIVE_SELF_PING_START_DELAY` seconds (default 25) so a freshly booted
-instance is not pinged before Render can route to it. Override the target with
-`KEEP_ALIVE_PING_URL`, or disable it with `KEEP_ALIVE_SELF_PING=false`. This is
-best-effort only: use an always-on paid web instance for reliable bot uptime;
-a health check or self-ping cannot override the hosting provider's sleep limits.
+transition without force-restarting the bot. The runtime records whether a
+SIGTERM or SIGINT triggered shutdown and logs the pre-cleanup readiness,
+heartbeat age, unhealthy components, and self-ping failures. This health context
+helps distinguish an unhealthy process from an otherwise responsive process,
+but cannot identify which host/operator action sent a signal. Tune detection
+with `KEEP_ALIVE_MAX_AGE` (default 120 seconds) and
+`KEEP_ALIVE_WATCHDOG_INTERVAL` (default 30 seconds). Unless explicitly disabled,
+self-pinging defaults on when `RENDER_EXTERNAL_URL` or `KEEP_ALIVE_PING_URL` is
+set. `.env.example` and the supplied Render Blueprint set
+`KEEP_ALIVE_SELF_PING=true`; the Blueprint leaves `KEEP_ALIVE_PING_URL`
+blank so the runtime uses Render's current `RENDER_EXTERNAL_URL` (not a
+hard-coded service hostname) every 300 seconds. The request timeout is 10
+seconds and the first ping waits 25 seconds so Render can route to a new
+instance. For a custom host, set `KEEP_ALIVE_PING_URL`; turn self-pinging off
+with `KEEP_ALIVE_SELF_PING=false`. Startup logs report the selected ping mode
+and host; `/health` and the shutdown notification report its last success and
+failures. Self-pinging is best-effort; choose an always-on paid web instance
+for reliable uptime. No health check or self-ping can override host limits or a
+manual stop/redeploy.
 
 BUNDLED BOT ARTWORK
 -------------------
@@ -110,7 +120,7 @@ you are allowed to store that content.
 YOUTUBE MEDIA API (OPTIONAL)
 ----------------------------
 Nyxa can use the configured media API before falling back to yt-dlp. The
-merged config defaults MEDIA_API_URL to the supplied Vercel API base; override
+merged config defaults MEDIA_API_URL to https://www.aoinetwork.in; override
 it if you use another endpoint. Set MEDIA_API_KEY as a private environment
 secret (for Render, add it in the service Environment settings; render.yaml
 marks it `sync: false`). The API may return either `stream_url` or `url` in its

@@ -5,18 +5,25 @@ Uses cbgram 3.1.9 + Motor MongoDB + Musiciconis premium emojis.
 
 from __future__ import annotations
 
-import re
 from pyrogram import filters
 from pyrogram.types import ChatPermissions, Message
 
 from config import BANNED_USERS
 from AoiMusic import app
+from AoiMusic.utils.manage_lock_types import (
+    LOCK_TYPE_DESCRIPTIONS,
+    LOCK_TYPES,
+    matches_lock,
+)
 from AoiMusic.utils.manage_db import (
     get_chat_settings,
+    get_lock_exceptions,
     get_locks,
     is_approved,
     set_chat_setting,
+    set_all_lock,
     set_lock,
+    set_lock_exception,
 )
 from AoiMusic.utils.manage_helpers import (
     check_admin_and_bot,
@@ -30,43 +37,25 @@ __MODULE__ = "Locks"
 __HELP__ = f"""
 {pe('LOCK')} <b>ʟᴏᴄᴋs &amp; ɴɪɢʜᴛᴍᴏᴅᴇ</b>
 
-<code>/lock</code> &lt;type&gt; — Lock a message/media type
-<code>/unlock</code> &lt;type&gt; — Unlock a type
-<code>/locks</code> — Show active locks in this group
-<code>/locktypes</code> — List all supported lock types
+<code>/lock</code> &lt;type(s)&gt; — Lock one or more message types
+<code>/unlock</code> &lt;type(s)&gt; — Unlock types, or clear locks with <code>all</code>
+<code>/lock all</code> then <code>/unlock text</code> — Exempt a type from the catch-all lock
+<code>/locks</code> — Show active locks and catch-all exceptions
+<code>/locktypes</code> — List 34 granular types plus the legacy <code>media</code> lock
 <code>/nightmode</code> — Lock group messaging (night mode ON)
 <code>/rmnight</code> — Restore group messaging (night mode OFF)
 """
 
-LOCK_TYPES = {
-    "all",
-    "text",
-    "media",
-    "photo",
-    "video",
-    "audio",
-    "voice",
-    "document",
-    "sticker",
-    "gif",
-    "url",
-    "forward",
-    "poll",
-    "inline",
-    "contact",
-    "location",
-    "command",
-}
-
-_URL_RE = re.compile(r"(https?://\S+|t\.me/\S+|www\.\S+)", re.IGNORECASE)
-
 
 @app.on_message(filters.command("locktypes") & ~BANNED_USERS)
 async def locktypes_cmd(client, message: Message):
-    items = ", ".join(f"<code>{t}</code>" for t in sorted(LOCK_TYPES))
+    items = "\n".join(
+        f"• <code>{kind}</code> — {LOCK_TYPE_DESCRIPTIONS[kind]}"
+        for kind in sorted(LOCK_TYPES)
+    )
     await mgmt_reply(
         message,
-        f"<blockquote>{pe('LOCK')} <b>ᴀᴠᴀɪʟᴀʙʟᴇ ʟᴏᴄᴋ ᴛʏᴘᴇs</b>\n\n{items}</blockquote>",
+        f"<blockquote>{pe('LOCK')} <b>ᴀᴠᴀɪʟᴀʙʟᴇ ʟᴏᴄᴋ ᴛʏᴘᴇs ({len(LOCK_TYPES)})</b>\n\n{items}</blockquote>",
     )
 
 
@@ -82,16 +71,35 @@ async def toggle_lock_cmd(client, message: Message):
             f"ᴜsᴇ <code>/locktypes</code> ᴛᴏ sᴇᴇ ᴀʟʟ ᴛʏᴘᴇs.</blockquote>",
         )
     state = message.command[0].lower() == "lock"
-    targets = [t.lower() for t in message.command[1:] if t.lower() in LOCK_TYPES]
+    targets = []
+    for raw_type in message.command[1:]:
+        for part in raw_type.split(","):
+            lock_type = part.strip().lower()
+            if lock_type in LOCK_TYPES and lock_type not in targets:
+                targets.append(lock_type)
     if not targets:
         return await mgmt_reply(
             message,
             f"<blockquote>{pe('WARNING')} ɪɴᴠᴀʟɪᴅ ʟᴏᴄᴋ ᴛʏᴘᴇ. ᴜsᴇ <code>/locktypes</code>.</blockquote>",
         )
-    for t in targets:
-        await set_lock(chat_id, t, state)
+
+    if "all" in targets:
+        targets = ["all"]
+        await set_all_lock(chat_id, state)
+    elif state:
+        for lock_type in targets:
+            await set_lock(chat_id, lock_type, True)
+            await set_lock_exception(chat_id, lock_type, False)
+    elif (await get_locks(chat_id)).get("all"):
+        for lock_type in targets:
+            await set_lock_exception(chat_id, lock_type, True)
+    else:
+        for lock_type in targets:
+            await set_lock(chat_id, lock_type, False)
+            await set_lock_exception(chat_id, lock_type, False)
+
     icon = pe("LOCK") if state else pe("UNLOCK")
-    word = "ʟᴏᴄᴋᴇᴅ" if state else "ᴜɴʟᴏᴄᴋᴇᴅ"
+    word = "ʟᴏᴄᴋᴇᴅ" if state else "ᴜɴʟᴏᴄᴋᴇᴅ / ᴇxᴇᴍᴘᴛᴇᴅ"
     joined = ", ".join(f"<code>{t}</code>" for t in targets)
     await mgmt_reply(
         message,
@@ -101,14 +109,20 @@ async def toggle_lock_cmd(client, message: Message):
 
 @app.on_message(filters.command("locks") & filters.group & ~BANNED_USERS)
 async def list_locks_cmd(client, message: Message):
-    locks = await get_locks(message.chat.id)
+    chat_id = message.chat.id
+    locks = await get_locks(chat_id)
     active = [k for k, v in sorted(locks.items()) if v]
+    exceptions = sorted(await get_lock_exceptions(chat_id)) if locks.get("all") else []
     if not active:
         return await mgmt_reply(
             message,
-            f"<blockquote>{pe('UNLOCK')} ɴᴏ ʟᴏᴄᴋs ᴀʀᴇ ᴄᴜʀʀᴇɴᴛʟʏ ᴀᴄᴛɪᴠᴇ ɪɴ ᴛʜɪs ɢʀᴏᴜᴘ.</blockquote>",
+            f"<blockquote>{pe('UNLOCK')} ɴᴏ ʟᴏᴄᴋs ᴀʀᴇ ᴀᴄᴛɪᴠᴇ ɪɴ ᴛʜɪs ɢʀᴏᴜᴘ.</blockquote>",
         )
     body = "\n".join(f"• <code>{k}</code>" for k in active)
+    if exceptions:
+        body += "\n\n<b>ᴀʟʟ-ʟᴏᴄᴋ ᴇxᴄᴇᴘᴛɪᴏɴs:</b> " + ", ".join(
+            f"<code>{kind}</code>" for kind in exceptions
+        )
     await mgmt_reply(
         message,
         f"<blockquote>{pe('LOCK')} <b>ᴀᴄᴛɪᴠᴇ ʟᴏᴄᴋs</b>\n\n{body}</blockquote>",
@@ -155,61 +169,34 @@ async def nightmode_cmd(client, message: Message):
         )
 
 
-def _matches_lock(message: Message, locks: dict) -> bool:
-    if locks.get("all"):
-        return True
-    if locks.get("sticker") and message.sticker:
-        return True
-    if locks.get("photo") and message.photo:
-        return True
-    if locks.get("video") and (message.video or message.video_note):
-        return True
-    if locks.get("audio") and message.audio:
-        return True
-    if locks.get("voice") and message.voice:
-        return True
-    if locks.get("document") and message.document:
-        return True
-    if locks.get("gif") and message.animation:
-        return True
-    if locks.get("poll") and message.poll:
-        return True
-    if locks.get("contact") and message.contact:
-        return True
-    if locks.get("location") and (message.location or message.venue):
-        return True
-    if locks.get("inline") and message.via_bot:
-        return True
-    if locks.get("forward") and (message.forward_date or message.forward_from or message.forward_from_chat):
-        return True
-    if locks.get("media") and any(
-        [message.photo, message.video, message.audio, message.voice, message.document, message.animation, message.sticker, message.video_note]
-    ):
-        return True
-    text = message.text or message.caption or ""
-    if locks.get("url") and _URL_RE.search(text):
-        return True
-    if locks.get("command") and text.startswith("/"):
-        return True
-    if locks.get("text") and message.text:
-        return True
-    return False
-
-
 @app.on_message(filters.group & ~filters.service, group=15)
 async def enforce_locks_watcher(client, message: Message):
-    if not message.from_user:
-        return
     chat_id = message.chat.id
+    sender_chat = getattr(message, "sender_chat", None)
+    # Messages posted anonymously on behalf of this group are admin actions.
+    if sender_chat and getattr(sender_chat, "id", None) == chat_id:
+        return
+    sender = getattr(message, "from_user", None)
+    if not sender and not sender_chat:
+        return
+
     locks = await get_locks(chat_id)
     if not any(locks.values()):
         return
-    if not _matches_lock(message, locks):
+    exceptions = await get_lock_exceptions(chat_id) if locks.get("all") else set()
+    if not matches_lock(
+        message,
+        locks,
+        exceptions,
+        chat_id=chat_id,
+        chat_username=getattr(message.chat, "username", None),
+    ):
         return
-    if await is_user_admin(client, chat_id, message.from_user.id):
-        return
-    if await is_approved(chat_id, message.from_user.id):
-        return
+    if sender:
+        if await is_user_admin(client, chat_id, sender.id):
+            return
+        if await is_approved(chat_id, sender.id):
+            return
     try:
         await message.delete()
     except Exception:

@@ -6,7 +6,7 @@ from pyrogram import enums, filters
 
 from aoiwaifu import app, user_collection
 from aoiwaifu.admin.blocklist import is_user_blocklisted
-from aoiwaifu.modules.shop import RARITY_PRICE
+from aoiwaifu.modules.shop import LEGACY_RARITY_PRICE, RARITY_PRICE
 from aoiwaifu.unit.aoi_lang import get_effective_lang, tr
 from aoiwaifu.unit.rich_ui import character_info_card, premium_text, reply_notice, reply_panel, rich_card, rich_quote
 
@@ -17,7 +17,7 @@ _UNKNOWN_SHOP_PRICE = 1000
 def _sale_price(character: dict) -> int:
     """Return a conservative 10% rarity-based resale value in coins."""
     rarity = str(character.get("rarity") or "")
-    shop_price = max(1, int(RARITY_PRICE.get(rarity, _UNKNOWN_SHOP_PRICE)))
+    shop_price = max(1, int(RARITY_PRICE.get(rarity, LEGACY_RARITY_PRICE.get(rarity, _UNKNOWN_SHOP_PRICE))))
     return max(1, int(shop_price * _SELL_RATIO))
 
 

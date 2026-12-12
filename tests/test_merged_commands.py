@@ -58,7 +58,7 @@ def commands_in_tree(root: Path, is_music: bool):
         relative = path.relative_to(root).as_posix()
         if is_music and relative == "plugins/sudo/dev.py":
             continue
-        if not is_music and relative in {"modules/ping.py", "admin/eval.py"}:
+        if not is_music and relative == "modules/ping.py":
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
@@ -102,6 +102,14 @@ class MergedCommandTests(unittest.TestCase):
             names = [name for name, _ in commands]
             self.assertEqual(len(names), len(set(names)))
             self.assertLessEqual(len(commands), 100)
+
+    def test_group_admin_menu_preserves_shared_commands_and_core_moderation(self):
+        shared = {name for name, _ in GROUP_COMMANDS}
+        admin = {name for name, _ in ADMIN_COMMANDS}
+        self.assertTrue(shared.issubset(admin), f"Group admins lost menu commands: {sorted(shared - admin)}")
+        self.assertLessEqual(len(ADMIN_COMMANDS), 100)
+        for command in ("manage", "ban", "mute", "warn", "purge", "antichannel"):
+            self.assertIn(command, admin)
 
     def test_advertised_group_and_admin_commands_are_registered(self):
         music = commands_in_tree(MUSIC, is_music=True)
@@ -207,6 +215,7 @@ class MergedCommandTests(unittest.TestCase):
 
         namespace = {
             "escape": __import__("html").escape,
+            "rarity_premium_html": __import__("html").escape,
             "premium_text": lambda text: text,
             "rich_card": lambda title, body, emoji: f"{emoji} {title}\\n{body}",
             "tr": lambda text, lang: text,
@@ -249,6 +258,10 @@ class MergedCommandTests(unittest.TestCase):
         self.assertIn("harem_page_indicator", harem)
         self.assertIn("×{count}", harem)
         self.assertIn("Page: {page + 1}/{total_pages}", harem)
+        self.assertNotIn("callback_data=f'collectionvalue:{user_id}'", harem)
+        self.assertIn("Filter by rarity", harem)
+        self.assertIn("harem_rarity_filter_callback", harem)
+        self.assertIn('filters.regex(r"^collectionvalue:(\\d+)$")', (WAIFU / "modules/collection_value.py").read_text(encoding="utf-8"))
         self.assertNotIn("rich_table(('ID', 'RARITY', 'CHARACTER', 'OWNED'), rows)", harem)
         self.assertIn("rich_table(\n            ('RARITY', 'CHARACTERS')", profile)
 

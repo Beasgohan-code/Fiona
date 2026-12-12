@@ -1,0 +1,13 @@
+name: karma
+version: 1.1.0
+author: Fiona
+description: Group-scoped karma lookups, leaderboard, and one replaceable vote per voter and target
+entry: plugin.py
+enabled_by_default: true
+tags: [community, group]
+permissions: [database]
+commands:
+  - name: karma
+    description: Show your karma or inspect a replied-to member
+  - name: topkarma
+    description: Show this group's karma leaderboard

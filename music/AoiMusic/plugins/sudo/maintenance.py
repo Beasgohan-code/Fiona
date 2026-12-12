@@ -9,7 +9,7 @@ from AoiMusic.misc import SUDOERS
 from AoiMusic.utils.rich_msg import reply_note, status_card
 from AoiMusic.utils.database import (
     get_lang,
-    is_maintenance,
+    is_maintenance_active,
     maintenance_off,
     maintenance_on,
 )
@@ -28,13 +28,15 @@ async def maintenance(client, message: Message):
     state = message.text.split(None, 1)[1].strip()
     state = state.lower()
     if state == "enable":
-        if await is_maintenance() is False:
+        maintenance_active = await is_maintenance_active()
+        if maintenance_active:
             await reply_note(message, _["maint_6"])
         else:
             await maintenance_on()
             await reply_note(message, _["maint_2"])
     elif state == "disable":
-        if await is_maintenance() is False:
+        maintenance_active = await is_maintenance_active()
+        if maintenance_active:
             await maintenance_off()
             await reply_note(message, _["maint_3"])
         else:

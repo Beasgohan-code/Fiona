@@ -1,0 +1,1 @@
+"""arcade plugin package."""

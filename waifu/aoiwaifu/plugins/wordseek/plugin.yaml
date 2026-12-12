@@ -1,0 +1,14 @@
+name: wordseek
+version: 1.1.0
+author: Fiona
+description: Dictionary-checked 4/5/6-letter group puzzles, hints, score tables, and moderated word suggestions
+entry: plugin.py
+enabled_by_default: true
+tags: [games, words, group]
+permissions: [database]
+commands:
+  - name: wordseek
+    description: Start, play, inspect scores, or suggest a WordSeek answer
+callbacks:
+  - pattern: "^wordseek:suggestion:(approve|reject):[a-z]{4,6}$"
+    description: Owner-only review of submitted answer suggestions
