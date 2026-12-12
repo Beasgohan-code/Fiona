@@ -60,6 +60,7 @@ def _load_keyboard_helpers():
             "⭐ Legendary": "⭐",
             "💮 Special Edition": "💮",
         },
+        "rarity_emoji_id": lambda rarity: rarity,
         "tr": lambda text, _lang: text,
         "escape": lambda text: str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"),
         "rich_card": lambda title, body, emoji: f"{emoji} {title}\n{body}",

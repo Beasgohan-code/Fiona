@@ -33,6 +33,7 @@ from aoiwaifu.admin.upload import (
     upload_to_imgbb,
 )
 from aoiwaifu.unit.aoi_lang import get_effective_lang, tr, tr_panel
+from aoiwaifu.unit.aoi_rarity import rarity_emoji_id
 from aoiwaifu.unit.media_kind import media_kind
 
 
@@ -242,7 +243,7 @@ async def choose_addchar_host(client, callback_query):
             rarity_items = list(rarity_map.items())
             for i in range(0, len(rarity_items), 4):
                 row = [
-                    premium_button(value, emoji="STAR", style="PRIMARY", callback_data=f"rarity_{inserted_id}_{key}")
+                    premium_button(value, emoji=rarity_emoji_id(value), style="PRIMARY", callback_data=f"rarity_{inserted_id}_{key}")
                     for key, value in rarity_items[i : i + 4]
                 ]
                 rarity_buttons.append(row)

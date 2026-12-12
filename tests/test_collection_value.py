@@ -97,6 +97,9 @@ def _loaded_module():
     }
     unit_package = types.ModuleType("aoiwaifu.unit")
     unit_package.__path__ = []
+    rarity_module = types.ModuleType("aoiwaifu.unit.aoi_rarity")
+    import html
+    rarity_module.rarity_premium_html = html.escape
     language = types.ModuleType("aoiwaifu.unit.aoi_lang")
 
     async def get_effective_lang(_message):
@@ -120,6 +123,7 @@ def _loaded_module():
         "aoiwaifu.modules": modules_package,
         "aoiwaifu.modules.shop": shop,
         "aoiwaifu.unit": unit_package,
+        "aoiwaifu.unit.aoi_rarity": rarity_module,
         "aoiwaifu.unit.aoi_lang": language,
         "aoiwaifu.unit.rich_ui": rich_ui,
     }

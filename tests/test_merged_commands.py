@@ -215,6 +215,7 @@ class MergedCommandTests(unittest.TestCase):
 
         namespace = {
             "escape": __import__("html").escape,
+            "rarity_premium_html": __import__("html").escape,
             "premium_text": lambda text: text,
             "rich_card": lambda title, body, emoji: f"{emoji} {title}\\n{body}",
             "tr": lambda text, lang: text,

@@ -33,7 +33,7 @@ def load_card():
         node for node in tree.body
         if isinstance(node, ast.FunctionDef) and node.name == "character_info_card"
     )
-    namespace = {"rich_esc": _rich_esc, "pe": _pe}
+    namespace = {"rich_esc": _rich_esc, "pe": _pe, "rarity_premium_html": _rich_esc}
     exec(compile(ast.Module(body=[fn], type_ignores=[]), str(RICH_UI), "exec"), namespace)
     return namespace["character_info_card"]
 

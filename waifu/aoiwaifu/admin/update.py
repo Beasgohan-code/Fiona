@@ -17,7 +17,7 @@ from pyrogram import Client, filters
 from pyrogram.types import Message, InlineKeyboardMarkup, CallbackQuery, ForceReply
 from aoiwaifu import collection, SUDO, app, user_collection, require_power
 from aoiwaifu.admin.upload import require_character_image_url
-from aoiwaifu.unit.aoi_rarity import rarity_map
+from aoiwaifu.unit.aoi_rarity import rarity_emoji_id, rarity_map
 from aoiwaifu.unit.media_kind import media_kind
 from aoiwaifu.unit.aoi_parse_fix import EXTRA_COMMAND_PREFIXES
 from fiona_shared.replies import is_wizard_reply, same_chat_reply_id
@@ -381,7 +381,7 @@ def _rarity_keyboard(token: str):
     items = list(rarity_map.items())
     for index in range(0, len(items), 3):
         rows.append([
-            premium_button(str(value), emoji=None, style="PRIMARY", callback_data=f"gunp:rarity:{token}:{key}")
+            premium_button(str(value), emoji=rarity_emoji_id(value), style="PRIMARY", callback_data=f"gunp:rarity:{token}:{key}")
             for key, value in items[index : index + 3]
         ])
     rows.append([premium_button("Cancel", emoji="CLOSE", style="DANGER", callback_data=f"gunp:cancel:{token}")])

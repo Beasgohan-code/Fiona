@@ -18,7 +18,7 @@ from pyrogram import filters
 from pyrogram.enums import ParseMode
 from aoiwaifu import *
 from pymongo import ReturnDocument
-from aoiwaifu.unit.aoi_rarity import RARITY_NAMES, rarity_map as _RARITY_ID_MAP
+from aoiwaifu.unit.aoi_rarity import RARITY_NAMES, rarity_emoji_id, rarity_map as _RARITY_ID_MAP
 from aoiwaifu.unit.media_kind import media_kind
 from aoiwaifu.unit.anime_sets import apply_set_completion
 
@@ -140,33 +140,8 @@ def _shop_character_is_current(state, character):
         and character.get('rarity') in RARITY_PRICE
     )
 
-# Per-rarity premium icons. Glyph keys resolve against the supplied custom
-# emoji packs; everything else uses the nearest verified registry icon.
-RARITY_BUTTON_ICONS = {
-    "⚪": "⚪",
-    "🔵": "RANK_2",          # DB-only glyph — silver-medal stand-in
-    "💮": "SPARKLES",
-    "⭐": "STAR",
-    "🛸": "🛸",
-    "💝": "💝",
-    "🏖️": "TICKET_PASS",
-    "🌧️": "🌧️",
-    "🎃": "🎃",
-    "🎄": "🎄",
-    "❄️": "❄️",
-    "🎥": "🎥",
-    "🔞": "BAN_BLOCK",
-    "🌌": "SPARKLES_AI",
-    "💎": "💎",
-    "🔮": "🔮",
-    "⚜️": "STAR",
-    "💠": "SPARKLES",
-}
-
-
-def _rarity_button_icon(rarity: str) -> str:
-    glyph = str(rarity).split(maxsplit=1)[0]
-    return RARITY_BUTTON_ICONS.get(glyph, "STAR")
+def _rarity_button_icon(rarity: str) -> str | None:
+    return rarity_emoji_id(rarity)
 
 
 def build_shop_keyboard() -> InlineKeyboardMarkup:

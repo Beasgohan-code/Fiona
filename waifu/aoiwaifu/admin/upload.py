@@ -33,6 +33,7 @@ from aoiwaifu import (
     require_power,
 )
 from aoiwaifu.unit.aoi_lang import get_effective_lang, tr
+from aoiwaifu.unit.aoi_rarity import rarity_emoji_id, rarity_premium_html
 from aoiwaifu.unit.media_kind import media_kind
 from AoiMusic.utils.premium_emoji import pe
 from fiona_shared.replies import is_wizard_reply, same_chat_reply_id
@@ -120,7 +121,7 @@ def _uploaded_character_panel(
         f"{pe('GRID')} <b>ID:</b> <code>{html.escape(str(character_id))}</code>",
         f"{pe('ANIME_COOL')} <b>Anime:</b> {html.escape(str(anime))}",
         f"{pe('USER')} <b>Name:</b> {html.escape(str(name))}",
-        f"{pe('SPARKLES_AI')} <b>Rarity:</b> {html.escape(str(rarity))}",
+        f"{pe('SPARKLES_AI')} <b>Rarity:</b> {rarity_premium_html(str(rarity))}",
         f"{type_icon} <b>Type:</b> {media_type}",
         f"{pe('CROWN_OWNER')} <b>Uploaded By:</b> <a href=\"tg://user?id={int(uploader_id)}\">{html.escape(str(uploader_name or 'Admin'))}</a>",
     ]
@@ -134,7 +135,7 @@ def _uploaded_character_panel(
 
 def _rarity_index_text() -> str:
     rows = [
-        (f"<code>{number:02}</code>", f"<b>{html.escape(name)}</b>")
+        (f"<code>{number:02}</code>", f"<b>{rarity_premium_html(name)}</b>")
         for number, name in rarity_map.items()
     ]
     return rich_table(("#", "Rarity"), rows)
@@ -537,7 +538,7 @@ def _upload_rarity_keyboard(token: str) -> InlineKeyboardMarkup:
         rows.append([
             premium_button(
                 f"{number} · {label}",
-                emoji="STAR",
+                emoji=rarity_emoji_id(label),
                 style="PRIMARY",
                 callback_data=f"gupload:{token}:rarity:{number}",
             )

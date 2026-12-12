@@ -7,10 +7,10 @@ from aoiwaifu.unit.rich_ui import (
     rich_table,
     rich_progress_bar,
 )
-import html
 
 from aoiwaifu.unit.aoi_lang import get_effective_lang, tr
 from aoiwaifu import app, collection, rarity_map
+from aoiwaifu.unit.aoi_rarity import rarity_premium_html
 from pyrogram import filters, enums
 
 
@@ -30,7 +30,7 @@ async def rarity_count(client, message):
         for rarity in configured:
             count = counts.pop(rarity, 0)
             progress = rich_progress_bar(count, total_count, 8)
-            rows.append((html.escape(rarity), f"<b>{count:,}</b><br><code>{progress}</code>"))
+            rows.append((rarity_premium_html(rarity), f"<b>{count:,}</b><br><code>{progress}</code>"))
 
         # Keep older catalog data visible as a count, without exposing obsolete
         # rarity names as choices or deleting character records.

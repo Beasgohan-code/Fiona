@@ -17,7 +17,8 @@ def literal(path, name):
 def load_picker(path, name, rarity_map):
     tree = ast.parse(path.read_text(encoding="utf-8"))
     function = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == name)
-    scope = {"rarity_map": rarity_map, "InlineKeyboardMarkup": lambda rows: rows,
+    scope = {"rarity_map": rarity_map, "rarity_emoji_id": lambda rarity: rarity,
+             "InlineKeyboardMarkup": lambda rows: rows,
              "premium_button": lambda label, **kwargs: (label, kwargs.get("callback_data"))}
     exec(compile(ast.Module(body=[function], type_ignores=[]), str(path), "exec"), scope)
     return scope[name]

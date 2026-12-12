@@ -89,6 +89,7 @@ class UploadCardContentTests(unittest.TestCase):
         self.ns = {
             "html": html,
             "rarity_map": RARITY_STUB,
+            "rarity_premium_html": html.escape,
             "rich_card": lambda title, body, emoji="✨": f"<h4>{emoji} {title}</h4>\n{body}",
             "rich_table": _rich_table,
         }

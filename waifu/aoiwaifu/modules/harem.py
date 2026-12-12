@@ -10,6 +10,7 @@ from aoiwaifu.unit.rich_ui import (
     reply_notice,
 )
 from aoiwaifu.unit.aoi_lang import get_user_lang, get_chat_lang, get_effective_lang, set_user_lang, set_chat_lang, has_user_set_lang, t
+from aoiwaifu.unit.aoi_rarity import rarity_emoji_id, rarity_premium_html, rarity_premium_icon
 from aoiwaifu import *
 from pyrogram import Client, filters
 from pyrogram.types import InlineKeyboardMarkup, CallbackQuery, Message
@@ -162,7 +163,7 @@ def _build_rarity_filter_keyboard(user_id, current_filter=None, lang='en', retur
         button_text = f"{'✅ ' if selected else ''}{emoji} {label}"
         row.append(premium_button(
             tr(button_text, lang),
-            emoji=emoji,
+            emoji=rarity_emoji_id(rarity),
             style='SUCCESS' if selected else 'PRIMARY',
             callback_data=f'set_rarity:{user_id}:{rarity}',
         ))
@@ -246,7 +247,7 @@ def _build_pinned_characters_view(user_id, user, lang):
         char = owned_by_id.get(character_id)
         if char:
             name = escape(str(char.get('name', 'Unknown Character')))
-            rarity = escape(str(char.get('rarity', 'Unknown')))
+            rarity = rarity_premium_html(str(char.get('rarity', 'Unknown')))
             lines.append(f"{index}. <b>{name}</b> — {rarity} <code>#{escape(character_id)}</code>")
         else:
             lines.append(f'{index}. <code>#{escape(character_id)}</code> — <i>not in current collection</i>')
@@ -454,7 +455,7 @@ async def display_harem(client, message, user_id, page, filter_rarity, is_initia
         if anime_filter:
             title_mode = f" | {escape(str(anime_filter))}"
         elif filter_rarity:
-            title_mode = f" | {escape(str(filter_rarity))}"
+            title_mode = f" | {rarity_premium_html(str(filter_rarity))}"
         else:
             title_mode = ""
         harem_message = (
@@ -477,7 +478,7 @@ async def display_harem(client, message, user_id, page, filter_rarity, is_initia
             for character in chars:
                 character_id = str(character.get('id', '?'))
                 count = character_counts.get(character_id, 1)
-                rarity_emoji = rarity_map2.get(character.get('rarity'), '❔')
+                rarity_emoji = rarity_premium_icon(character.get('rarity'))
                 harem_message += (
                     f"◈ <code>{escape(character_id)}</code> "
                     f"⌠{rarity_emoji}⌡ {escape(str(character.get('name', 'Unknown Character')))} ×{count}\n"

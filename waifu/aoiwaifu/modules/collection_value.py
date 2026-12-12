@@ -11,6 +11,7 @@ from pyrogram import enums, filters
 from aoiwaifu import app, user_collection
 from aoiwaifu.admin.blocklist import is_user_blocklisted
 from aoiwaifu.modules.shop import LEGACY_RARITY_PRICE, RARITY_PRICE
+from aoiwaifu.unit.aoi_rarity import rarity_premium_html
 from aoiwaifu.unit.aoi_lang import get_effective_lang, tr, tr_panel
 from aoiwaifu.unit.rich_ui import premium_text, reply_notice, reply_panel, rich_card, rich_table
 
@@ -123,7 +124,7 @@ def _build_collection_value_panel(summary: dict, lang: str) -> str:
         ("RARITY", "COPIES", "EST. VALUE"),
         (
             (
-                html.escape(rarity[:64]),
+                rarity_premium_html(rarity[:64]),
                 f"<b>{summary['rarity_counts'][rarity]:,}</b>",
                 f"<code>{_coins(summary['rarity_values'][rarity])}</code>",
             )
@@ -142,7 +143,7 @@ def _build_collection_value_panel(summary: dict, lang: str) -> str:
     if highest:
         highest_line = (
             "\n\n<b>Highest-value card</b>\n"
-            f"{html.escape(highest['name'])} · {html.escape(highest['rarity'])} · "
+            f"{html.escape(highest['name'])} · {rarity_premium_html(highest['rarity'])} · "
             f"<code>#{html.escape(highest['id'])}</code> · "
             f"<b>{_coins(highest['price'])}</b> coins"
         )
