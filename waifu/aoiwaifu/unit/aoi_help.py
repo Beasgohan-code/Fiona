@@ -65,10 +65,11 @@ HELP_DATA = {
         "HELP_NAME": "Fun & Social",
         "HELP": (
             "Friendly group interactions with clear consent controls:\n\n"
-            "• Reply to someone or use `/hug @username`, `/kiss @username`, or `/cuddle @username` to send a request; only the recipient can accept or decline\n"
-            "• `/pat`, `/highfive`, `/slap`, and `/bonk` are lighthearted direct reactions\n"
+            "• Reply to someone or use `/hug @username`, `/kiss @username`, or `/cuddle @username` to send a request; only the recipient can accept or decline, and the sender can withdraw it\n"
+            "• `/pat`, `/highfive`, `/slap`, `/bonk`, `/kickk`, `/poke`, and `/wave` are lighthearted direct reactions\n"
             "• `/couple` shows today's playful pairing; reply to a member with `/couple` or use `/couple @username` to see your own match meter\n"
-            "• Couple pairings and compatibility are just for fun and are not a real relationship test"
+            "• `/mycouple` picks your playful partner from recently active members\n"
+            "• Some reactions use public images with a text fallback. Daily pairings reset when the bot restarts and depend on recently visible members. Compatibility is just for fun"
         ),
     },
     "chatbot": {
@@ -80,19 +81,6 @@ HELP_DATA = {
             "• When enabled, the assistant responds only to a reply or `@mention`; `/ask <question>` is a one-shot prompt\n"
             "• Reply to a text message with `/ask` to use just that message as the prompt; no other chat context is added\n"
             "• Nyxa does not save chatbot conversation history; replies are bounded, rate-limited, and escaped before sending"
-        ),
-    },
-    "media_downloader": {
-        "HELP_NAME": "Media Downloader",
-        "HELP": (
-            "Download one public media item with a guided format picker:\n\n"
-            "• `/download <URL>` or `/dl <URL>` — inspect title, creator, duration, size, resolution, date, and available metadata, then choose video quality or audio format\n"
-            "• Reply to a message or hidden link with `/download`; direct forms include `/download <URL> video 720 mp4` and `/download <URL> audio mp3`\n"
-            "• `/download settings` — choose media type, quality, output format, and caption details; preferences are saved per chat and account\n"
-            "• `/download auto on` opts you in to detecting links you post in that chat; it is off by default. Use `/download auto off` to stop it\n"
-            "• Reply with `/download now` to use saved defaults, or use `/download cancel` to stop an active request\n"
-            "• Downloads run off the event loop with progress updates, private temporary folders, and a 45 MiB per-file safety cap\n"
-            "• Uses installed yt-dlp extractors on a best-effort basis; private pages, playlists, and every site are not guaranteed"
         ),
     },
     "afk": {

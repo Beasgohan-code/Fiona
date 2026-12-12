@@ -17,6 +17,7 @@ from aoiwaifu.unit.rich_ui import (
     edit_panel,
     premium_button,
     reply_panel,
+    reply_photo_panel,
     rich_card,
     rich_progress_bar,
     rich_showcase_panel,
@@ -34,6 +35,14 @@ _DIRECT_ACTIONS = {
     "highfive": ("🙌", "high-fived"),
     "slap": ("👋", "playfully slapped"),
     "bonk": ("🔨", "playfully bonked"),
+    "kickk": ("🦵", "playfully kicked"),
+    "poke": ("👉", "playfully poked"),
+    "wave": ("👋", "waved hello to"),
+}
+# Public reaction image links used by Nobara; unavailable media falls back to text.
+_REACTION_IMAGES = {
+    "pat": ("https://telegra.ph/file/c7bdefb24ec556e62313b.jpg", "https://telegra.ph/file/115aabb36802273b61452.jpg"),
+    "slap": ("https://telegra.ph/file/b36d571ffa6429dbca442.jpg", "https://telegra.ph/file/2429404d2fc99bb806916.jpg"),
 }
 _MAX_RECENT_MEMBERS = 200
 _MAX_TRACKED_CHATS = 1500
@@ -43,8 +52,12 @@ _PENDING_REQUESTS: TTLCache[str, dict] = TTLCache(maxsize=2000, ttl=_REQUEST_TTL
 _COUPLE_OF_DAY: TTLCache[tuple[int, str], tuple[int, int, str, str, int]] = TTLCache(
     maxsize=5000, ttl=24 * 60 * 60
 )
+_PERSONAL_COUPLES: TTLCache[tuple[int, int, str], tuple[int, int, str, str, int]] = TTLCache(
+    maxsize=5000, ttl=24 * 60 * 60
+)
 _RECENT_MEMBERS: OrderedDict[int, OrderedDict[int, tuple[str, float]]] = OrderedDict()
 _TARGET_RE = re.compile(r"^@[A-Za-z0-9_]{5,32}$")
+_SOCIAL_CALLBACK_RE = re.compile(r"^fun:([a-f0-9]{12}):(accept|decline|cancel)$")
 
 
 def _html_mention(user_id: int, name: str) -> str:
@@ -87,8 +100,8 @@ def _pick_couple(chat_id: int, members: list[tuple[int, str]]) -> tuple[int, int
     cache_key = (int(chat_id), date_key)
     cached = _COUPLE_OF_DAY.get(cache_key)
     member_by_id = {int(uid): str(name) for uid, name in members}
-    if cached and cached[0] in member_by_id and cached[1] in member_by_id:
-        return (cached[0], cached[1], member_by_id[cached[0]], member_by_id[cached[1]], cached[4])
+    if cached:
+        return cached
     seed = hashlib.sha256(f"{chat_id}:{date_key}".encode("utf-8")).digest()
     ordered = sorted(member_by_id.items())
     first_index = int.from_bytes(seed[:8], "big") % len(ordered)
@@ -170,6 +183,8 @@ def _request_keyboard(token: str) -> InlineKeyboardMarkup:
                 style="DANGER",
                 callback_data=f"fun:{token}:decline",
             ),
+        ], [
+            premium_button("Withdraw invitation", emoji="CLOSE", style="DANGER", callback_data=f"fun:{token}:cancel"),
         ]]
     )
 
@@ -241,30 +256,47 @@ async def social_request_command(client, message: Message) -> None:
     await _send_action_request(client, message, command, (message.command or [])[1:])
 
 
-@Client.on_callback_query(filters.regex(r"^fun:[a-f0-9]{12}:(accept|decline)$"))
+@Client.on_callback_query(filters.regex(_SOCIAL_CALLBACK_RE.pattern))
 async def social_request_callback(_client, query: CallbackQuery) -> None:
-    match = query.matches[0] if getattr(query, "matches", None) else None
+    # Parse our own payload: other filters can populate query.matches with a
+    # different regex, and the original registered pattern had only one group.
+    data = getattr(query, "data", None)
+    if isinstance(data, bytes):
+        try:
+            data = data.decode("ascii")
+        except UnicodeDecodeError:
+            data = None
+    match = _SOCIAL_CALLBACK_RE.fullmatch(data) if isinstance(data, str) else None
     if match is None or not getattr(query, "message", None):
         return await query.answer("This request is no longer available.", show_alert=True)
-    token = query.data.split(":", 2)[1]
+    token, decision = match.groups()
     request = _PENDING_REQUESTS.get(token)
     if request is None:
         return await query.answer("This request expired. Ask again if you still want to.", show_alert=True)
-    if int(query.from_user.id) != request["target_id"]:
+    user_id = getattr(getattr(query, "from_user", None), "id", None)
+    if decision == "cancel":
+        if user_id != request["sender_id"]:
+            return await query.answer("Only the sender can withdraw this invitation.", show_alert=True)
+    elif user_id != request["target_id"]:
         return await query.answer("Only the person this was sent to can respond.", show_alert=True)
-    if int(query.message.chat.id) != request["chat_id"]:
+    chat_id = getattr(getattr(query.message, "chat", None), "id", None)
+    if chat_id != request["chat_id"]:
         return await query.answer("This button belongs to another chat.", show_alert=True)
 
     _PENDING_REQUESTS.pop(token, None)
-    accepted = match.group(2) == "accept"
+    accepted = decision == "accept"
+    if decision == "cancel":
+        result = rich_showcase_panel("Invitation withdrawn", "<aside>The sender withdrew this invitation. No response is needed.</aside>", "💌")
+    else:
+        result = _request_result_card(request, accepted)
     try:
-        await edit_panel(query.message, _request_result_card(request, accepted), reply_markup=None)
+        await edit_panel(query.message, result, reply_markup=None)
     except Exception:
         pass
-    await query.answer("Accepted 💛" if accepted else "No problem.")
+    await query.answer("Invitation withdrawn." if decision == "cancel" else ("Accepted 💛" if accepted else "No problem."))
 
 
-@Client.on_message(filters.command(["pat", "highfive", "slap", "bonk"]) & filters.group)
+@Client.on_message(filters.command(["pat", "highfive", "slap", "bonk", "kickk", "poke", "wave"]) & filters.group)
 async def direct_reaction_command(client, message: Message) -> None:
     """Send a lighthearted non-romantic reaction to a replied-to or named member."""
     action = (getattr(message, "command", None) or [""])[0].lower()
@@ -285,7 +317,15 @@ async def direct_reaction_command(client, message: Message) -> None:
         f"{html.escape(verb)} {_html_mention(target.id, target.first_name)}!</blockquote>\n"
         "<aside>A lighthearted group reaction — keep it friendly.</aside>"
     )
-    await reply_panel(message, rich_showcase_panel(f"{action.title()} moment", body, emoji))
+    card = rich_showcase_panel(f"{action.title()} moment", body, emoji)
+    images = _REACTION_IMAGES.get(action)
+    if images:
+        try:
+            return await reply_photo_panel(message, photo=secrets.choice(images), caption=card)
+        except Exception:
+            # An external host or Telegram can reject an image; the action still works.
+            pass
+    await reply_panel(message, card)
 
 
 def _couple_card(pair: tuple[int, int, str, str, int], *, daily: bool) -> str:
@@ -355,6 +395,35 @@ async def couple_command(client, message: Message) -> None:
     await reply_panel(message, _couple_card(pair, daily=True))
 
 
+@Client.on_message(filters.command(["mycouple"]) & filters.group)
+async def personal_daily_couple(client, message: Message) -> None:
+    """Pick a playful daily partner from recently active members, without replacing /waifu."""
+    sender = getattr(message, "from_user", None)
+    if sender is None or getattr(sender, "is_bot", False):
+        return
+    chat_id = int(message.chat.id)
+    _record_member(chat_id, sender)
+    date_key = datetime.now(timezone.utc).date().isoformat()
+    cache_key = (chat_id, int(sender.id), date_key)
+    cached = _PERSONAL_COUPLES.get(cache_key)
+    if cached:
+        return await reply_panel(message, _couple_card(cached, daily=False))
+    members = _RECENT_MEMBERS.get(chat_id, OrderedDict())
+    candidates = sorted((uid, name) for uid, (name, _seen) in members.items() if uid != int(sender.id))
+    if not candidates:
+        return await reply_panel(message, rich_showcase_panel(
+            "Your daily duo",
+            "I need another recently active member first. Or reply to someone with <code>/couple</code>.",
+            "💞",
+        ))
+    seed = hashlib.sha256(f"personal:{chat_id}:{sender.id}:{date_key}".encode()).digest()
+    target_id, target_name = candidates[int.from_bytes(seed[:8], "big") % len(candidates)]
+    pair = (int(sender.id), target_id, str(getattr(sender, "first_name", None) or "Member"),
+            target_name, _compatibility_score(chat_id, sender.id, target_id, date_key))
+    _PERSONAL_COUPLES[cache_key] = pair
+    await reply_panel(message, _couple_card(pair, daily=False))
+
+
 @Client.on_message(filters.group & filters.text, group=30)
 async def observe_active_members(_client, message: Message) -> None:
     """Keep a bounded, short-lived list of active human members for /couple."""
@@ -371,4 +440,5 @@ async def shutdown(_client=None) -> None:
     """Forget expiring fun requests and transient member observations on stop."""
     _PENDING_REQUESTS.clear()
     _COUPLE_OF_DAY.clear()
+    _PERSONAL_COUPLES.clear()
     _RECENT_MEMBERS.clear()

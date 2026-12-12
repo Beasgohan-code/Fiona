@@ -1,5 +1,5 @@
 name: fun
-version: 1.0.0
+version: 1.1.0
 author: Fiona
 description: Polished consent-first hug, kiss and cuddle invitations, friendly reactions, and playful couple cards
 entry: plugin.py
@@ -8,6 +8,14 @@ tags: [fun, social, group]
 commands:
   - name: couple
     description: Show today's playful pair, or reply to a member for a personal match card
+  - name: mycouple
+    description: Find your playful daily partner among recently active group members
+  - name: kickk
+    description: Playfully kick a replied-to or named member
+  - name: poke
+    description: Playfully poke a group member
+  - name: wave
+    description: Wave hello to a group member
   - name: hug
     description: Send a hug request that the recipient can accept or decline
   - name: kiss
@@ -23,5 +31,5 @@ commands:
   - name: bonk
     description: Playfully bonk a replied-to or named member
 callbacks:
-  - pattern: "^fun:[a-f0-9]{12}:(accept|decline)$"
-    description: Recipient-scoped response to a social request
+  - pattern: "^fun:[a-f0-9]{12}:(accept|decline|cancel)$"
+    description: Recipient response or sender withdrawal of a social request

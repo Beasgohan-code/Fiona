@@ -98,12 +98,10 @@ class NyxaFeatureBundleTests(unittest.TestCase):
         self.assertIn("/ginfo", group_help)
 
         for command in ("download", "dl"):
-            self.assertIn(f'("{command}",', private_menu)
-            self.assertIn(f'("{command}",', group_menu)
+            self.assertNotIn(f'("{command}",', private_menu)
+            self.assertNotIn(f'("{command}",', group_menu)
         feature_help = (ROOT / "waifu" / "aoiwaifu" / "unit" / "aoi_help.py").read_text(encoding="utf-8")
-        feature_docs = (ROOT / "docs" / "FEATURE_PLUGINS.md").read_text(encoding="utf-8")
-        self.assertIn('"media_downloader"', feature_help)
-        self.assertIn("45 MiB", feature_docs)
+        self.assertNotIn('"media_downloader"', feature_help)
 
 
 if __name__ == "__main__":

@@ -404,7 +404,6 @@ HELP_MODULE_EMOJIS = {
     "karma": "USERS_GROUP",
     "fun": "SPARKLES_AI",
     "chatbot": "SPARKLES_AI",
-    "media_downloader": "DOWNLOAD",
     "plugins": "SETTINGS",
     "afk": "CLOCK_DURATION",
     "wordfilter": "SHIELD_ADMIN",

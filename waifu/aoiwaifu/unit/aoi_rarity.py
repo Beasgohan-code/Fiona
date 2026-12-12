@@ -25,8 +25,9 @@ rarity_map = {
 }
 
 # Each rarity has its own Telegram custom emoji ID. For glyphs missing from
-# supplied packs, use distinct close matches (blue heart, sun, crown, diamond,
-# and prohibition sign respectively); fallbacks match those pack entries.
+# supplied packs, use distinct close matches (blue heart, sun, crown, and
+# prohibition sign); fallbacks match those pack entries. Prismatic uses the
+# custom diamond-shape ID provided for it.
 RARITY_CUSTOM_EMOJI = {
     "⚪ Common": ("5085049546828940221", "⚪"),
     "🔵 Rare": ("5039560388555834382", "💙"),
@@ -40,7 +41,7 @@ RARITY_CUSTOM_EMOJI = {
     "🎄 Christmas Edition": ("6213268830500693640", "🎄"),
     "❄️ Winter Edition": ("6213147188436934178", "❄️"),
     "⚜️ Divine Edition": ("5217822164362739968", "👑"),
-    "💠 Prismatic Edition": ("5427168083074628963", "💎"),
+    "💠 Prismatic Edition": ("6143380675983580579", "💠"),
     "🎥 AMV Edition": ("5118744200921219799", "🎥"),
     "🔞 Ecchi": ("6215437965078831526", "🚫"),
     "🌌 Celestial Edition": ("5319290706601204434", "🌌"),

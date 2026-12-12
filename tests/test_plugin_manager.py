@@ -170,7 +170,6 @@ class PluginManagerTests(unittest.IsolatedAsyncioTestCase):
                 "chatbot",
                 "wordfilter",
                 "stickers",
-                "media_downloader",
             }.issubset(found)
         )
 

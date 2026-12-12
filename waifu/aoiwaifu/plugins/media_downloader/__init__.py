@@ -1,1 +1,0 @@
-"""General media-downloader plugin."""

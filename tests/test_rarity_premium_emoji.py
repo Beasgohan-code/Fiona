@@ -24,8 +24,9 @@ class RarityPremiumEmojiTests(unittest.TestCase):
         self.assertEqual(set(rarity.RARITY_CUSTOM_EMOJI), set(rarity.rarity_map.values()))
         items = list(rarity.RARITY_CUSTOM_EMOJI.values())
         self.assertEqual(len(items), len(set(emoji_id for emoji_id, _ in items)))
-        # Cinematic uses VIDEO_STREAM from the core premium registry.
-        valid_ids = {emoji_id for _, emoji_id in pack.CUSTOM_EMOJI_ENTRIES} | {"6066909517717709517"}
+        # Cinematic uses VIDEO_STREAM; Prismatic uses the user's supplied ID.
+        valid_ids = {emoji_id for _, emoji_id in pack.CUSTOM_EMOJI_ENTRIES} | {"6066909517717709517", "6143380675983580579"}
+        self.assertEqual(rarity.RARITY_CUSTOM_EMOJI["💠 Prismatic Edition"], ("6143380675983580579", "💠"))
         self.assertTrue(all(emoji_id in valid_ids and emoji_id.isdigit() for emoji_id, _ in items))
         self.assertEqual(rarity.rarity_emoji_id("not configured"), None)
 

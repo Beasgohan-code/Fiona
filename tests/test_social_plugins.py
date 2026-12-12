@@ -124,7 +124,8 @@ class _FakeQuery:
         self.message = message
         self.data = data
         self.from_user = types.SimpleNamespace(id=user_id)
-        self.matches = [re.match(r"^fun:([a-f0-9]{12}):(accept|decline)$", data)]
+        # Match the deployed manifest filter, which captures only the action.
+        self.matches = [re.match(r"^fun:[a-f0-9]{12}:(accept|decline|cancel)$", data)] if isinstance(data, str) else []
         self.answers = []
 
     async def answer(self, text=None, show_alert=False):
@@ -210,6 +211,10 @@ def _plugin_environment(path: Path, *, chatbot=False):
         return await message.reply_text(content, **kwargs)
 
     rich_ui.reply_panel = reply_panel
+    async def reply_photo_panel(message, photo, caption, **kwargs):
+        return await message.reply_photo(photo=photo, caption=caption, **kwargs)
+
+    rich_ui.reply_photo_panel = reply_photo_panel
     rich_ui.edit_panel = lambda message, text, reply_markup=None: message.edit_text(text, reply_markup=reply_markup)
     rich_ui.rich_card = lambda title, body, emoji=None: f"{title}\n{body}"
     rich_ui.rich_showcase_panel = lambda title, body, emoji=None: f"<h4>{emoji or ''} {title}</h4>\n{body}"
@@ -288,6 +293,62 @@ class FunPluginTests(unittest.IsolatedAsyncioTestCase):
             await module.shutdown()
             self.assertEqual(len(module._PENDING_REQUESTS), 0)
 
+    async def test_sender_can_withdraw_but_others_cannot(self):
+        with _plugin_environment(FUN_PATH) as (module, _database):
+            target = types.SimpleNamespace(id=2, first_name="Target", is_bot=False)
+            message = _FakeMessage(command=["hug"], reply_to=types.SimpleNamespace(from_user=target))
+            await module.social_request_command(object(), message)
+            data = message.reply_markup.inline_keyboard[1][0].callback_data
+            token = data.split(":")[1]
+            other = _FakeQuery(message, data, user_id=2)
+            await module.social_request_callback(None, other)
+            self.assertTrue(other.answers[-1][1])
+            self.assertIn(token, module._PENDING_REQUESTS)
+            sender = _FakeQuery(message, data, user_id=1)
+            await module.social_request_callback(None, sender)
+            self.assertEqual(sender.answers[-1][0], "Invitation withdrawn.")
+            self.assertNotIn(token, module._PENDING_REQUESTS)
+            self.assertIn("Invitation withdrawn", message.edits[-1][0])
+            await module.social_request_callback(None, sender)
+            self.assertIn("expired", sender.answers[-1][0])
+
+    async def test_social_decline_and_repeat_use_real_filter_shape(self):
+        with _plugin_environment(FUN_PATH) as (module, _database):
+            target = types.SimpleNamespace(id=2, first_name="Target", is_bot=False)
+            message = _FakeMessage(command=["cuddle"], user_id=1, reply_to=types.SimpleNamespace(from_user=target))
+            await module.social_request_command(object(), message)
+            button = message.reply_markup.inline_keyboard[0][1]
+            callback = _FakeQuery(message, button.callback_data, user_id=2)
+            self.assertEqual(callback.matches[0].groups(), ("decline",))
+            await module.social_request_callback(None, callback)
+            self.assertEqual(callback.answers[-1], ("No problem.", False))
+            self.assertIn("passed on the cuddle", message.edits[-1][0])
+            await module.social_request_callback(None, callback)
+            self.assertIn("expired", callback.answers[-1][0])
+            self.assertEqual(len(message.edits), 1)
+
+    async def test_social_callback_checks_chat_and_bad_payload_without_consuming_request(self):
+        with _plugin_environment(FUN_PATH) as (module, _database):
+            target = types.SimpleNamespace(id=2, first_name="Target", is_bot=False)
+            original = _FakeMessage(command=["hug"], user_id=1, reply_to=types.SimpleNamespace(from_user=target))
+            await module.social_request_command(object(), original)
+            data = original.reply_markup.inline_keyboard[0][0].callback_data
+            token = data.split(":")[1]
+            other_chat = _FakeMessage(command=["hug"], chat_id=-1002)
+            wrong_chat = _FakeQuery(other_chat, data, user_id=2)
+            await module.social_request_callback(None, wrong_chat)
+            self.assertIn("another chat", wrong_chat.answers[-1][0])
+            self.assertIn(token, module._PENDING_REQUESTS)
+            invalid = _FakeQuery(original, "fun:invalid:accept", user_id=2)
+            await module.social_request_callback(None, invalid)
+            self.assertIn("no longer available", invalid.answers[-1][0])
+            self.assertIn(token, module._PENDING_REQUESTS)
+            valid = _FakeQuery(original, data, user_id=2)
+            valid.matches = []  # A different filter must not change how we parse the payload.
+            await module.social_request_callback(None, valid)
+            self.assertEqual(valid.answers[-1], ("Accepted 💛", False))
+            self.assertNotIn(token, module._PENDING_REQUESTS)
+
     async def test_kiss_hydrates_missing_reply_and_renders_a_consent_card(self):
         with _plugin_environment(FUN_PATH) as (module, _database):
             target = types.SimpleNamespace(id=2, first_name="Target", is_bot=False)
@@ -319,6 +380,66 @@ class FunPluginTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(client.fetch_calls, [(-1001, 666, 0)])
             self.assertIn("Highfive moment", message.replies[-1][0])
             self.assertIn("high-fived", message.replies[-1][0])
+
+    async def test_daily_pairings_stay_stable_when_candidates_change(self):
+        with _plugin_environment(FUN_PATH) as (module, _database):
+            client = _FakeChatClient()
+            message = _FakeMessage(command=["mycouple"], user_id=1)
+            await module.personal_daily_couple(client, message)
+            self.assertIn("another recently active member", message.replies[-1][0])
+            module._record_member(-1001, types.SimpleNamespace(id=2, first_name="Two", is_bot=False))
+            await module.personal_daily_couple(client, message)
+            original = message.replies[-1][0]
+            self.assertIn('href="tg://user?id=2"', original)
+            module._record_member(-1001, types.SimpleNamespace(id=3, first_name="Three", is_bot=False))
+            await module.personal_daily_couple(client, message)
+            self.assertEqual(original, message.replies[-1][0])
+            pair = module._pick_couple(-1001, [(1, "One"), (2, "Two")])
+            self.assertEqual(pair, module._pick_couple(-1001, [(1, "One"), (3, "Three")]))
+            await module.shutdown()
+            self.assertFalse(module._PERSONAL_COUPLES)
+
+    async def test_kickk_is_a_friendly_reaction(self):
+        with _plugin_environment(FUN_PATH) as (module, _database):
+            target = types.SimpleNamespace(id=2, first_name="Target", is_bot=False)
+            client = _FakeChatClient(types.SimpleNamespace(from_user=target, empty=False))
+            message = _FakeMessage(command=["kickk"], reply_id=666)
+            await module.direct_reaction_command(client, message)
+            self.assertIn("playfully kicked", message.replies[-1][0])
+
+    async def test_reaction_photo_failure_falls_back_to_text(self):
+        with _plugin_environment(FUN_PATH) as (module, _database):
+            target = types.SimpleNamespace(id=2, first_name="Target", is_bot=False)
+            client = _FakeChatClient(types.SimpleNamespace(from_user=target, empty=False))
+            message = _FakeMessage(command=["pat"], reply_id=666)
+            # The fake message has no reply_photo, simulating unavailable media.
+            await module.direct_reaction_command(client, message)
+            self.assertIn("gave a warm pat", message.replies[-1][0])
+
+    async def test_reaction_photo_uses_modern_caption(self):
+        with _plugin_environment(FUN_PATH) as (module, _database):
+            target = types.SimpleNamespace(id=2, first_name="Target", is_bot=False)
+            client = _FakeChatClient(types.SimpleNamespace(from_user=target, empty=False))
+            message = _FakeMessage(command=["slap"], reply_id=666)
+            sent = []
+            async def photo(**kwargs):
+                sent.append(kwargs)
+            message.reply_photo = photo
+            await module.direct_reaction_command(client, message)
+            self.assertIn(sent[0]["photo"], module._REACTION_IMAGES["slap"])
+            self.assertIn("Slap moment", sent[0]["caption"])
+            self.assertIn('tg://user?id=2', sent[0]["caption"])
+
+    async def test_new_reactions_still_require_another_human(self):
+        with _plugin_environment(FUN_PATH) as (module, _database):
+            for action in ("poke", "wave"):
+                target = types.SimpleNamespace(id=2, first_name="Target", is_bot=False)
+                message = _FakeMessage(command=[action], reply_id=666)
+                await module.direct_reaction_command(_FakeChatClient(types.SimpleNamespace(from_user=target)), message)
+                self.assertIn(module._DIRECT_ACTIONS[action][1], message.replies[-1][0])
+                target.id = 1
+                await module.direct_reaction_command(_FakeChatClient(types.SimpleNamespace(from_user=target)), message)
+                self.assertIn("Choose another human", message.replies[-1][0])
 
     async def test_couple_reply_fetches_member_and_shows_match_meter(self):
         with _plugin_environment(FUN_PATH) as (module, _database):
