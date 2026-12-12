@@ -49,9 +49,10 @@ heartbeat age, unhealthy components, and self-ping failures. This health context
 helps distinguish an unhealthy process from an otherwise responsive process,
 but cannot identify which host/operator action sent a signal. Tune detection
 with `KEEP_ALIVE_MAX_AGE` (default 120 seconds) and
-`KEEP_ALIVE_WATCHDOG_INTERVAL` (default 30 seconds). Self-pinging is opt-in:
-`.env.example` and local deployments keep it off, while the supplied Render
-Blueprint sets `KEEP_ALIVE_SELF_PING=true` and leaves `KEEP_ALIVE_PING_URL`
+`KEEP_ALIVE_WATCHDOG_INTERVAL` (default 30 seconds). Unless explicitly disabled,
+self-pinging defaults on when `RENDER_EXTERNAL_URL` or `KEEP_ALIVE_PING_URL` is
+set. `.env.example` and the supplied Render Blueprint set
+`KEEP_ALIVE_SELF_PING=true`; the Blueprint leaves `KEEP_ALIVE_PING_URL`
 blank so the runtime uses Render's current `RENDER_EXTERNAL_URL` (not a
 hard-coded service hostname) every 300 seconds. The request timeout is 10
 seconds and the first ping waits 25 seconds so Render can route to a new

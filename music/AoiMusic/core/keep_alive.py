@@ -14,6 +14,7 @@ values; it is safe to open without authenticating.
 from __future__ import annotations
 
 import html
+import ipaddress
 import json
 import logging
 import math
@@ -100,14 +101,21 @@ def _self_ping_start_delay() -> float:
 
 
 def _self_ping_enabled() -> bool:
-    # A platform-provided public URL is not by itself permission to make
-    # recurring outbound requests. Operators must opt in explicitly.
-    configured = os.getenv("KEEP_ALIVE_SELF_PING", "")
+    configured = os.getenv("KEEP_ALIVE_SELF_PING")
+    if configured is None:
+        # Match the earlier branch: a Render URL or configured public target
+        # enables the best-effort ping unless the operator explicitly disables it.
+        return bool(
+            (os.getenv("RENDER_EXTERNAL_URL") or "").strip()
+            or (os.getenv("KEEP_ALIVE_PING_URL") or "").strip()
+        )
     return configured.strip().casefold() in {"1", "true", "yes", "on"}
 
 
 def _self_ping_target(port: int) -> tuple[str, str]:
-    public_base = (os.getenv("KEEP_ALIVE_PING_URL") or os.getenv("RENDER_EXTERNAL_URL") or "").strip()
+    override = (os.getenv("KEEP_ALIVE_PING_URL") or "").strip()
+    render_url = (os.getenv("RENDER_EXTERNAL_URL") or "").strip()
+    public_base = override or render_url
     mode = "public" if public_base else "local"
     base = public_base or f"http://127.0.0.1:{port}"
     if any(ord(char) <= 32 or ord(char) == 127 for char in base):
@@ -122,6 +130,15 @@ def _self_ping_target(port: int) -> tuple[str, str]:
         raise ValueError("self-ping URL must be an absolute HTTP(S) URL with a host")
     if parsed.username is not None or parsed.password is not None:
         raise ValueError("self-ping URL must not contain embedded credentials")
+    if hostname.casefold().rstrip(".") == "localhost":
+        mode = "local"
+    else:
+        try:
+            address = ipaddress.ip_address(hostname)
+            if address.is_private or address.is_loopback or address.is_link_local or address.is_unspecified:
+                mode = "local"
+        except ValueError:
+            pass
     path = parsed.path.rstrip("/")
     if not path.endswith(("/live", "/ping")):
         path = f"{path}/live" if path else "/live"

@@ -149,13 +149,18 @@ class KeepAliveTests(unittest.TestCase):
         with patch.dict("sys.modules", {"psutil": None}):
             self.assertIsNone(implementation._runtime_resources())
 
-    def test_self_ping_requires_explicit_opt_in_even_with_public_url(self):
+    def test_self_ping_matches_previous_branch_default_and_explicit_override(self):
         implementation = keep_alive._IMPLEMENTATION
-        with patch.dict(os.environ, {"RENDER_EXTERNAL_URL": "https://nyxa.example.test"}):
-            os.environ.pop("KEEP_ALIVE_SELF_PING", None)
-            self.assertFalse(implementation._self_ping_enabled())
+        for render_url, custom_url, expected in (
+            ("https://nyxa.example.test", "", True),
+            ("", "https://custom.example.test", True),
+            ("", "", False),
+        ):
+            with patch.dict(os.environ, {"RENDER_EXTERNAL_URL": render_url, "KEEP_ALIVE_PING_URL": custom_url}):
+                os.environ.pop("KEEP_ALIVE_SELF_PING", None)
+                self.assertEqual(implementation._self_ping_enabled(), expected)
         for value, expected in (("true", True), ("YES", True), ("on", True), ("false", False), ("invalid", False)):
-            with patch.dict(os.environ, {"KEEP_ALIVE_SELF_PING": value}):
+            with patch.dict(os.environ, {"KEEP_ALIVE_SELF_PING": value, "RENDER_EXTERNAL_URL": "https://nyxa.example.test"}):
                 self.assertEqual(implementation._self_ping_enabled(), expected, value)
 
     def test_render_self_ping_target_uses_external_url_and_liveness_route(self):
@@ -186,6 +191,20 @@ class KeepAliveTests(unittest.TestCase):
                 implementation._self_ping_target(10000),
                 ("https://fiona-x9ub.onrender.com/live", "public"),
             )
+
+    def test_self_ping_blank_override_uses_render_url_and_local_hosts_are_identified(self):
+        implementation = keep_alive._IMPLEMENTATION
+        with patch.dict(os.environ, {
+            "KEEP_ALIVE_PING_URL": "   ",
+            "RENDER_EXTERNAL_URL": "https://nyxa.example.test",
+        }):
+            self.assertEqual(
+                implementation._self_ping_target(10000),
+                ("https://nyxa.example.test/live", "public"),
+            )
+        for target in ("http://localhost:10000", "http://127.0.0.1:10000", "http://[::1]:10000", "http://0.0.0.0:10000", "http://192.168.1.10:10000"):
+            with self.subTest(target=target), patch.dict(os.environ, {"KEEP_ALIVE_PING_URL": target}):
+                self.assertEqual(implementation._self_ping_target(10000)[1], "local")
 
     def test_self_ping_target_rejects_invalid_schemes_hosts_and_credentials(self):
         implementation = keep_alive._IMPLEMENTATION
@@ -445,7 +464,7 @@ class KeepAliveTests(unittest.TestCase):
         self.assertEqual(env["KEEP_ALIVE_SELF_PING_START_DELAY"], "25")
         self.assertEqual(env["YT_COOKIES"], "/etc/secrets/youtube-cookies.txt")
         example = Path(__file__).resolve().parents[1] / ".env.example"
-        self.assertIn("KEEP_ALIVE_SELF_PING=false", example.read_text(encoding="utf-8"))
+        self.assertIn("KEEP_ALIVE_SELF_PING=true", example.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

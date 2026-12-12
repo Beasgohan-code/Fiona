@@ -26,8 +26,9 @@ comparing logs with the current checkout; the configured deployment branch can c
    exactly 15 minutes, check the Render service's plan and Events first: Free
    web services sleep after inactivity. The checked-in Blueprint explicitly
    opts into a five-minute `/live` self-ping using the service's current
-   `RENDER_EXTERNAL_URL`, but deployments made outside the Blueprint or with
-   `KEEP_ALIVE_SELF_PING=false` will not have that guard. The stop notification
+   `RENDER_EXTERNAL_URL`. When no explicit flag is set, the Render URL or a
+   configured public URL enables pinging; `KEEP_ALIVE_SELF_PING=false` disables
+   it. The stop notification
    reports whether pings were enabled, the last success, and failures. For an
    existing web service, set `KEEP_ALIVE_SELF_PING=true` in the service's actual
    environment and redeploy/restart; `render.yaml` does not automatically
