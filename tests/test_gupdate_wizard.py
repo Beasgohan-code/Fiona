@@ -45,10 +45,10 @@ class GupdateWizardTests(unittest.TestCase):
 
     def test_capture_only_accepts_replies_to_the_wizard_prompt(self):
         body = _fn_src(self.src, "_capture_wizard_value")
-        # Narrow decorator: replies only, never blanket text messages.
-        decorator = self.src[self.src.index("@app.on_message(filters.reply"):self.src.index("async def _capture_wizard_value")]
-        self.assertIn("filters.reply", decorator)
-        self.assertNotIn("(filters.group | filters.private)", decorator)
+        # The filter matches only this owner's active prompt, not every reply.
+        decorator = self.src[self.src.index("@app.on_message(filters.create(_is_update_wizard_reply)"):self.src.index("async def _capture_wizard_value")]
+        self.assertIn("filters.create(_is_update_wizard_reply)", decorator)
+        self.assertIn("same_chat_reply_id(message)", body)
         # Must match the replied-to message against the stored ForceReply prompt id.
         self.assertIn('candidate.get("step") == "await_value"', body)
         self.assertIn('candidate.get("prompt_id") == reply_id', body)

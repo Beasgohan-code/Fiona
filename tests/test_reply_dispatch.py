@@ -66,6 +66,44 @@ class ReplyDispatchTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(await fetch_replied_message(client, parsed))
         client.get_messages.assert_not_awaited()
 
+    async def test_raw_reply_id_survives_fallback_without_high_level_reply_metadata(self):
+        parsed = types.SimpleNamespace(text="/save example", reply_to_message=None,
+                                       chat=types.SimpleNamespace(id=-123))
+        client, dispatcher = self.setup_dispatch(AsyncMock(side_effect=ValueError()), AsyncMock(return_value=parsed))
+        target = types.SimpleNamespace(text="saved text")
+        client.get_messages.return_value = target
+        update = NewUpdate(types.SimpleNamespace(reply_to_msg_id=44, reply_to_peer_id=None))
+        result, _ = await dispatcher.update_parsers[NewUpdate](update, {}, {})
+        self.assertIs(result.reply_to_message, target)
+        client.get_messages.assert_awaited_once_with(-123, 44, replies=0)
+
+    async def test_cross_chat_header_stays_available_to_later_handlers(self):
+        parsed = types.SimpleNamespace(text="/del", reply_to_message=None, reply_to_message_id=4,
+                                       chat=types.SimpleNamespace(id=-123))
+        client, dispatcher = self.setup_dispatch(AsyncMock(return_value=(parsed, MessageHandler)), AsyncMock())
+        update = NewUpdate(types.SimpleNamespace(reply_to_msg_id=4, reply_to_peer_id=object()))
+        result, _ = await dispatcher.update_parsers[NewUpdate](update, {}, {})
+        self.assertIsNone(await fetch_replied_message(client, result))
+        client.get_messages.assert_not_awaited()
+
+    async def test_cross_chat_parsed_target_is_not_used_as_local_reply(self):
+        parsed = types.SimpleNamespace(text="/del", reply_to_message=types.SimpleNamespace(id=4),
+                                       chat=types.SimpleNamespace(id=-123))
+        client, dispatcher = self.setup_dispatch(AsyncMock(return_value=(parsed, MessageHandler)), AsyncMock())
+        update = NewUpdate(types.SimpleNamespace(reply_to_msg_id=4, reply_to_peer_id=object()))
+        result, _ = await dispatcher.update_parsers[NewUpdate](update, {}, {})
+        self.assertIsNone(await fetch_replied_message(client, result))
+        client.get_messages.assert_not_awaited()
+
+    async def test_empty_parsed_reply_is_hydrated(self):
+        parsed = types.SimpleNamespace(text="/promote", reply_to_message=types.SimpleNamespace(empty=True),
+                                       reply_to_message_id=44, chat=types.SimpleNamespace(id=-123))
+        client, dispatcher = self.setup_dispatch(AsyncMock(return_value=(parsed, MessageHandler)), AsyncMock())
+        target = types.SimpleNamespace(from_user=types.SimpleNamespace(id=9))
+        client.get_messages.return_value = target
+        result, _ = await dispatcher.update_parsers[NewUpdate](NewUpdate(types.SimpleNamespace()), {}, {})
+        self.assertIs(result.reply_to_message, target)
+
     async def test_parser_timeout_retries_but_non_reply_errors_are_not_hidden(self):
         async def stalled(*args):
             await asyncio.Event().wait()

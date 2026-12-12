@@ -20,6 +20,7 @@ from aoiwaifu.admin.upload import require_character_image_url
 from aoiwaifu.unit.aoi_rarity import rarity_map
 from aoiwaifu.unit.media_kind import media_kind
 from aoiwaifu.unit.aoi_parse_fix import EXTRA_COMMAND_PREFIXES
+from fiona_shared.replies import is_wizard_reply, same_chat_reply_id
 SUDO_USERS = SUDO
 
 logger = logging.getLogger(__name__)
@@ -635,20 +636,25 @@ async def update_wizard_button(client: Client, callback_query: CallbackQuery):
             pass
 
 
-@app.on_message(filters.reply & (filters.text | filters.caption) & ~filters.service)
+def _is_update_wizard_reply(_filter, _client, message):
+    return is_wizard_reply(message, _update_wizards, {"await_value"}, _WIZARD_TTL)
+
+
+@app.on_message(filters.create(_is_update_wizard_reply) & (filters.text | filters.caption) & ~filters.service)
 async def _capture_wizard_value(client, message):
     try:
         user = getattr(message, "from_user", None)
-        reply = getattr(message, "reply_to_message", None)
-        if user is None or reply is None:
+        reply_id = same_chat_reply_id(message)
+        if user is None or reply_id is None:
             return
-        reply_id = getattr(reply, "id", None)
         chat = getattr(message, "chat", None)
         if reply_id is None or chat is None:
             return
         token, wiz = None, None
         for candidate_token, candidate in list(_update_wizards.items()):
-            if candidate.get("step") == "await_value" and candidate.get("prompt_id") == reply_id:
+            if (candidate.get("step") == "await_value" and candidate.get("prompt_id") == reply_id
+                    and candidate.get("user_id") == user.id and candidate.get("chat_id") == getattr(chat, "id", None)
+                    and time.monotonic() - candidate.get("created", 0) <= _WIZARD_TTL):
                 token, wiz = candidate_token, candidate
                 break
         if wiz is None:

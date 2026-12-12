@@ -199,7 +199,9 @@ async def check_admin_and_bot(
                 notice_block(f"{pe('WARNING')} <b>ᴍɪssɪɴɢ ʙᴏᴛ ᴘᴇʀᴍɪssɪᴏɴ</b> — ɪ ɴᴇᴇᴅ <code>{perm}</code>", "warn"),
             )
             return False
-    except Exception:
+    except Exception as exc:
+        LOGGER.warning("Could not verify bot permissions in chat %s (%s)", chat_id, type(exc).__name__)
+        await mgmt_reply(message, notice_block("Could not verify my admin permissions. Please check that I am an admin and try again.", "warn"))
         return False
 
     return True

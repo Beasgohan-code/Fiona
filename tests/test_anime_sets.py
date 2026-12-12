@@ -1,5 +1,7 @@
 """Pin the per-anime set-completion rewards (one-time payout + badge)."""
 import ast
+import os
+import re
 import unittest
 from collections import defaultdict
 from html import escape
@@ -29,7 +31,7 @@ def _load_helpers():
 
 def _load_dashboard_helpers(user_document=None, catalog_counts=None):
     tree = ast.parse(SETS_MODULE.read_text(encoding="utf-8"))
-    keep = {"_filter_sets", "_page_count", "_sets_keyboard", "_build_sets_dashboard"}
+    keep = {"_set_progress_bar", "_filter_sets", "_page_count", "_sets_keyboard", "_build_sets_dashboard"}
     nodes = [
         node
         for node in tree.body
@@ -68,6 +70,27 @@ def _load_dashboard_helpers(user_document=None, catalog_counts=None):
     }
     for node in nodes:
         exec(compile(ast.Module(body=[node], type_ignores=[]), str(SETS_MODULE), "exec"), namespace)
+    return namespace
+
+
+def _load_real_rich_converter():
+    path = ROOT / "music/AoiMusic/utils/rich_msg.py"
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    names = {"_protect_code", "_restore_code", "_nl_fix", "_protect_custom_emojis",
+             "_restore_custom_emojis", "_beautify", "_rich_html_to_tg_html"}
+    nodes = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in names]
+    namespace = {
+        "re": re, "os": os, "pick_id": lambda _emoji: None,
+        "_CODE_SEG_RE": re.compile(r"(<pre\b.*?</pre>|<code\b.*?</code>)", re.DOTALL),
+        "_P_SEG_RE": re.compile(r"(<p\b[^>]*>.*?</p>)", re.DOTALL),
+        "_EMOJI_RE": re.compile(r"(?!)"), "_EMOJI_SINGLE_RE": re.compile(r"(?!)"),
+        "_IMG_TAG_RE": re.compile(r'<img\s+src="((?!tg://)[^"]*)"[^>]*>'),
+        "_TABLE_RE": re.compile(r"<table\b[^>]*>(.*?)</table>", re.I | re.S),
+        "_table_to_lines": lambda _match: "", "_BAD_IMG": set(),
+        "_ANY_TAG_RE": re.compile(r"<(/?)([a-zA-Z0-9_-]+)([^>]*)>"),
+        "_ALLOWED_TG_TAGS": {"b", "strong", "i", "em", "code", "pre", "a", "blockquote", "emoji"},
+    }
+    exec(compile(ast.Module(body=nodes, type_ignores=[]), str(path), "exec"), namespace)
     return namespace
 
 
@@ -147,11 +170,39 @@ class SetsDashboardTests(unittest.TestCase):
         self.assertIn("_sets_keyboard", source)
         self.assertIn("sets_navigation_callback", source)
         self.assertIn('getattr(query, "from_user", None)', source)
-        self.assertIn("rich_progress_bar", source)
+        self.assertIn("_set_progress_bar", source)
         self.assertIn('"Open collection"', source)
 
 
 class SetsDashboardRenderTests(unittest.IsolatedAsyncioTestCase):
+    async def test_structural_paragraphs_survive_rich_and_native_rendering(self):
+        names = ["Genshin Impact", "My Hero Academia", "One Piece", "Dragon <Ball> & Co"]
+        user = {"characters": [{"id": str(i), "anime": name} for i, name in enumerate(names)]}
+        caption, _ = await _load_dashboard_page(user, {name: 2 for name in names})
+        converter = _load_real_rich_converter()
+        rich = converter["_beautify"](caption)
+        native = converter["_rich_html_to_tg_html"](caption)[0]
+
+        self.assertEqual(rich.count("<p>"), 12)  # two summary, eight set lines, page and reward
+        self.assertIn("<p><b>Genshin Impact</b></p>", rich)
+        self.assertIn("<p><b>My Hero Academia</b></p>", rich)
+        self.assertIn("Dragon &lt;Ball&gt; &amp; Co", rich)
+        self.assertIn("</p><p><b>My Hero Academia</b>", rich)
+        self.assertIn("Genshin Impact</b>\n<code>", native)
+        self.assertIn("50%\n<b>My Hero Academia</b>", native)
+        self.assertNotIn("<p>", native)
+        self.assertNotIn("<Ball>", rich)
+
+    async def test_empty_views_and_long_titles_remain_bounded(self):
+        long_name = "A" * 500
+        user = {"characters": [{"id": "1", "anime": long_name}]}
+        caption, _ = await _load_dashboard_page(user, {long_name: 2}, "progress")
+        self.assertIn("A" * 79 + "…", caption)
+        self.assertNotIn("A" * 80, caption)
+        completed, _ = await _load_dashboard_page(user, {long_name: 2}, "completed")
+        self.assertIn("<p>No completed sets yet.", completed)
+        self.assertIn("Completed · Page 1/1", completed)
+
     async def test_paginated_dashboard_renders_summary_badges_and_set_progress(self):
         characters = [{"id": "only", "anime": f"Show {index}"} for index in range(6)]
         user = {"characters": characters, "anime_sets_completed": ["Show 0"]}
@@ -159,15 +210,16 @@ class SetsDashboardRenderTests(unittest.IsolatedAsyncioTestCase):
 
         caption, keyboard = await _load_dashboard_page(user, catalog, "all", 1)
         self.assertIn("Sets complete</b> · <code>1/6", caption)
-        self.assertIn("All sets · page 2/2", caption)
+        self.assertIn("All sets · Page 2/2", caption)
         self.assertIn("Show 4", caption)
         self.assertIn("Show 5", caption)
         self.assertNotIn("Show 1", caption)
         self.assertTrue(any(button.text == "Previous" for button in keyboard.inline_keyboard[1]))
 
         completed, _keyboard = await _load_dashboard_page(user, catalog, "completed", 0)
-        self.assertIn("Show 0</b> 🏅", completed)
-        self.assertIn("2,500 coin reward", completed)
+        self.assertIn("<p><b>Show 0</b></p>", completed)
+        self.assertIn("Badge earned", completed)
+        self.assertIn("+2,500 coins", completed)
 
 
 class SetCompletionWiringTests(unittest.TestCase):

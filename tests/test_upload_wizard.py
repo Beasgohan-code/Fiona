@@ -60,8 +60,9 @@ class UploadWizardTests(unittest.TestCase):
         self.assertIn("<b>✏️ Upload wizard", prompt)
         self.assertIn('parse_mode="html"', prompt)
         capture = _function_source(self.source, "_capture_upload_wizard_value")
-        decorator = self.source[self.source.index("@ZYRO.on_message(filters.reply", self.source.index("async def ul_main")):self.source.index("async def _capture_upload_wizard_value")]
-        self.assertIn("filters.reply", decorator)
+        decorator = self.source[self.source.index("@ZYRO.on_message(filters.create(_is_upload_wizard_reply)", self.source.index("async def ul_main")):self.source.index("async def _capture_upload_wizard_value")]
+        self.assertIn("filters.create(_is_upload_wizard_reply)", decorator)
+        self.assertIn("same_chat_reply_id(message)", capture)
         self.assertIn('candidate.get("prompt_id") == reply_id', capture)
         self.assertIn("_upload_session_is_owned", capture)
 

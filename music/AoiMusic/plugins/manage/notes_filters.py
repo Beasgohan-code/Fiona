@@ -96,7 +96,10 @@ def _message_content(message: Message | None) -> str:
 
 def _command_payload(message: Message) -> str:
     """Get inline payload from text or caption commands, preserving its spacing."""
-    parts = _message_content(message).split(None, 2)
+    content = _message_content(message).lstrip()
+    if content[:5].casefold() == "nyxa ":
+        content = content[5:].lstrip()
+    parts = content.split(None, 2)
     return parts[2] if len(parts) > 2 else ""
 
 

@@ -280,6 +280,16 @@ class ReplyCommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("/filter &lt;keyword&gt;", replies[0])
         self.assertIn("/filter &lt;keyword&gt; &lt;response&gt;", replies[0])
 
+    async def test_word_prefix_preserves_inline_note_and_filter_payload(self):
+        namespace, notes, saved_filters, _replies, _logs = _load_note_filter_helpers()
+        for cmd, handler in (("save", "save_note_cmd"), ("filter", "save_filter_cmd")):
+            message = SimpleNamespace(command=[cmd, "hello", "inline", "response"],
+                                      text=f"Nyxa {cmd} hello inline response", caption=None,
+                                      reply_to_message=None)
+            await namespace[handler](object(), message)
+        self.assertEqual(notes[0][1]["text"], "inline response")
+        self.assertEqual(saved_filters[0][1]["text"], "inline response")
+
     async def test_filter_prefers_explicit_payload_over_replied_content(self):
         namespace, _notes, saved_filters, _replies, _logs = _load_note_filter_helpers()
         message = SimpleNamespace(

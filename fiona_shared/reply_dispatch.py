@@ -41,11 +41,19 @@ def install_reply_dispatch_recovery(client, message_type, message_handler, edite
                 )
                 kind = handler_type
 
+            # Keep the original header available when cbgram omits reply IDs or
+            # peer metadata from the high-level message (including replies=0).
+            try:
+                parsed._fiona_reply_header = raw_reply
+            except (AttributeError, TypeError):
+                pass
+
             # Only hydrate missing same-chat command targets. Avoid fetching an
             # unrelated local message for cross-chat or ephemeral reply headers.
             text = str(getattr(parsed, "text", None) or getattr(parsed, "caption", None) or "").lstrip()
             is_command = text.startswith(("/", ".", "!", "?", ",", ";", "-", "+", "*")) or text.casefold().startswith("nyxa ")
-            if (is_command and getattr(parsed, "reply_to_message", None) is None
+            parsed_reply = getattr(parsed, "reply_to_message", None)
+            if (is_command and (parsed_reply is None or getattr(parsed_reply, "empty", False))
                     and getattr(raw_reply, "reply_to_peer_id", None) is None
                     and not getattr(raw_reply, "reply_to_ephemeral", False)):
                 try:

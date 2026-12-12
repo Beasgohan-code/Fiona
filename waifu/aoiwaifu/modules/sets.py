@@ -21,12 +21,17 @@ from aoiwaifu.unit.rich_ui import (
     reply_notice,
     reply_panel,
     rich_card,
-    rich_progress_bar,
 )
 
 
 _PAGE_SIZE = 4
 _SET_VIEWS = {"progress", "completed", "all"}
+
+
+def _set_progress_bar(owned: int, total: int) -> str:
+    """A quiet, fixed-width bar without decorative premium emoji."""
+    filled = min(8, max(0, round(owned * 8 / total))) if total > 0 else 0
+    return "▰" * filled + "▱" * (8 - filled)
 
 
 def _filter_sets(rows: list[dict], view: str) -> list[dict]:
@@ -113,8 +118,9 @@ async def _build_sets_dashboard(user_id: int, view: str = "progress", page: int 
         return (
             rich_card(
                 "Collection Sets",
-                "<blockquote><b>Your set journey starts with a catch.</b>\n"
-                "Use <code>/hunt</code> to collect your first character. Your progress and one-time rewards will appear here.</blockquote>",
+                "<p><b>Your collection starts here.</b></p>"
+                "<p>Use <code>/hunt</code> to catch your first character.</p>"
+                "<p>Set progress and rewards will appear here.</p>",
                 "🏅",
             ),
             None,
@@ -127,7 +133,8 @@ async def _build_sets_dashboard(user_id: int, view: str = "progress", page: int 
         return (
             rich_card(
                 "Collection Sets",
-                "<blockquote>No tracked sets match the live character catalog yet. Catch another character and check again later.</blockquote>",
+                "<p>No tracked sets match the current catalog yet.</p>"
+                "<p>Catch another character and check again later.</p>",
                 "🏅",
             ),
             None,
@@ -151,45 +158,40 @@ async def _build_sets_dashboard(user_id: int, view: str = "progress", page: int 
     catalog_count = sum(row["total"] for row in rows)
     completed_count = len(completed)
     earned_count = len(rewarded)
+    # Telegram rich messages collapse bare newlines; each visible line must be
+    # its own structural paragraph. The native HTML fallback converts these to
+    # newline-separated lines as well.
     summary = (
-        "<blockquote><b>YOUR SET JOURNEY</b>\n"
-        f"🏆 <b>Sets complete</b> · <code>{completed_count}/{len(rows)}</code>\n"
-        f"{rich_progress_bar(completed_count, len(rows), width=10)}\n"
-        f"📚 <b>Unique characters</b> · <code>{owned_count}/{catalog_count}</code>\n"
-        f"🏅 <b>Permanent badges</b> · <code>{earned_count}</code></blockquote>"
+        f"<p><b>Sets complete</b> · <code>{completed_count}/{len(rows)}</code></p>"
+        f"<p><b>Characters</b> · <code>{owned_count}/{catalog_count}</code>"
+        f"  ·  <b>Badges</b> · <code>{earned_count}</code></p>"
     )
 
     if not selected:
         if view == "progress":
-            listing = "<blockquote>Every tracked set is complete — amazing collecting! ✨</blockquote>"
+            listing = "<p>All tracked sets are complete. Nice work!</p>"
         else:
-            listing = "<blockquote>No completed sets here yet. Keep collecting and your closest goals will show up under <b>In progress</b>.</blockquote>"
+            listing = "<p>No completed sets yet. Check <b>In progress</b> for your next goal.</p>"
     else:
         cards = []
         for row in page_rows:
-            title = escape(str(row["anime"]))
+            raw_title = str(row["anime"])
+            title = escape(raw_title if len(raw_title) <= 80 else raw_title[:79] + "…")
             if row["complete"]:
-                marker = "🏅" if row["anime"] in rewarded else "✅"
-                state = "Complete"
+                state = "Badge earned" if row["anime"] in rewarded else "Complete"
             else:
-                marker = "🎯"
                 state = f"{row['percent']}%"
             cards.append(
-                f"<b>{title}</b> {marker} · <code>{row['owned']}/{row['total']}</code> · {state}\n"
-                f"{rich_progress_bar(row['owned'], row['total'], width=10)}"
+                f"<p><b>{title}</b></p>"
+                f"<p><code>{_set_progress_bar(row['owned'], row['total'])}</code>  "
+                f"<code>{row['owned']}/{row['total']}</code> · {state}</p>"
             )
-        listing = "\n\n".join(cards)
+        listing = "".join(cards)
 
-    page_label = f"<i>{view.title()} sets · page {page + 1}/{pages}</i>"
-    reward_note = (
-        f"<i>Collect every distinct character in an anime for a one-time "
-        f"+{SET_COMPLETE_REWARD:,} coin reward and permanent badge.</i>"
-    )
-    caption = rich_card(
-        "Collection Sets",
-        f"{summary}\n\n{listing}\n\n{page_label}\n{reward_note}",
-        "🏅",
-    )
+    view_label = {"progress": "In progress", "completed": "Completed", "all": "All sets"}[view]
+    page_label = f"<p><i>{view_label} · Page {page + 1}/{pages}</i></p>"
+    reward_note = f"<p>Complete a set: <b>+{SET_COMPLETE_REWARD:,} coins</b> and a permanent badge.</p>"
+    caption = rich_card("Collection Sets", f"{summary}{listing}{page_label}{reward_note}", "🏅")
     keyboard = _sets_keyboard(user_id, view, page, pages, counts)
     return caption, keyboard
 
@@ -239,7 +241,9 @@ async def sets_navigation_callback(client, query: CallbackQuery):
     try:
         caption, keyboard = await _build_sets_dashboard(user_id, view, page)
         lang = await get_effective_lang(query)
-        await edit_panel(message, premium_text(tr_panel(caption, lang)), reply_markup=keyboard)
+        updated = await edit_panel(message, premium_text(tr_panel(caption, lang)), reply_markup=keyboard)
+        if not updated:
+            return await query.answer("I couldn't refresh your sets right now. Try again shortly.", show_alert=True)
     except Exception:
         return await query.answer("I couldn't refresh your sets right now. Try again shortly.", show_alert=True)
     await query.answer()

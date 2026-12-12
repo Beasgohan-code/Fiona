@@ -35,6 +35,7 @@ from aoiwaifu import (
 from aoiwaifu.unit.aoi_lang import get_effective_lang, tr
 from aoiwaifu.unit.media_kind import media_kind
 from AoiMusic.utils.premium_emoji import pe
+from fiona_shared.replies import is_wizard_reply, same_chat_reply_id
 
 IMGBB_UPLOAD_URL = "https://api.imgbb.com/1/upload"
 logger = logging.getLogger(__name__)
@@ -862,19 +863,23 @@ async def ul_main(client, message):
         await reply_notice(message, "Could not open the upload wizard. Nothing was downloaded or published; please try again.")
 
 
-@ZYRO.on_message(filters.reply & (filters.text | filters.caption) & ~filters.service)
+def _is_upload_wizard_reply(_filter, _client, message):
+    return is_wizard_reply(message, _pending_uploads, {"name", "anime"}, _PENDING_UPLOAD_TTL)
+
+
+@ZYRO.on_message(filters.create(_is_upload_wizard_reply) & (filters.text | filters.caption) & ~filters.service)
 async def _capture_upload_wizard_value(client, message):
     try:
         user = getattr(message, "from_user", None)
-        reply = getattr(message, "reply_to_message", None)
         chat = getattr(message, "chat", None)
-        reply_id = getattr(reply, "id", None) if reply else None
+        reply_id = same_chat_reply_id(message)
         if user is None or chat is None or reply_id is None:
             return
         _prune_pending_uploads()
         token, pending = None, None
         for candidate_token, candidate in list(_pending_uploads.items()):
-            if candidate.get("step") in {"name", "anime"} and candidate.get("prompt_id") == reply_id:
+            if (candidate.get("step") in {"name", "anime"} and candidate.get("prompt_id") == reply_id
+                    and _upload_session_is_owned(candidate, int(user.id), int(chat.id))):
                 token, pending = candidate_token, candidate
                 break
         if pending is None:
