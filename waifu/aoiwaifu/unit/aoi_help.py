@@ -69,7 +69,8 @@ HELP_DATA = {
             "• `/pat`, `/highfive`, `/slap`, `/bonk`, `/kickk`, `/poke`, and `/wave` are lighthearted direct reactions\n"
             "• `/couple` shows today's playful pairing; reply to a member with `/couple` or use `/couple @username` to see your own match meter\n"
             "• `/mycouple` picks your playful partner from recently active members\n"
-            "• Some reactions use public images with a text fallback. Daily pairings reset when the bot restarts and depend on recently visible members. Compatibility is just for fun"
+            "• Anime images and GIFs: `/waifus`, `/neko`, `/shinobu`, `/megumin`, `/bully`, `/cry`, `/awoo`, `/lick`, `/smug`, `/yeet`, `/blush`, `/smile`, `/handhold`, `/nom`, `/bite`, `/glomp`, `/happy`, `/wink`, `/dance`, `/cringe`\n"
+            "• Reactions use a public image service; GIF availability varies. Daily pairings reset on restart and depend on recently visible members. Compatibility is just for fun"
         ),
     },
     "chatbot": {
@@ -109,7 +110,7 @@ HELP_DATA = {
             "Inspect a sticker or export a static sticker as a PNG:\n\n"
             "• Reply to a sticker with `/stickerid` to show its file IDs\n"
             "• `/stickerinfo` or `/stinfo` shows format, emoji, dimensions, and pack information\n"
-            "• `/getsticker` exports static stickers only; animated and video stickers remain inspectable but are not converted\n"
+            "• `/getsticker` exports static stickers as PNG; `/stickerfile` saves the original WebP, TGS, or WebM file (up to 2 MiB)\n"
             "• Sticker exports are temporary files and are deleted automatically after sending"
         ),
     },

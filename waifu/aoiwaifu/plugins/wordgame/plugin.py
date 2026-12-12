@@ -79,7 +79,7 @@ def _scramble_card(round_state: dict) -> str:
     body = "\n\n".join(
         (
             f"{pe('GRID')} <b>Unscramble</b> · <code>{round_state['scrambled'].upper()}</code>",
-            f"{pe('INFO')} <b>Clue</b> · {round_state['clue']}",
+            f"{pe('INFO')} <b>Clue</b> · {html.escape(str(round_state['clue']))}",
             f"{pe('TIMER_COOLDOWN')} <b>{WORDGAME_ROUND_SECONDS} seconds</b> · Send your answer as a normal message.",
         )
     )

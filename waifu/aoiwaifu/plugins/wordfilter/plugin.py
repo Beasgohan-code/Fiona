@@ -123,7 +123,8 @@ def _usage() -> str:
         "<code>/wordfilter add &lt;word or phrase&gt;</code> · add a literal rule\n"
         "<code>/wordfilter remove &lt;word or phrase&gt;</code> · remove one\n"
         "<code>/wordfilter list</code> · <code>/wordfilter clear</code>\n"
-        "<code>/wordfilter on</code> · <code>/wordfilter off</code> · <code>/wordfilter status</code>"
+        "<code>/wordfilter on</code> · <code>/wordfilter off</code> · <code>/wordfilter status</code>\n\n"
+        "<i>Rules match normalized literal words or phrases; group admins are exempt.</i>"
     )
 
 

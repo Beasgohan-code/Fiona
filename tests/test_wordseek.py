@@ -305,6 +305,32 @@ class WordSeekHandlerTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(module._CHAT_LOCKS), module._LOCK_STRIPES)
             self.assertIs(module._lock_for(-10042), module._lock_for(-10042))
 
+    async def test_board_shows_legend_progress_and_recent_guesses_without_answer_leak(self):
+        with _load_handler() as (module, _fake_app, _store):
+            game = {"word": "apple", "length": 5, "level": 2, "guesses": [], "hints": set(), "status": "active"}
+            card = module._game_card(game)
+            self.assertIn("0/30", card)
+            self.assertIn("Right spot", card)
+            self.assertIn("Wrong spot", card)
+            self.assertNotIn("APPLE", card)
+            game["guesses"] = ["grape"] * 12
+            game["hints"] = {0}
+            card = module._game_card(game)
+            self.assertIn("12/30", card)
+            self.assertIn("<code>03</code>", card)
+            self.assertNotIn("<code>02</code>", card)
+            self.assertIn("latest 10 guesses", card)
+            self.assertIn("#1 <b>A</b>", card)
+            self.assertNotIn("APPLE", card)
+            game["status"] = "solved"
+            self.assertIn("Solved", module._game_card(game))
+
+    async def test_score_card_escapes_player_names(self):
+        with _load_handler() as (module, _fake_app, _store):
+            card = module._scores_card([{"name": "A < B", "points": 25}], "Weekly")
+            self.assertIn("A &lt; B", card)
+            self.assertIn("Top players", card)
+
     async def test_single_command_starts_and_scores_a_shared_word_puzzle(self):
         with _load_handler() as (module, fake_app, store):
             self.assertEqual(len(module.wordseek_command.handlers), 1)

@@ -78,7 +78,7 @@ async def karma_command(client, message: Message) -> None:
         return
     await reply_panel(
         message,
-        rich_card("Group karma", f"{user_mention(target)} has <code>{score:+d}</code> karma in this group.", "📊"),
+        rich_card("Group karma", f"{user_mention(target)} has <code>{score:+d}</code> karma in this group.\n\n<i>Reply to a member with +1 or -1 to vote. Your latest vote replaces your previous vote for them.</i>", "📊"),
     )
 
 

@@ -64,7 +64,7 @@ def _name(user) -> str:
 
 
 def _trivia_card(question: str, footer: str = "") -> str:
-    body = f"<blockquote><b>{html.escape(question)}</b></blockquote>\n\nTap an answer within {TRIVIA_ROUND_SECONDS} seconds."
+    body = f"<blockquote><b>{html.escape(question)}</b></blockquote>\n\nOnly the player who started this round can answer. Tap an option within {TRIVIA_ROUND_SECONDS} seconds."
     if footer:
         body += f"\n\n{footer}"
     return rich_card(sans_bold("TRIVIA"), body, "🧠")

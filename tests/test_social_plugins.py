@@ -215,6 +215,10 @@ def _plugin_environment(path: Path, *, chatbot=False):
         return await message.reply_photo(photo=photo, caption=caption, **kwargs)
 
     rich_ui.reply_photo_panel = reply_photo_panel
+    async def reply_media_panel(message, media, caption):
+        return await message.reply_animation(animation=media, caption=caption)
+
+    rich_ui.reply_media_panel = reply_media_panel
     rich_ui.edit_panel = lambda message, text, reply_markup=None: message.edit_text(text, reply_markup=reply_markup)
     rich_ui.rich_card = lambda title, body, emoji=None: f"{title}\n{body}"
     rich_ui.rich_showcase_panel = lambda title, body, emoji=None: f"<h4>{emoji or ''} {title}</h4>\n{body}"
@@ -237,7 +241,7 @@ def _plugin_environment(path: Path, *, chatbot=False):
         "aoiwaifu.unit.rich_ui": rich_ui,
         "cachetools": cachetools,
     }
-    if chatbot:
+    if chatbot or path == FUN_PATH:
         httpx = types.ModuleType("httpx")
         httpx.AsyncClient = _FakeHTTPClient
         httpx.Timeout = lambda *_args, **_kwargs: object()
@@ -257,10 +261,101 @@ def _plugin_environment(path: Path, *, chatbot=False):
         else:
             spec = importlib.util.spec_from_file_location(module.__name__, path)
             spec.loader.exec_module(module)
+            module._real_reaction_media = module._reaction_media
+            async def no_media(_category):
+                return None
+            module._reaction_media = no_media
             yield module, database
 
 
 class FunPluginTests(unittest.IsolatedAsyncioTestCase):
+    async def test_gif_reaction_and_consent_acceptance_send_media(self):
+        with _plugin_environment(FUN_PATH) as (module, _database):
+            calls = []
+            async def media(category):
+                calls.append(category)
+                return "https://i.waifu.pics/example.gif"
+            module._reaction_media = media
+            target = types.SimpleNamespace(id=2, first_name="Target", is_bot=False)
+            message = _FakeMessage(command=["hug"], reply_to=types.SimpleNamespace(from_user=target))
+            sent = []
+            async def animation(**kwargs):
+                sent.append(kwargs)
+            message.reply_animation = animation
+            await module.social_request_command(object(), message)
+            self.assertEqual(calls, [])
+            button = message.reply_markup.inline_keyboard[0][0]
+            await module.social_request_callback(None, _FakeQuery(message, button.callback_data, user_id=2))
+            self.assertEqual(calls, ["hug"])
+            self.assertEqual(sent[0]["animation"], "https://i.waifu.pics/example.gif")
+            self.assertIn("accepted the hug", sent[0]["caption"])
+
+    async def test_direct_gif_and_declined_request_never_fetches(self):
+        with _plugin_environment(FUN_PATH) as (module, _database):
+            calls = []
+            async def media(category):
+                calls.append(category)
+                return "https://i.waifu.pics/test.gif"
+            module._reaction_media = media
+            target = types.SimpleNamespace(id=2, first_name="Target", is_bot=False)
+            message = _FakeMessage(command=["kiss"], reply_to=types.SimpleNamespace(from_user=target))
+            await module.social_request_command(object(), message)
+            decline = message.reply_markup.inline_keyboard[0][1]
+            await module.social_request_callback(None, _FakeQuery(message, decline.callback_data, user_id=2))
+            self.assertEqual(calls, [])
+            reaction = _FakeMessage(command=["kickk"], reply_id=666)
+            sent = []
+            async def animation(**kwargs):
+                sent.append(kwargs)
+            reaction.reply_animation = animation
+            client = _FakeChatClient(types.SimpleNamespace(from_user=target, empty=False))
+            await module.direct_reaction_command(client, reaction)
+            self.assertEqual(calls, ["kick"])
+            self.assertIn("playfully kicked", sent[0]["caption"])
+
+    async def test_image_category_and_provider_fallback(self):
+        with _plugin_environment(FUN_PATH) as (module, _database):
+            message = _FakeMessage(command=["dance"])
+            await module.fun_image_command(None, message)
+            self.assertIn("unavailable", message.replies[-1][0])
+            sent = []
+            async def media(category):
+                self.assertEqual(category, "waifu")
+                return "https://i.waifu.pics/test.gif"
+            async def animation(**kwargs):
+                sent.append(kwargs)
+            module._reaction_media = media
+            message = _FakeMessage(command=["waifus"])
+            message.reply_animation = animation
+            await module.fun_image_command(None, message)
+            self.assertEqual(sent[0]["animation"], "https://i.waifu.pics/test.gif")
+
+    async def test_provider_rejects_untrusted_media_urls(self):
+        with _plugin_environment(FUN_PATH) as (module, _database):
+            class Response:
+                def raise_for_status(self):
+                    pass
+                def json(self):
+                    return {"url": self.url}
+            response = Response()
+            class Client:
+                def __init__(self, **kwargs):
+                    self.kwargs = kwargs
+                async def __aenter__(self):
+                    return self
+                async def __aexit__(self, *args):
+                    pass
+                async def get(self, url):
+                    self.url = url
+                    return response
+            with patch.object(module.httpx, "AsyncClient", Client):
+                response.url = "https://i.waifu.pics/example.gif"
+                self.assertEqual(await module._real_reaction_media("hug"), response.url)
+                for bad in ("http://i.waifu.pics/a.gif", "https://evil.example/a.gif", "https://i.waifu.pics/a.gif?x=1"):
+                    response.url = bad
+                    self.assertIsNone(await module._real_reaction_media("hug"))
+                self.assertIsNone(await module._real_reaction_media("../nsfw"))
+
     async def test_hug_requires_recipient_acceptance_and_rejects_other_users(self):
         with _plugin_environment(FUN_PATH) as (module, _database):
             target = types.SimpleNamespace(id=2, first_name="Target", is_bot=False)
@@ -396,6 +491,7 @@ class FunPluginTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(original, message.replies[-1][0])
             pair = module._pick_couple(-1001, [(1, "One"), (2, "Two")])
             self.assertEqual(pair, module._pick_couple(-1001, [(1, "One"), (3, "Three")]))
+            self.assertEqual(pair, module._pick_couple(-1001, []))
             await module.shutdown()
             self.assertFalse(module._PERSONAL_COUPLES)
 

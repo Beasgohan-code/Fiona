@@ -351,6 +351,26 @@ class StickerPluginTests(unittest.IsolatedAsyncioTestCase):
         await module.get_sticker_command(_FakeStickerClient(), message)
         self.assertIn("static stickers only", message.replies[-1][0])
 
+    async def test_original_export_supports_all_sticker_formats_and_cleans_up(self):
+        module = self._load()
+        for animated, video, extension in ((False, False, "webp"), (True, False, "tgs"), (False, True, "webm")):
+            sticker = types.SimpleNamespace(file_id="file-id", is_animated=animated, is_video=video)
+            message = _FakeMessage(command=["stickerfile"], reply=types.SimpleNamespace(sticker=sticker))
+            client = _FakeStickerClient()
+            await module.sticker_file_command(client, message)
+            self.assertEqual(client.documents[0]["file_name"], f"sticker.{extension}")
+            self.assertEqual(client.documents[0]["sent_bytes"], b"fake-webp")
+            self.assertFalse(Path(client.documents[0]["document"]).exists())
+
+    async def test_original_export_rejects_oversized_metadata_before_downloading(self):
+        module = self._load()
+        sticker = types.SimpleNamespace(file_id="file-id", is_video=True, file_size=3 * 1024 * 1024)
+        message = _FakeMessage(command=["stickerfile"], reply=types.SimpleNamespace(sticker=sticker))
+        client = _FakeStickerClient()
+        await module.sticker_file_command(client, message)
+        self.assertEqual(client.download_calls, [])
+        self.assertIn("2 MiB", message.replies[-1][0])
+
     async def test_oversized_static_images_are_rejected_before_conversion(self):
         module = self._load()
         sticker = types.SimpleNamespace(

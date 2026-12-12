@@ -12,7 +12,7 @@ from pyrogram import Client, filters
 from pyrogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from aoiwaifu import OWNER_ID
-from aoiwaifu.unit.rich_ui import reply_panel, rich_card, rich_table, sans_bold, user_mention
+from aoiwaifu.unit.rich_ui import reply_panel, rich_card, rich_table, user_mention
 from aoiwaifu.unit.word_game_logic import (
     WORDSEEK_ANSWER_BANKS,
     WORDSEEK_MAX_GUESSES,
@@ -252,28 +252,39 @@ def _usage() -> str:
 
 
 def _game_card(game: dict, footer: str | None = None) -> str:
+    """Render a compact board without exposing the answer during play."""
     length = int(game["length"])
     level = int(game["level"])
     guesses = game["guesses"]
+    status = game.get("status", "active")
+    status_label = {"active": "In play", "solved": "Solved", "ended": "Ended"}.get(status, "Finished")
+    remaining = max(0, WORDSEEK_MAX_GUESSES - len(guesses))
+    visible = guesses[-10:]
+    colors = {"correct": "🟩", "present": "🟨", "absent": "🟥"}
     rows = []
-    for guess in guesses:
+    for number, guess in enumerate(visible, start=len(guesses) - len(visible) + 1):
         marks = wordseek_feedback(guess, game["word"])
-        colors = {"correct": "🟩", "present": "🟨", "absent": "🟥"}
-        rows.append(f"{' '.join(colors[mark] for mark in marks)}  <code>{guess.upper()}</code>")
-    board = "\n".join(rows) if rows else "<i>No guesses yet.</i>"
+        rows.append(f"<code>{number:02d}</code>  {''.join(colors[mark] for mark in marks)}  <code>{html.escape(guess.upper())}</code>")
+    board = "\n".join(rows) if rows else "<i>Your board is empty — send a word to begin.</i>"
     body = (
-        f"<b>{length}-letter mode · Level {level} · "
-        f"{len(guesses)}/{WORDSEEK_MAX_GUESSES} guesses</b>\n\n{board}"
+        f"<blockquote><b>{length}-letter mode</b>  ·  Level <b>{level}</b>  ·  {status_label}\n"
+        f"<b>Guesses</b>  {len(guesses)}/{WORDSEEK_MAX_GUESSES}  ·  <b>Remaining</b>  {remaining}</blockquote>\n"
+        f"<b>Guess board</b>\n{board}"
     )
+    if len(guesses) > len(visible):
+        body += f"\n<i>Showing the latest {len(visible)} guesses.</i>"
+    body += "\n\n🟩 Right spot  ·  🟨 Wrong spot  ·  🟥 Not used"
     if game.get("hints"):
         hints = " · ".join(
-            f"position {index + 1}: <b>{game['word'][index].upper()}</b>"
+            f"#{index + 1} <b>{html.escape(game['word'][index].upper())}</b>"
             for index in sorted(game["hints"])
         )
-        body += f"\n\n💡 Hints: {hints} <i>(−5 points each)</i>"
+        body += f"\n\n💡 <b>Clues</b>  {hints} <i>(−5 points each)</i>"
     if footer:
         body += f"\n\n{footer}"
-    return rich_card(sans_bold("WORDSEEK"), body, "🔍")
+    elif status == "active":
+        body += "\n\n<i>Send a word to guess · /wordseek hint for a clue</i>"
+    return rich_card("WordSeek", body, "🔍")
 
 
 def _local_user_score(chat_id: int, user_id: int, length: int | None = None) -> int:
@@ -313,7 +324,7 @@ def _scores_card(scores: list[dict], title: str) -> str:
         ]
         for rank, score in enumerate(scores[:10], 1)
     ]
-    return rich_card(sans_bold(title), rich_table(("Rank", "Player", "Points"), rows), "🏆")
+    return rich_card(title, "<b>Top players</b>\n" + rich_table(("Rank", "Player", "Points"), rows), "🏆")
 
 
 def _local_scores(
@@ -569,8 +580,9 @@ async def wordseek_command(client: Client, message: Message):
                 message,
                 rich_card(
                     "WordSeek hint",
-                    f"Letter <b>{game['word'][index].upper()}</b> is at position <b>{index + 1}</b>. "
-                    "Each hint reduces your score by 5 points.",
+                    f"<blockquote><b>Position {index + 1}</b>  ·  <code>{game['word'][index].upper()}</code></blockquote>\n"
+                    "💡 Each hint reduces your score by <b>5 points</b>.\n"
+                    "<i>Send your next guess whenever you’re ready.</i>",
                     "💡",
                 ),
             )

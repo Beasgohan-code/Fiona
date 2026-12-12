@@ -1,4 +1,4 @@
-"""Sticker inspection and safe static-sticker export utilities."""
+"""Sticker inspection, original-file export and safe static PNG conversion."""
 from __future__ import annotations
 
 import html
@@ -55,7 +55,7 @@ async def _need_sticker(client, message: Message):
     if sticker is None:
         await reply_panel(
             message,
-            rich_card("Sticker tools", "Reply to a sticker with <code>/stickerinfo</code>, <code>/stickerid</code>, or <code>/getsticker</code>.", "🎨"),
+            rich_card("Sticker tools", "Reply to a sticker with <code>/stickerinfo</code>, <code>/stickerid</code>, <code>/getsticker</code>, or <code>/stickerfile</code>.", "🎨"),
         )
     return sticker
 
@@ -109,10 +109,12 @@ async def get_sticker_command(client, message: Message) -> None:
     if getattr(sticker, "is_animated", False) or getattr(sticker, "is_video", False):
         return await reply_panel(
             message,
-            rich_card("Sticker export", "PNG export supports static stickers only. Use <code>/stickerinfo</code> to inspect animated or video stickers.", "⚠️"),
+            rich_card("Sticker export", "PNG export supports static stickers only. Use <code>/stickerfile</code> to save the original animated or video file.", "⚠️"),
         )
 
     try:
+        if int(getattr(sticker, "file_size", 0) or 0) > _MAX_DOWNLOAD_BYTES:
+            raise ValueError("Sticker file exceeds the 2 MiB export limit")
         with TemporaryDirectory(prefix="fiona-sticker-") as temp_dir:
             workspace = Path(temp_dir).resolve()
             source_hint = workspace / "source.webp"
@@ -156,6 +158,37 @@ async def get_sticker_command(client, message: Message) -> None:
             message,
             rich_card("Sticker export", "I couldn't export that sticker. Try a static sticker and check that the bot can download files.", "⚠️"),
         )
+
+
+@Client.on_message(filters.command(["stickerfile"]) & (filters.group | filters.private))
+async def sticker_file_command(client, message: Message) -> None:
+    """Return the original sticker bytes, including TGS and WebM animations."""
+    sticker = await _need_sticker(client, message)
+    if sticker is None:
+        return
+    extension = "webm" if getattr(sticker, "is_video", False) else (
+        "tgs" if getattr(sticker, "is_animated", False) else "webp"
+    )
+    try:
+        if int(getattr(sticker, "file_size", 0) or 0) > _MAX_DOWNLOAD_BYTES:
+            raise ValueError("Sticker file exceeds the 2 MiB export limit")
+        with TemporaryDirectory(prefix="fiona-sticker-") as temp_dir:
+            workspace = Path(temp_dir).resolve()
+            name = f"sticker.{extension}"
+            downloaded = await client.download_media(str(sticker.file_id), file_name=str(workspace / name))
+            if not downloaded:
+                raise ValueError("Telegram did not return a local sticker file")
+            source = Path(downloaded).resolve(strict=True)
+            if workspace not in source.parents or not source.is_file() or source.stat().st_size > _MAX_DOWNLOAD_BYTES:
+                raise ValueError("Invalid sticker download")
+            await client.send_document(
+                chat_id=message.chat.id, document=str(source), file_name=name,
+                caption=f"<b>Original sticker</b> · <code>{extension.upper()}</code>\n<i>Original file, not a conversion.</i>",
+                parse_mode="html", reply_to_message_id=getattr(message, "id", None),
+            )
+    except Exception as exc:
+        logger.warning("Sticker original export failed (%s)", type(exc).__name__)
+        await reply_panel(message, rich_card("Sticker export", "I couldn't download that sticker. Files must be at most 2 MiB.", "⚠️"))
 
 
 async def shutdown(_client=None) -> None:

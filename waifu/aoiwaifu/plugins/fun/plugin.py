@@ -8,6 +8,9 @@ import secrets
 import time
 from collections import OrderedDict
 from datetime import datetime, timezone
+from urllib.parse import urlsplit
+
+import httpx
 
 from cachetools import TTLCache
 from pyrogram import Client, filters
@@ -18,6 +21,7 @@ from aoiwaifu.unit.rich_ui import (
     premium_button,
     reply_panel,
     reply_photo_panel,
+    reply_media_panel,
     rich_card,
     rich_progress_bar,
     rich_showcase_panel,
@@ -44,6 +48,51 @@ _REACTION_IMAGES = {
     "pat": ("https://telegra.ph/file/c7bdefb24ec556e62313b.jpg", "https://telegra.ph/file/115aabb36802273b61452.jpg"),
     "slap": ("https://telegra.ph/file/b36d571ffa6429dbca442.jpg", "https://telegra.ph/file/2429404d2fc99bb806916.jpg"),
 }
+# Nobara's SFW category commands. /kill and /waifu already belong to Fiona.
+_IMAGE_CATEGORIES = {
+    "waifus": "waifu", "neko": "neko", "shinobu": "shinobu", "megumin": "megumin",
+    "bully": "bully", "cry": "cry", "awoo": "awoo", "lick": "lick", "smug": "smug",
+    "yeet": "yeet", "blush": "blush", "smile": "smile", "handhold": "handhold",
+    "nom": "nom", "bite": "bite", "glomp": "glomp", "happy": "happy",
+    "wink": "wink", "dance": "dance", "cringe": "cringe",
+}
+_ACTION_CATEGORIES = {"hug": "hug", "kiss": "kiss", "cuddle": "cuddle", "pat": "pat",
+                      "slap": "slap", "kickk": "kick", "highfive": "highfive",
+                      "bonk": "bonk", "poke": "poke", "wave": "wave"}
+
+
+async def _reaction_media(category: str) -> str | None:
+    """Get a public SFW GIF or image without sending chat/user data to the provider."""
+    if category not in set(_IMAGE_CATEGORIES.values()) | set(_ACTION_CATEGORIES.values()):
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=5.0, follow_redirects=False) as client:
+            response = await client.get(f"https://api.waifu.pics/sfw/{category}")
+            response.raise_for_status()
+            url = response.json().get("url")
+        if not isinstance(url, str) or len(url) > 512:
+            return None
+        parts = urlsplit(url)
+        if (parts.scheme != "https" or parts.hostname != "i.waifu.pics" or parts.port is not None
+                or parts.username is not None or parts.password is not None or parts.query or parts.fragment
+                or not parts.path.lower().endswith((".gif", ".jpg", ".jpeg", ".png", ".webp"))):
+            return None
+        return url
+    except Exception:
+        return None
+
+
+async def _send_reaction_media(message, category: str, caption: str) -> bool:
+    media = await _reaction_media(category)
+    if not media:
+        return False
+    try:
+        await reply_media_panel(message, media, caption)
+        return True
+    except Exception:
+        return False
+
+
 _MAX_RECENT_MEMBERS = 200
 _MAX_TRACKED_CHATS = 1500
 _MEMBER_ACTIVE_SECONDS = 7 * 24 * 60 * 60
@@ -94,14 +143,14 @@ def _compatibility_score(chat_id: int, first_id: int, second_id: int, date_key: 
 
 
 def _pick_couple(chat_id: int, members: list[tuple[int, str]]) -> tuple[int, int, str, str, int] | None:
-    if len(members) < 2:
-        return None
     date_key = datetime.now(timezone.utc).date().isoformat()
     cache_key = (int(chat_id), date_key)
     cached = _COUPLE_OF_DAY.get(cache_key)
     member_by_id = {int(uid): str(name) for uid, name in members}
     if cached:
         return cached
+    if len(member_by_id) < 2:
+        return None
     seed = hashlib.sha256(f"{chat_id}:{date_key}".encode("utf-8")).digest()
     ordered = sorted(member_by_id.items())
     first_index = int.from_bytes(seed[:8], "big") % len(ordered)
@@ -294,6 +343,8 @@ async def social_request_callback(_client, query: CallbackQuery) -> None:
     except Exception:
         pass
     await query.answer("Invitation withdrawn." if decision == "cancel" else ("Accepted 💛" if accepted else "No problem."))
+    if accepted:
+        await _send_reaction_media(query.message, _ACTION_CATEGORIES[request["action"]], _request_result_card(request, True))
 
 
 @Client.on_message(filters.command(["pat", "highfive", "slap", "bonk", "kickk", "poke", "wave"]) & filters.group)
@@ -318,6 +369,8 @@ async def direct_reaction_command(client, message: Message) -> None:
         "<aside>A lighthearted group reaction — keep it friendly.</aside>"
     )
     card = rich_showcase_panel(f"{action.title()} moment", body, emoji)
+    if await _send_reaction_media(message, _ACTION_CATEGORIES[action], card):
+        return
     images = _REACTION_IMAGES.get(action)
     if images:
         try:
@@ -326,6 +379,21 @@ async def direct_reaction_command(client, message: Message) -> None:
             # An external host or Telegram can reject an image; the action still works.
             pass
     await reply_panel(message, card)
+
+
+@Client.on_message(filters.command([
+    "waifus", "neko", "shinobu", "megumin", "bully", "cry", "awoo", "lick", "smug",
+    "yeet", "blush", "smile", "handhold", "nom", "bite", "glomp", "happy", "wink", "dance", "cringe",
+]))
+async def fun_image_command(_client, message: Message) -> None:
+    """Nobara-style SFW image and GIF categories in private chats or groups."""
+    action = (getattr(message, "command", None) or [""])[0].lower()
+    category = _IMAGE_CATEGORIES.get(action)
+    if not category:
+        return
+    card = rich_showcase_panel(f"{action.title()} moment", "<i>A little anime reaction for you.</i>", "✨")
+    if not await _send_reaction_media(message, category, card):
+        await reply_panel(message, rich_card("Fun reactions", "The image service is unavailable right now. Please try again later.", "⚠️"))
 
 
 def _couple_card(pair: tuple[int, int, str, str, int], *, daily: bool) -> str:

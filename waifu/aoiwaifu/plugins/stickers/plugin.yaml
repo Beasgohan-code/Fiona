@@ -1,7 +1,7 @@
 name: stickers
-version: 1.0.0
+version: 1.1.0
 author: Fiona
-description: Inspect sticker metadata and safely export static stickers as PNG documents
+description: Inspect stickers, export original files, and convert static stickers to PNG
 entry: plugin.py
 enabled_by_default: true
 tags: [stickers, tools, media]
@@ -15,3 +15,5 @@ commands:
     description: Alias for /stickerinfo
   - name: getsticker
     description: Export a static sticker as a PNG document
+  - name: stickerfile
+    description: Save the original static, animated, or video sticker file

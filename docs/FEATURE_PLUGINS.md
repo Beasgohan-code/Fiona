@@ -44,7 +44,7 @@ This is a feature adaptation, not a wholesale replacement of the three upstream 
 | `arcade` | Timed trivia, coin-flip and Telegram-dice wagers, and coin leaderboard |
 | `karma` | Group-scoped member karma, replaceable votes, and leaderboard |
 | `wordfilter` | Up to 100 per-group literal terms/phrases, normalized safely, admin-configurable and reversible |
-| `stickers` | Sticker metadata, pack links, file IDs, and safe static-sticker PNG export |
+| `stickers` | Sticker metadata, pack links, file IDs, original WebP/TGS/WebM files, and static-sticker PNG export |
 | `fun` | Consent-first `/hug`, `/kiss`, and `/cuddle` invitation cards with recipient-only accept/pass buttons; `/pat`, `/highfive`, `/slap`, `/bonk`, and `/couple` match cards (reply to a member for a personal pairing) |
 | `chatbot` | Stateless one-shot questions and optional group mention/reply assistance; per-group opt-in checks use a short fail-closed cache, and `/ask` can use one explicitly replied-to text message |
 
@@ -67,4 +67,6 @@ Set `CHATBOT_API_URL` in the bot environment to an OpenAI-compatible chat-comple
 The manager accepts only reviewed, in-tree Python modules. Manifest metadata is descriptive and is not treated as a sandbox for arbitrary code.
 Fun reactions include `/kickk` and `/mycouple`: the latter picks a playful daily partner from recently active members. Pairings and member observations are bounded in-memory data and reset on restart; group privacy settings limit which members the bot sees. `/waifu` remains the existing collection command.
 
-Fun's `/pat` and `/slap` use public reaction-image links from Nobara with Fiona's modern captions; if the image send fails, the text card is still sent. Other reactions, and consent invitations, use text cards. `/poke` and `/wave` are additional friendly reactions. Hug, kiss and cuddle remain recipient-controlled invitations. External image links may stop working or be unavailable to Telegram.
+Fun reactions use modern captions; `/pat` and `/slap` can fall back to public image links from Nobara, then to text. Consent invitations use text cards. `/poke` and `/wave` are additional friendly reactions. Hug, kiss and cuddle remain recipient-controlled invitations. External image links may stop working or be unavailable to Telegram.
+
+Fun also supports Nobara-style SFW anime image categories, such as `/waifus`, `/neko`, and `/dance`. Reactions request a random image or GIF from `api.waifu.pics`; the provider receives the category and server IP, not Telegram user or chat details. Media availability and format depend on the provider, and reactions fall back to a text card if it is unavailable. Hug, kiss, and cuddle only fetch their reaction after acceptance. Fiona keeps its existing `/kill` and `/waifu` commands; Nobara's explicit `/sex` command is not included.

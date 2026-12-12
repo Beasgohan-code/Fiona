@@ -254,7 +254,7 @@ async def chatbot_settings_command(client, message: Message) -> None:
         message,
         rich_card(
             "Chatbot status",
-            f"Group setting: <code>{state}</code> · provider: <code>{'configured' if _configured() else 'not configured'}</code>. Use <code>/ask &lt;question&gt;</code> for a one-shot question.",
+            f"Group setting: <code>{state}</code> · provider: <code>{'configured' if _configured() else 'not configured'}</code>. Use <code>/ask &lt;question&gt;</code> for a one-shot question when enabled. Only the current message is sent to the provider.",
             "🤖",
         ),
     )
