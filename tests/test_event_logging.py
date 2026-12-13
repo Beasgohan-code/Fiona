@@ -61,7 +61,7 @@ class EventLoggerTests(unittest.TestCase):
         asyncio.run(run_checks())
 
     def test_lifecycle_and_first_user_start_events_are_wired(self):
-        merged = (ROOT / "merged.py").read_text(encoding="utf-8")
+        merged = (ROOT / "fiona_shared" / "runtime.py").read_text(encoding="utf-8")
         music_start = (ROOT / "music/AoiMusic/plugins/bot/start.py").read_text(encoding="utf-8")
         self.assertIn("Nyxa started", merged)
         self.assertIn("Nyxa stopping", merged)
@@ -73,7 +73,7 @@ class EventLoggerTests(unittest.TestCase):
         waifu_handler = (ROOT / "waifu/aoiwaifu/modules/joinlog.py").read_text(encoding="utf-8")
         self.assertIn("Nyxa added to a group", music_handler)
         self.assertIn("Nyxa left a group", music_handler)
-        merged = (ROOT / "merged.py").read_text(encoding="utf-8")
+        merged = (ROOT / "fiona_shared" / "runtime.py").read_text(encoding="utf-8")
         self.assertIn("[aoiwaifu.GLOG, config.LOGGER_ID]", merged)
         self.assertIn("GLOG", music_handler)
         self.assertIn("LOGGER_ID", music_handler)

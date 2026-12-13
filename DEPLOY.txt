@@ -29,6 +29,21 @@ STOP / UPDATE
 - Stop:  docker compose down
 - Update: docker compose up --build -d
 
+MANUAL INSTALL (NO DOCKER)
+--------------------------
+Use Python 3.11.5 or newer and install ffmpeg on the host. From the repository
+root, create a .env file from .env.example and fill in the private credentials.
+Then use the same Python interpreter to install and start:
+
+   python3 -m pip install --require-hashes -r requirements.txt
+   python3 launcher.py
+
+The owner can use /musiccontrol off to stop voice playback and disconnect the
+assistant, and /musiccontrol on to enable it. Other bot features stay online.
+Disabling music may reduce some resource use, but does not stop Render instance
+hours, and the Python music dependencies are still installed and imported.
+The music switch has not been verified on a live Telegram voice chat.
+
 RENDER
 ------
 A Render Blueprint is included in render.yaml. Create a Blueprint from this

@@ -442,7 +442,7 @@ class KeepAliveTests(unittest.TestCase):
 
         root = Path(__file__).resolve().parents[1]
         implementation = root / "music/AoiMusic/core/keep_alive.py"
-        merged = (root / "merged.py").read_text(encoding="utf-8")
+        merged = (root / "fiona_shared" / "runtime.py").read_text(encoding="utf-8")
         self.assertTrue(implementation.is_file())
         self.assertIn("AoiMusic.core.keep_alive", merged)
         self.assertNotIn("from keep_alive import", merged)

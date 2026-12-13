@@ -400,7 +400,10 @@ async def stream(
     forceplay: Union[bool, str] = None,
 ):
     lock = _stream_locks.setdefault(chat_id, asyncio.Lock())
-    async with lock:
+    from fiona_shared.music_control import music_control
+    async with lock, music_control.playback() as allowed:
+        if not allowed:
+            raise AssistantErr("Music is currently disabled by the bot owner.")
         try:
             return await _stream(_, mystic, user_id, result, chat_id, user_name,
                                  original_chat_id, video, streamtype, spotify, forceplay)

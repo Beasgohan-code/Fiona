@@ -20,7 +20,7 @@ try:
 except Exception:  # unit-test job installs nothing — skip extraction pins there
     HAVE_PYROGRAM = False
 
-import merged
+from fiona_shared import runtime as merged
 
 
 @unittest.skipUnless(HAVE_PYROGRAM, "pyrogram not installed in this environment")

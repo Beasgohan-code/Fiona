@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 MUSIC_ROOT = ROOT / "music"
 WAIFU_ROOT = ROOT / "waifu"
 
@@ -235,12 +235,13 @@ async def _set_unified_menu(app) -> None:
 async def _health_heartbeat(bot_client, assistant_client) -> None:
     """Publish event-loop heartbeats together with Telegram connection health."""
     from AoiMusic.core.keep_alive import beat
+    from fiona_shared.music_control import music_control
 
     while True:
         beat(
             {
                 "telegram_bot": bool(getattr(bot_client, "is_connected", False)),
-                "assistant_session": bool(getattr(assistant_client, "is_connected", False)),
+                "assistant_session": (not music_control.enabled or bool(getattr(assistant_client, "is_connected", False))),
             }
         )
         await asyncio.sleep(30)
@@ -312,12 +313,10 @@ async def run() -> None:
     )
     from aoiwaifu.unit.event_logger import send_event_logs
     from aoiwaifu.unit.plugin_manager import plugin_manager
+    from fiona_shared.music_control import music_control
     from fiona_shared.reply_dispatch import install_reply_dispatch_recovery
     from pyrogram.handlers import EditedMessageHandler, MessageHandler
     from pyrogram.types import Message
-
-    if not config.STRING_SESSIONS:
-        raise RuntimeError("Music voice playback requires at least one STRING_SESSIONS assistant session.")
 
     _attach_waifu_to_music_client(app, aoiwaifu)
     install_reply_dispatch_recovery(app, Message, MessageHandler, EditedMessageHandler)
@@ -331,7 +330,6 @@ async def run() -> None:
     ptb = aoiwaifu.application
     await _start_ptb(ptb)
     client_started = False
-    userbot_started = False
     trim_task = None
     health_server = None
     heartbeat_task = None
@@ -578,13 +576,35 @@ async def run() -> None:
         except Exception as exc:
             LOGGER("Nyxa").warning("waifu_help failed to import (%s); continuing without it.", type(exc).__name__)
 
-        await userbot.start()
-        userbot_started = True
-        await AoiCall.start()
+        async def start_music():
+            if not userbot.clients:
+                raise RuntimeError("Music requires at least one assistant session.")
+            from AoiMusic.core.userbot import assistants, assistantids
+            assistants.clear()
+            assistantids.clear()
+            await userbot.start()
+            if not all(getattr(client, "is_connected", False) for client in userbot.clients):
+                raise RuntimeError("One or more music assistants failed to connect.")
+            await AoiCall.start()
+
+        async def stop_music():
+            from AoiMusic.core.userbot import assistants, assistantids
+            try:
+                await AoiCall.stop()
+            finally:
+                await userbot.stop()
+                assistants.clear()
+                assistantids.clear()
+
+        music_control.configure(start_music, stop_music, aoiwaifu.db["runtime_settings"])
+        try:
+            await music_control.initialize()
+        except Exception as exc:
+            LOGGER("Nyxa").error("Music could not start (%s); other bot features remain online.", type(exc).__name__)
         beat(
             {
                 "telegram_bot": bool(getattr(app, "is_connected", False)),
-                "assistant_session": bool(getattr(userbot, "is_connected", False)),
+                "assistant_session": (not music_control.enabled or bool(getattr(userbot, "is_connected", False))),
             }
         )
         heartbeat_task = asyncio.create_task(
@@ -597,12 +617,13 @@ async def run() -> None:
 
         set_ready(True)
         service_ready = True
-        LOGGER("Nyxa").info("Nyxa is online: music, group tools, and character collection share one bot.")
+        LOGGER("Nyxa").info("Nyxa is online; music is %s.", "on" if music_control.enabled else "off")
         await send_event_logs(
             app,
             [aoiwaifu.GLOG, config.LOGGER_ID],
             "<b>🟢 Nyxa started</b>\n"
-            "Music, group management, and Waifu features are online.\n"
+            "Group management and Waifu features are online.\n"
+            f"<b>Music:</b> {'on' if music_control.enabled else 'off'}\n"
             f"<b>Time (UTC):</b> {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')}",
             logger_name="Nyxa.Lifecycle",
         )
@@ -673,8 +694,7 @@ async def run() -> None:
                 "built-in feature plugins", plugin_manager.unload_all, timeout=45
             )
         await shutdown_step("voice calls", AoiCall.stop, timeout=25)
-        if userbot_started:
-            await shutdown_step("assistant sessions", userbot.stop, timeout=20)
+        await shutdown_step("assistant sessions", userbot.stop, timeout=20)
         if client_started:
             await shutdown_step("Telegram bot client", app.stop, timeout=20)
         if ptb.running:

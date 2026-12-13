@@ -423,7 +423,7 @@ class MergedCommandTests(unittest.TestCase):
         self.assertIn('filters.command(["owner", "panel"]) & filters.private', owner)
         self.assertIn("message.from_user.id != OWNER_ID", owner)
         self.assertNotIn('("owner",', (ROOT / "unified_commands.py").read_text(encoding="utf-8"))
-        merged = (ROOT / "merged.py").read_text(encoding="utf-8")
+        merged = (ROOT / "fiona_shared" / "runtime.py").read_text(encoding="utf-8")
         self.assertIn('("owner", "Open owner tools")', merged)
         self.assertIn("BotCommandScopeChat(chat_id=OWNER_ID)", merged)
 

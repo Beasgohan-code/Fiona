@@ -472,6 +472,7 @@ class Call:
     def __init__(self):
         self.calls = []
         self._reconcile_task = None
+        self._decorators_registered = False
 
         for client in userbot.clients:
             pycall = PyTgCalls(client)
@@ -1123,8 +1124,13 @@ class Call:
         )
 
     async def change_stream(self, client, chat_id):
+        from fiona_shared.music_control import music_control
+        if not music_control.enabled:
+            return
         lock = _end_locks.setdefault(chat_id, asyncio.Lock())
         async with lock:
+            if not music_control.enabled:
+                return
             now = time.monotonic()
             if now - _end_last.get(chat_id, 0.0) < _END_DEDUP_WINDOW:
                 LOGGER(__name__).info(
@@ -1470,8 +1476,10 @@ class Call:
     async def start(self):
         """Starts all PyTgCalls instances for the existing userbot clients."""
         LOGGER(__name__).info("Starting PyTgCall Clients")
-        await asyncio.gather(*[c.start() for c in self.calls])
-        await self.decorators()
+        await asyncio.gather(*[c.start() for c in self.calls if not getattr(c, "_is_running", False)])
+        if not self._decorators_registered:
+            await self.decorators()
+            self._decorators_registered = True
         if self._reconcile_task is None or self._reconcile_task.done():
             self._reconcile_task = asyncio.create_task(
                 self._reconcile_active_chats(), name="nyxa-call-reconcile"

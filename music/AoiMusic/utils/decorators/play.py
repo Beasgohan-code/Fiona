@@ -48,6 +48,9 @@ def _bg_delete(msg) -> None:
 
 def PlayWrapper(command):
     async def wrapper(client, message):
+        from fiona_shared.music_control import music_control
+        if not music_control.enabled:
+            return await reply_note(message, "Music is currently disabled by the bot owner.")
         language, maintenance_active, playmode, playty = await asyncio.gather(
             get_lang(message.chat.id),
             is_maintenance_active(),

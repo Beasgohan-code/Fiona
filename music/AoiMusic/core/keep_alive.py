@@ -5,7 +5,7 @@ It exposes separate liveness/readiness checks and can optionally self-ping its
 public liveness URL when the deployment provides one. Self-pinging is best-effort
 and never substitutes for an always-on hosting plan.
 
-/selftest renders the boot-time command-filter self-test recorded by merged.py
+/selftest renders the boot-time command-filter self-test recorded by fiona_shared/runtime.py
 as a small dark HTML status page (an overall HEALTHY/DEGRADED badge plus every
 recorded field). Add ``?format=json`` to get the raw snapshot instead — useful
 for scripts and uptime probes. The page only ever contains public, non-secret

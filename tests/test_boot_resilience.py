@@ -3,7 +3,7 @@
 A deployment can go fully silent in DM while the process stays "up".
 The module loaders imported every plugin with no error handling, so a single
 import-time exception unwound startup and Render restarted into the same failure.
-merged.py now imports plugins independently and logs failures loudly;
+The runtime now imports plugins independently and logs failures loudly;
 these tests pin that.
 """
 
@@ -15,7 +15,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-MERGED = (ROOT / "merged.py").read_text(encoding="utf-8")
+MERGED = (ROOT / "fiona_shared" / "runtime.py").read_text(encoding="utf-8")
 REHEARSAL = (ROOT / "scripts/rehearse_deploy_imports.py").read_text(encoding="utf-8")
 
 

@@ -166,3 +166,12 @@ submissions, use `/seditsudo` and disable everything except `approve_request`
 (note: that does not touch the music sudo entry). Members of the music sudo
 list (`/sudolist`) are automatically full collector staff when granted via
 `/addsudo`, and vice versa.
+
+
+### Music subsystem
+
+Only `OWNER_ID` can use `/musiccontrol on`, `/musiccontrol off`, or
+`/musiccontrol status`. Turning music off ends active playback and disconnects
+the assistant; the main bot and non-music commands continue running. The
+setting is persisted in MongoDB. An assistant session is required to turn it
+on again.

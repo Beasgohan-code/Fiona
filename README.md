@@ -13,14 +13,14 @@
   localized in 20+ languages, plus toggleable group-game, karma, social, and
   opt-in AI assistant plugins.
 
-Both halves run on **one bot client** (`merged.py`), so group chats and DMs
+Both halves run on **one bot client** (`launcher.py`), so group chats and DMs
 experience a single bot with a single command namespace.
 
 ## Repository layout
 
 ```
-merged.py                 Unified launcher — one process, one bot token
-launcher.py               Import rehearsal / maintenance entrypoints
+fiona_shared/runtime.py   Bot runtime — one process, one bot token
+launcher.py               Single startup entrypoint for the bot
 unified_commands.py       Curated BotFather command menus (validated at import)
 keep_alive.py             Shim → music/AoiMusic/core/keep_alive.py (HTTP health)
 music/                    AoiMusic package — music player + gate, strings, i18n
@@ -39,6 +39,25 @@ Configuration is via environment variables (see `.env.example`, `DEPLOY.txt`,
 `MONGO_DB_URI`, `OWNER_ID`, `STRING_SESSIONS` (assistant), and optionally
 `MEDIA_API_URL` / `MEDIA_API_KEY` (the media API that powers reliable YouTube
 playback from datacenter IPs).
+
+
+### Install and start
+
+From the repository root, with Python 3.11.5+ and FFmpeg installed:
+
+```bash
+python3 -m pip install --require-hashes -r requirements.txt
+python3 launcher.py
+```
+
+The launcher is the single supported entrypoint; the code remains organized in
+modules behind it. The owner can use `/musiccontrol off` to stop playback and
+disconnect the assistant without stopping collection and group features, and
+`/musiccontrol on` to reconnect it. `/musiccontrol status` shows the current
+state. The setting is stored in MongoDB and survives restarts. An assistant
+session is required to turn music on; the rest of the bot can start without one.
+Switching off ends current playback, rather than pausing the queue. If MongoDB
+is unavailable, the bot starts with music off until the owner can retry.
 
 The bot is deployed on **Render** (web service, port `PORT`/`10000`):
 

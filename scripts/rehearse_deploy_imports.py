@@ -8,12 +8,12 @@ the whole process *after* the client connected, silently killing every
 command. Unit tests can't catch this: they deliberately never import
 pyrogram.
 
-This rehearses `merged.py`'s import phase faithfully:
+This rehearses `fiona_shared/runtime.py`'s import phase faithfully:
 * same module universe (waifu modules, waifu admin modules, manifest-driven
   built-in feature plugins, music plugin modules + `AoiMusic.plugins.waifu_help`),
   disabled modules excluded,
 * inside a running event loop (as `asyncio.run(run())` provides),
-* with the premium-emoji patches installed first, exactly like merged.py.
+* with the premium-emoji patches installed first, exactly like fiona_shared/runtime.py.
 
 It never touches the network: Motor/PyMongo clients connect lazily, the
 music sudo loader falls back to OWNER_ID-only on failure, and no client
@@ -134,7 +134,7 @@ async def main() -> None:
 
     step("premium emoji patches", patch)
 
-    # merged.py re-points the waifu package at the single music client first.
+    # fiona_shared/runtime.py re-points the waifu package at the single music client first.
     for name in ("AOI", "ZYRO", "app", "bot"):
         setattr(aoiwaifu, name, music_app)
 

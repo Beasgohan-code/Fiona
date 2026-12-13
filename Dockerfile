@@ -44,6 +44,6 @@ RUN groupadd --system --gid 10001 nyxa \
 WORKDIR /app/music
 USER nyxa
 
-# launcher.py validates credentials then execs merged.py; the merged runner
+# launcher.py validates credentials then execs fiona_shared/runtime.py; the bot runtime
 # attaches both feature sets to the same client (never two polling bots).
 CMD ["python", "/app/launcher.py"]

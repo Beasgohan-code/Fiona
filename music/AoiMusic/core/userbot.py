@@ -92,7 +92,9 @@ class Userbot(Client):
 
     async def stop(self):
         """Gracefully stop all clients."""
-        tasks = [client.stop() for client in self.clients]
+        # PyTgCalls registers handlers on these clients. Retain them across
+        # owner off/on cycles so restarting music can reuse the call objects.
+        tasks = [client.stop(clear_handlers=False) for client in self.clients]
         await asyncio.gather(*tasks, return_exceptions=True)
 
     def __getattr__(self, name):
