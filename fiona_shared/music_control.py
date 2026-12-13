@@ -2,7 +2,15 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from contextlib import asynccontextmanager
+
+
+logger = logging.getLogger(__name__)
+
+
+class MusicStateChanged(RuntimeError):
+    """A pending confirmation no longer reflects the current music state."""
 
 
 class MusicController:
@@ -25,6 +33,7 @@ class MusicController:
             desired = bool(doc.get("enabled", True)) if doc else True
         except Exception:
             # Keep the bot usable but never silently start music when its saved state is unknown.
+            logger.warning("Could not read saved music state; keeping music off.", exc_info=True)
             desired = False
         self.desired = desired
         if desired:
@@ -52,8 +61,10 @@ class MusicController:
                     self._active_starts -= 1
                     self._playback_condition.notify_all()
 
-    async def set_enabled(self, enabled):
+    async def set_enabled(self, enabled, *, expected=None):
         async with self._lock:
+            if expected is not None and self.enabled != expected:
+                raise MusicStateChanged("Music state changed since confirmation.")
             if self._store is None or self._start is None or self._stop is None:
                 raise RuntimeError("Music control is not ready yet.")
             if enabled:

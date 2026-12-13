@@ -11,6 +11,7 @@ import os
 import signal
 import sys
 import time
+from collections import OrderedDict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
@@ -110,6 +111,7 @@ def _install_global_error_safety(app) -> None:
     peer unresolvable), the failure is logged and the dispatcher continues.
     """
     logger = logging.getLogger("Nyxa.ErrorSafety")
+    recent_apologies = OrderedDict()
 
     @app.on_error(group=-999)
     async def _on_handler_error(client, exc, handler, update, users, chats):
@@ -122,9 +124,20 @@ def _install_global_error_safety(app) -> None:
         chat_id = _chat_id_from_raw_update(update)
         if chat_id is None:
             return
+        # A broken handler in a busy group should not flood the chat. All
+        # exceptions are still logged; the cooldown affects only the apology.
+        now = time.monotonic()
+        if now - recent_apologies.get(chat_id, float("-inf")) < 10:
+            return
+        recent_apologies[chat_id] = now
+        recent_apologies.move_to_end(chat_id)
+        while len(recent_apologies) > 1024:
+            recent_apologies.popitem(last=False)
         try:
             await client.send_message(chat_id, _ERROR_SAFETY_REPLY)
         except Exception as apology_exc:
+            if recent_apologies.get(chat_id) == now:
+                recent_apologies.pop(chat_id, None)
             logger.warning(
                 "Error-safety apology to chat %s was rejected: %s", chat_id, apology_exc
             )
@@ -232,6 +245,19 @@ async def _set_unified_menu(app) -> None:
         )
 
 
+def _connected_assistants(assistant_client) -> bool:
+    """Report unhealthy when any configured assistant is disconnected."""
+    clients = getattr(assistant_client, "clients", ())
+    return bool(clients) and all(getattr(client, "is_connected", False) for client in clients)
+
+
+def _assistants_ready(clients, initialized) -> bool:
+    """A connected session is not ready until its identity was also loaded."""
+    return bool(clients) and set(initialized) == set(range(1, len(clients) + 1)) and all(
+        getattr(client, "is_connected", False) for client in clients
+    )
+
+
 async def _health_heartbeat(bot_client, assistant_client) -> None:
     """Publish event-loop heartbeats together with Telegram connection health."""
     from AoiMusic.core.keep_alive import beat
@@ -241,7 +267,7 @@ async def _health_heartbeat(bot_client, assistant_client) -> None:
         beat(
             {
                 "telegram_bot": bool(getattr(bot_client, "is_connected", False)),
-                "assistant_session": (not music_control.enabled or bool(getattr(assistant_client, "is_connected", False))),
+                "assistant_session": (not music_control.enabled or _connected_assistants(assistant_client)),
             }
         )
         await asyncio.sleep(30)
@@ -583,8 +609,8 @@ async def run() -> None:
             assistants.clear()
             assistantids.clear()
             await userbot.start()
-            if not all(getattr(client, "is_connected", False) for client in userbot.clients):
-                raise RuntimeError("One or more music assistants failed to connect.")
+            if not _assistants_ready(userbot.clients, assistants):
+                raise RuntimeError("One or more music assistants failed to initialize.")
             await AoiCall.start()
 
         async def stop_music():
@@ -604,7 +630,7 @@ async def run() -> None:
         beat(
             {
                 "telegram_bot": bool(getattr(app, "is_connected", False)),
-                "assistant_session": (not music_control.enabled or bool(getattr(userbot, "is_connected", False))),
+                "assistant_session": (not music_control.enabled or _connected_assistants(userbot)),
             }
         )
         heartbeat_task = asyncio.create_task(

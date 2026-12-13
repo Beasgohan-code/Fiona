@@ -62,6 +62,25 @@ _STYLE_MAPS = {
     ),
 }
 
+# Extra styles inspired by the multi-page Eldian font picker. Combining marks
+# apply only to ASCII letters, so emoji and other scripts remain unchanged.
+_STYLE_MAPS.update({
+    "sans_italic": _mapping(_range(0x1D608, 26), _range(0x1D622, 26)),
+    "sans_bold_italic": _mapping(_range(0x1D63C, 26), _range(0x1D656, 26)),
+    "bold_fraktur": _mapping(_range(0x1D56C, 26), _range(0x1D586, 26)),
+    "dark_circled": _mapping(_range(0x1F150, 26), _range(0x1F150, 26)),
+    "squared": _mapping(_range(0x1F130, 26), _range(0x1F130, 26)),
+    "dark_squared": _mapping(_range(0x1F170, 26), _range(0x1F170, 26)),
+    "regional": _mapping(_range(0x1F1E6, 26), _range(0x1F1E6, 26)),
+})
+for _name, _mark in {
+    "cloud": "\u0361\u035c", "happy": "\u0306\u0308", "sad": "\u0311\u0308",
+    "stinky": "\u033e", "bubbles": "\u0366\u0325", "underline": "\u035f",
+    "rays": "\u0489", "birds": "\u0488", "slash": "\u0338", "stop": "\u20e0",
+    "skyline": "\u0346\u033a", "arrows": "\u034e", "strike": "\u0336", "frozen": "\u0f19",
+}.items():
+    _STYLE_MAPS[_name] = {ord(char): char + _mark for char in string.ascii_letters}
+
 STYLE_LABELS = {
     "bold": "Bold",
     "italic": "Italic",
@@ -76,9 +95,26 @@ STYLE_LABELS = {
     "fullwidth": "Full width",
     "circled": "Circled",
     "small_caps": "Small caps",
+    "sans_italic": "Sans italic",
+    "sans_bold_italic": "Sans bold italic",
+    "bold_fraktur": "Bold gothic",
+    "dark_circled": "Dark circles",
+    "squared": "Squares",
+    "dark_squared": "Dark squares",
+    "regional": "Regional",
+    "cloud": "Cloud", "happy": "Happy", "sad": "Sad", "stinky": "Stinky",
+    "bubbles": "Bubbles", "underline": "Underline", "rays": "Rays", "birds": "Birds",
+    "slash": "Slash", "stop": "Stop", "skyline": "Skyline", "arrows": "Arrows",
+    "strike": "Strike", "frozen": "Frozen",
 }
 
 STYLE_ALIASES = {
+    "typewriter": "monospace",
+    "outline": "double",
+    "serif": "bold",
+    "gothic": "fraktur",
+    "circles": "circled",
+    "squares": "squared",
     "bolditalic": "bold_italic",
     "bold-italic": "bold_italic",
     "boldscript": "bold_script",

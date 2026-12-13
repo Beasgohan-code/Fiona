@@ -1,9 +1,13 @@
 """Shared Telegram event-log helpers for Nyxa's Music and Waifu features."""
 from __future__ import annotations
 
+import asyncio
 import html
 import logging
 from typing import Any
+
+
+_EVENT_LOG_TIMEOUT = 8
 
 
 def actor_details(user: Any, fallback: str = "Unknown", label: str = "Actor") -> str:
@@ -57,10 +61,9 @@ async def send_event_log(
         return False
 
     try:
-        await client.send_message(
-            chat_id=target,
-            text=text,
-            disable_web_page_preview=True,
+        await asyncio.wait_for(
+            client.send_message(chat_id=target, text=text, disable_web_page_preview=True),
+            timeout=_EVENT_LOG_TIMEOUT,
         )
         return True
     except Exception as exc:

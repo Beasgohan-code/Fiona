@@ -73,7 +73,7 @@ async def fetch_replied_message(client: Any, message: Any) -> Any | None:
         reply_id = getattr(reply_header, "reply_to_msg_id", None)
     try:
         reply_id = int(reply_id)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     if reply_id <= 0:
         return None

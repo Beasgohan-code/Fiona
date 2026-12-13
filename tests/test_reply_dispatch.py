@@ -128,3 +128,25 @@ class ReplyDispatchTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(result, parsed)
         self.assertIs(handler, MessageHandler)
         self.assertIsNone(result.reply_to_message)
+
+
+class ReplyRecoveryEdgeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_nonfinite_reply_id_is_ignored(self):
+        message = types.SimpleNamespace(reply_to_message_id=float("inf"), reply_to_message=None,
+                                        chat=types.SimpleNamespace(id=-1))
+        client = types.SimpleNamespace(get_messages=AsyncMock())
+        self.assertIsNone(await fetch_replied_message(client, message))
+        client.get_messages.assert_not_awaited()
+
+    async def test_unexpected_hydration_error_still_dispatches(self):
+        parsed = types.SimpleNamespace(text="/ban", reply_to_message=None,
+                                       chat=types.SimpleNamespace(id=-1))
+        parser = AsyncMock(return_value=(parsed, MessageHandler))
+        dispatcher = types.SimpleNamespace(NEW_MESSAGE_UPDATES=(NewUpdate,), EDIT_MESSAGE_UPDATES=(),
+                                           update_parsers={NewUpdate: parser})
+        client = types.SimpleNamespace(dispatcher=dispatcher)
+        install_reply_dispatch_recovery(client, types.SimpleNamespace(), MessageHandler, EditedHandler)
+        with patch("fiona_shared.reply_dispatch.fetch_replied_message", side_effect=RuntimeError("unexpected")):
+            result, handler = await dispatcher.update_parsers[NewUpdate](NewUpdate(object()), {}, {})
+        self.assertIs(result, parsed)
+        self.assertIs(handler, MessageHandler)

@@ -60,6 +60,29 @@ class EventLoggerTests(unittest.TestCase):
 
         asyncio.run(run_checks())
 
+    def test_stalled_log_destination_does_not_block_other_destinations(self):
+        class Client:
+            def __init__(self):
+                self.sent = []
+
+            async def send_message(self, chat_id, **kwargs):
+                if chat_id == -1:
+                    await asyncio.Event().wait()
+                self.sent.append(chat_id)
+
+        async def run_checks():
+            client = Client()
+            original_timeout = NAMESPACE["_EVENT_LOG_TIMEOUT"]
+            NAMESPACE["_EVENT_LOG_TIMEOUT"] = 0.01
+            try:
+                sent = await NAMESPACE["send_event_logs"](client, [-1, -2], "event")
+            finally:
+                NAMESPACE["_EVENT_LOG_TIMEOUT"] = original_timeout
+            self.assertEqual(sent, 1)
+            self.assertEqual(client.sent, [-2])
+
+        asyncio.run(run_checks())
+
     def test_lifecycle_and_first_user_start_events_are_wired(self):
         merged = (ROOT / "fiona_shared" / "runtime.py").read_text(encoding="utf-8")
         music_start = (ROOT / "music/AoiMusic/plugins/bot/start.py").read_text(encoding="utf-8")

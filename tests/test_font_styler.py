@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+import asyncio
 import html
 import importlib.util
 import secrets
@@ -41,7 +42,7 @@ class _FakeMarkup:
 
 def _load_handlers():
     tree = ast.parse(HANDLER_PATH.read_text(encoding="utf-8"))
-    assignment_names = {"MAX_TEXT_LENGTH", "_PREVIEW_TTL_SECONDS", "_PREVIEWS"}
+    assignment_names = {"MAX_TEXT_LENGTH", "_PAGE_SIZE", "_PREVIEW_TTL_SECONDS", "_PREVIEWS"}
     function_names = {
         "_extract_text",
         "_keyboard",
@@ -50,6 +51,7 @@ def _load_handlers():
         "font_command",
         "style_command",
         "font_style_callback",
+        "_handle_font_callback",
     }
     nodes = []
     for node in tree.body:
@@ -75,8 +77,8 @@ def _load_handlers():
     def rich_card(title, body, emoji=""):
         return f"<b>{emoji} {title}</b>\n{body}"
 
-    async def edit_rich(chat_id, message_id, content, reply_markup=None):
-        edits.append((chat_id, message_id, content, reply_markup))
+    async def edit_panel(message, content, reply_markup=None):
+        edits.append((message.chat.id, message.id, content, reply_markup))
         return True
 
     namespace = {
@@ -93,7 +95,7 @@ def _load_handlers():
         "apply_style": styles.apply_style,
         "reply_panel": reply_panel,
         "rich_card": rich_card,
-        "edit_rich": edit_rich,
+        "edit_panel": edit_panel,
     }
     exec(compile(ast.Module(body=nodes, type_ignores=[]), str(HANDLER_PATH), "exec"), namespace)
     namespace["replies"] = replies
@@ -117,12 +119,14 @@ class FontStyleTests(unittest.TestCase):
             self.styles.apply_style("Hi", "bold-italic"),
             self.styles.apply_style("Hi", "bold_italic"),
         )
+        self.assertEqual(self.styles.apply_style("Hi! 😀", "strike"), "H̶i̶! 😀")
+        self.assertEqual(self.styles.apply_style("Hi", "outline"), self.styles.apply_style("Hi", "double"))
         with self.assertRaises(ValueError):
             self.styles.apply_style("Hi", "not-a-font")
 
     def test_style_tables_cover_each_advertised_name(self):
         self.assertEqual(set(self.styles.STYLE_LABELS), set(self.styles._STYLE_MAPS))
-        self.assertEqual(len(self.styles.STYLE_LABELS), 13)
+        self.assertGreaterEqual(len(self.styles.STYLE_LABELS), 30)
 
 
 class FontHandlerTests(unittest.IsolatedAsyncioTestCase):
@@ -139,9 +143,67 @@ class FontHandlerTests(unittest.IsolatedAsyncioTestCase):
         await self.module["font_command"](object(), self.message)
         content, markup = self.module["replies"][-1]
         self.assertIn("&lt;𝐡𝐞𝐥𝐥𝐨&gt;", content)
-        self.assertEqual(len(markup.inline_keyboard), 6)
+        self.assertEqual(len(markup.inline_keyboard), 5)
         token = next(iter(self.module["_PREVIEWS"]))
         self.assertEqual(self.module["_PREVIEWS"][token]["user_id"], 12)
+
+    async def test_preserves_whitespace_in_typed_text(self):
+        self.message.command = ["font", "Hello", "world", "again"]
+        self.message.text = "/font Hello  world\nagain"
+        await self.module["font_command"](object(), self.message)
+        token = next(iter(self.module["_PREVIEWS"]))
+        self.assertEqual(self.module["_PREVIEWS"][token]["text"], "Hello  world\nagain")
+        self.message.command = ["style", "bold", "Hello", "world"]
+        self.message.text = "/style bold Hello  world"
+        await self.module["style_command"](object(), self.message)
+        self.assertIn("𝐇𝐞𝐥𝐥𝐨  𝐰𝐨𝐫𝐥𝐝", self.module["replies"][-1][0])
+
+    async def test_concurrent_preview_updates_do_not_race(self):
+        self.message.command = ["font", "Hello"]
+        await self.module["font_command"](object(), self.message)
+        token = next(iter(self.module["_PREVIEWS"]))
+        entered, release = asyncio.Event(), asyncio.Event()
+        answers = []
+
+        async def slow_edit(*args, **kwargs):
+            entered.set()
+            await release.wait()
+            return True
+
+        async def answer(text, **kwargs):
+            answers.append(text)
+
+        self.module["edit_panel"] = slow_edit
+        query = SimpleNamespace(data=f"font:{token}:script", from_user=SimpleNamespace(id=12),
+                                message=SimpleNamespace(chat=SimpleNamespace(id=-1001), id=55), answer=answer)
+        task = asyncio.create_task(self.module["font_style_callback"](object(), query))
+        await entered.wait()
+        await self.module["font_style_callback"](object(), query)
+        self.assertIn("Please wait", answers[-1])
+        release.set()
+        await task
+        self.assertFalse(self.module["_PREVIEWS"][token]["busy"])
+        self.assertEqual(self.module["_PREVIEWS"][token]["style"], "script")
+
+    async def test_failed_edit_keeps_preview_reusable(self):
+        self.message.command = ["font", "Hello"]
+        await self.module["font_command"](object(), self.message)
+        token = next(iter(self.module["_PREVIEWS"]))
+        answers = []
+
+        async def failed_edit(*args, **kwargs):
+            return False
+
+        async def answer(text, **kwargs):
+            answers.append(text)
+
+        self.module["edit_panel"] = failed_edit
+        query = SimpleNamespace(data=f"font:{token}:script", from_user=SimpleNamespace(id=12),
+                                message=SimpleNamespace(chat=SimpleNamespace(id=-1001), id=55), answer=answer)
+        await self.module["font_style_callback"](object(), query)
+        self.assertIn("Couldn't update", answers[-1])
+        self.assertEqual(self.module["_PREVIEWS"][token]["style"], "bold")
+        self.assertFalse(self.module["_PREVIEWS"][token]["busy"])
 
     async def test_style_command_can_transform_replied_text(self):
         self.message.command = ["style", "italic"]
@@ -167,6 +229,26 @@ class FontHandlerTests(unittest.IsolatedAsyncioTestCase):
         await self.module["font_style_callback"](object(), query)
         self.assertEqual(self.module["edits"], [])
         self.assertTrue(answers[-1][1].get("show_alert"))
+
+    async def test_pages_preserve_selected_style_and_stay_private(self):
+        self.message.command = ["font", "Hello"]
+        await self.module["font_command"](object(), self.message)
+        token = next(iter(self.module["_PREVIEWS"]))
+        answers = []
+
+        async def answer(text, **kwargs):
+            answers.append(text)
+
+        query = SimpleNamespace(data=f"font:{token}:next", from_user=SimpleNamespace(id=12),
+                                message=SimpleNamespace(chat=SimpleNamespace(id=-1001), id=55), answer=answer)
+        await self.module["font_style_callback"](object(), query)
+        self.assertEqual(self.module["_PREVIEWS"][token]["page"], 1)
+        self.assertIn("Bold", self.module["edits"][-1][2])
+        self.assertEqual(answers[-1], "Page updated.")
+        query.data = f"font:{token}:strike"
+        await self.module["font_style_callback"](object(), query)
+        self.assertIn("H̶e̶l̶l̶o̶", self.module["edits"][-1][2])
+        self.assertEqual(self.module["_PREVIEWS"][token]["page"], 1)
 
     async def test_requesting_user_can_change_the_preview(self):
         self.message.command = ["font", "Hello"]

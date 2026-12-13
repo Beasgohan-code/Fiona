@@ -94,8 +94,14 @@ class Userbot(Client):
         """Gracefully stop all clients."""
         # PyTgCalls registers handlers on these clients. Retain them across
         # owner off/on cycles so restarting music can reuse the call objects.
-        tasks = [client.stop(clear_handlers=False) for client in self.clients]
-        await asyncio.gather(*tasks, return_exceptions=True)
+        clients = [client for client in self.clients if getattr(client, "is_connected", True)]
+        results = await asyncio.gather(
+            *(client.stop(clear_handlers=False) for client in clients), return_exceptions=True
+        )
+        failures = [result for result in results if isinstance(result, BaseException)]
+        if failures:
+            LOGGER(__name__).error("Failed to stop %d assistant session(s).", len(failures))
+            raise RuntimeError("One or more assistant sessions could not be stopped.") from failures[0]
 
     def __getattr__(self, name):
         if not self.clients:

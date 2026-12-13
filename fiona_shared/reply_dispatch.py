@@ -62,6 +62,8 @@ def install_reply_dispatch_recovery(client, message_type, message_handler, edite
                         parsed.reply_to_message = replied
                 except asyncio.TimeoutError:
                     logger.warning("Reply target lookup timed out; dispatching command without target")
+                except Exception as exc:
+                    logger.warning("Reply target recovery failed (%s); dispatching command without target", type(exc).__name__)
             return parsed, kind
         return guarded
 

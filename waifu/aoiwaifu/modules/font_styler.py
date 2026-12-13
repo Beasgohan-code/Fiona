@@ -6,12 +6,11 @@ import secrets
 
 from cachetools import TTLCache
 from pyrogram import filters
-from pyrogram.enums import ParseMode
 from pyrogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from aoiwaifu import app
 from aoiwaifu.unit.font_styles import STYLE_ALIASES, STYLE_LABELS, apply_style
-from aoiwaifu.unit.rich_ui import edit_rich, reply_panel, rich_card
+from aoiwaifu.unit.rich_ui import edit_panel, reply_panel, rich_card
 
 __MODULE__ = "Font Styler"
 __HELP__ = """
@@ -20,13 +19,16 @@ __HELP__ = """
 """
 
 MAX_TEXT_LENGTH = 100
+_PAGE_SIZE = 9
 _PREVIEW_TTL_SECONDS = 30 * 60
 _PREVIEWS = TTLCache(maxsize=1_000, ttl=_PREVIEW_TTL_SECONDS)
 
 
-def _extract_text(message: Message, args: list[str]) -> str:
-    """Read command arguments, or text/caption from the replied-to message."""
-    text = " ".join(str(part) for part in args).strip()
+def _extract_text(message: Message, args: list[str], *, skip: int = 1) -> str:
+    """Keep internal whitespace in typed text, or use the replied-to message."""
+    raw = getattr(message, "text", None)
+    parts = str(raw).split(None, skip) if raw else []
+    text = parts[skip].strip() if len(parts) > skip else " ".join(str(part) for part in args).strip()
     if text:
         return text
     reply = getattr(message, "reply_to_message", None)
@@ -35,15 +37,22 @@ def _extract_text(message: Message, args: list[str]) -> str:
     return str(getattr(reply, "text", None) or getattr(reply, "caption", None) or "").strip()
 
 
-def _keyboard(token: str) -> InlineKeyboardMarkup:
+def _keyboard(token: str, page: int = 0) -> InlineKeyboardMarkup:
+    styles = list(STYLE_LABELS)
+    pages = (len(styles) + _PAGE_SIZE - 1) // _PAGE_SIZE
+    page = max(0, min(page, pages - 1))
     buttons = [
-        InlineKeyboardButton(
-            STYLE_LABELS[style],
-            callback_data=f"font:{token}:{style}",
-        )
-        for style in STYLE_LABELS
+        InlineKeyboardButton(STYLE_LABELS[style], callback_data=f"font:{token}:{style}")
+        for style in styles[page * _PAGE_SIZE : (page + 1) * _PAGE_SIZE]
     ]
     rows = [buttons[index : index + 3] for index in range(0, len(buttons), 3)]
+    navigation = []
+    if page:
+        navigation.append(InlineKeyboardButton("‹ Previous", callback_data=f"font:{token}:previous"))
+    navigation.append(InlineKeyboardButton(f"{page + 1} / {pages}", callback_data=f"font:{token}:info"))
+    if page + 1 < pages:
+        navigation.append(InlineKeyboardButton("Next ›", callback_data=f"font:{token}:next"))
+    rows.append(navigation)
     rows.append([InlineKeyboardButton("Close", callback_data=f"font:{token}:close")])
     return InlineKeyboardMarkup(rows)
 
@@ -53,7 +62,7 @@ def _preview(text: str, style: str) -> str:
     label = html.escape(STYLE_LABELS[style])
     return rich_card(
         "Font Styler",
-        f"<b>{label}</b>\n<code>{styled}</code>\n<i>Choose a style below to update this preview.</i>",
+        f"<b>{label}</b>\n<code>{styled}</code>\n<i>Tap a style to preview it; tap the text to copy. Buttons expire after 30 minutes.</i>",
         "🔤",
     )
 
@@ -83,12 +92,16 @@ async def font_command(_, message: Message) -> None:
         await reply_panel(message, rich_card("Font Styler", "I couldn't identify your account for this preview.", "⚠️"))
         return
     token = secrets.token_urlsafe(6).rstrip("=")
-    _PREVIEWS[token] = {"text": text, "user_id": int(user.id)}
-    await reply_panel(
-        message,
-        _preview(text, "bold"),
-        reply_markup=_keyboard(token),
-    )
+    _PREVIEWS[token] = {"text": text, "user_id": int(user.id), "page": 0, "style": "bold"}
+    try:
+        await reply_panel(
+            message,
+            _preview(text, "bold"),
+            reply_markup=_keyboard(token),
+        )
+    except Exception:
+        _PREVIEWS.pop(token, None)
+        raise
 
 
 @app.on_message(filters.command("style") & (filters.group | filters.private))
@@ -99,7 +112,7 @@ async def style_command(_, message: Message) -> None:
         return
     style = str(args[0]).strip().casefold()
     style = STYLE_ALIASES.get(style, style)
-    text = _extract_text(message, args[1:])
+    text = _extract_text(message, args[1:], skip=2)
     if not text:
         await reply_panel(message, rich_card("Font Styler", _usage(), "🔤"))
         return
@@ -136,26 +149,51 @@ async def font_style_callback(_, query: CallbackQuery) -> None:
     if user is None or int(getattr(user, "id", 0) or 0) != int(payload["user_id"]):
         await query.answer("Only the person who opened this preview can change it.", show_alert=True)
         return
+    if payload.get("busy"):
+        await query.answer("Please wait for the current update.")
+        return
+    payload["busy"] = True
+    try:
+        await _handle_font_callback(query, token, style, payload)
+    finally:
+        payload["busy"] = False
+
+
+async def _handle_font_callback(query, token: str, style: str, payload: dict) -> None:
+    if style == "info":
+        await query.answer("Choose a font or browse the pages.")
+        return
     if style == "close":
         try:
             await query.message.edit_reply_markup(reply_markup=InlineKeyboardMarkup([]))
         except Exception:
-            pass
+            await query.answer("Couldn't close this preview. Please try again.", show_alert=True)
+            return
+        _PREVIEWS.pop(token, None)
         await query.answer("Preview closed.")
         return
-    if style not in STYLE_LABELS:
+    page = payload.get("page", 0)
+    if style in {"next", "previous"}:
+        pages = (len(STYLE_LABELS) + _PAGE_SIZE - 1) // _PAGE_SIZE
+        page = max(0, min(page + (1 if style == "next" else -1), pages - 1))
+        selected = payload.get("style", "bold")
+    else:
+        selected = style
+    if selected not in STYLE_LABELS:
         await query.answer("That font style is unavailable.", show_alert=True)
         return
-    content = _preview(str(payload["text"]), style)
-    markup = _keyboard(token)
+    if page == payload.get("page", 0) and selected == payload.get("style", "bold"):
+        await query.answer("Already showing this selection.")
+        return
+    content = _preview(str(payload["text"]), selected)
+    markup = _keyboard(token, page)
     try:
-        edited = await edit_rich(query.message.chat.id, query.message.id, content, markup)
+        edited = await edit_panel(query.message, content, reply_markup=markup)
     except Exception:
         edited = False
     if not edited:
-        try:
-            await query.message.edit_text(content, parse_mode=ParseMode.HTML, reply_markup=markup)
-        except Exception:
-            await query.answer("Couldn't update this preview. Run /font again.", show_alert=True)
-            return
-    await query.answer(f"{STYLE_LABELS[style]} style applied.")
+        await query.answer("Couldn't update this preview. Run /font again.", show_alert=True)
+        return
+    payload["page"] = page
+    payload["style"] = selected
+    await query.answer("Page updated." if style in {"next", "previous"} else f"{STYLE_LABELS[selected]} style applied.")

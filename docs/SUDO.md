@@ -170,8 +170,9 @@ list (`/sudolist`) are automatically full collector staff when granted via
 
 ### Music subsystem
 
-Only `OWNER_ID` can use `/musiccontrol on`, `/musiccontrol off`, or
-`/musiccontrol status`. Turning music off ends active playback and disconnects
+Only `OWNER_ID` can open `/musiccontrol` for the button-based confirmation
+wizard or use `/musiccontrol on`, `/musiccontrol off`, or `/musiccontrol status`.
+Panels expire after 15 minutes; open the command again for fresh buttons. Turning music off ends active playback and disconnects
 the assistant; the main bot and non-music commands continue running. The
 setting is persisted in MongoDB. An assistant session is required to turn it
 on again.

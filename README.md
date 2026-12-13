@@ -51,7 +51,8 @@ python3 launcher.py
 ```
 
 The launcher is the single supported entrypoint; the code remains organized in
-modules behind it. The owner can use `/musiccontrol off` to stop playback and
+modules behind it. The owner can open `/musiccontrol` for a button panel with confirmation, or use
+`/musiccontrol off` to stop playback and
 disconnect the assistant without stopping collection and group features, and
 `/musiccontrol on` to reconnect it. `/musiccontrol status` shows the current
 state. The setting is stored in MongoDB and survives restarts. An assistant
