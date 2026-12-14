@@ -11,7 +11,7 @@ from pyrogram.types import Message
 from pyrogram import Client
 from pyrogram.enums import ChatType
 
-from fiona_shared.plain_commands import register_commands
+from fiona_shared.plain_commands import plain_command_control, register_commands
 
 from AoiMusic.misc import SUDOERS
 
@@ -146,6 +146,11 @@ def command(
             register_commands([aliases] if isinstance(aliases, str) else aliases)
 
     async def func(flt, client: Client, message: Message):
+        raw = message.text or message.caption or ""
+        if not plain_command_control.enabled and not any(
+            raw.startswith(prefix) for prefix in flt.prefixes if prefix
+        ):
+            return False
         # Blocking Mongo reads must never kill a command silently: if the
         # database is unreachable, degrade to English strings and fail open on
         # maintenance mode, so the owner/sudo can still diagnose live. When

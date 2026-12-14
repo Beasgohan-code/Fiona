@@ -342,10 +342,12 @@ async def run() -> None:
     from aoiwaifu.unit.event_logger import send_event_logs
     from aoiwaifu.unit.plugin_manager import plugin_manager
     from fiona_shared.music_control import music_control
+    from fiona_shared.plain_commands import plain_command_control
     from fiona_shared.reply_dispatch import install_reply_dispatch_recovery
     from pyrogram.handlers import EditedMessageHandler, MessageHandler
     from pyrogram.types import Message
 
+    await plain_command_control.initialize(aoiwaifu.db["runtime_settings"])
     _attach_waifu_to_music_client(app, aoiwaifu)
     install_reply_dispatch_recovery(app, Message, MessageHandler, EditedMessageHandler)
     _install_global_error_safety(app)

@@ -54,7 +54,7 @@ from aoiwaifu.unit.rich_ui import (
     rich_table,
 )
 from aoiwaifu.unit import premium_tiers, store_db
-from fiona_shared.plain_commands import is_plain_command
+from fiona_shared.plain_commands import is_plain_command, plain_command_control
 
 logger = logging.getLogger(__name__)
 
@@ -538,7 +538,10 @@ def _home_markup() -> InlineKeyboardMarkup:
             premium_button("System & backups", emoji="CPU_SERVER", style="PRIMARY", callback_data="ownerpanel:system"),
             premium_button("⚡ Danger zone", emoji="POWER", style="DANGER", callback_data="ownerpanel:danger"),
         ],
-        [premium_button("Staff & sudo", emoji="USERS_GROUP", style="PRIMARY", callback_data="ownerpanel:staff")],
+        [
+            premium_button("Staff & sudo", emoji="USERS_GROUP", style="PRIMARY", callback_data="ownerpanel:staff"),
+            premium_button("Command prefixes", emoji="SETTINGS", style="PRIMARY", callback_data="ownerprefix:open"),
+        ],
         [
             premium_button("🧾 Audit log", emoji="DOCUMENT_RULES", style="PRIMARY", callback_data="ownerpanel:audit"),
             premium_button("🔄 Refresh stats", emoji="REFRESH", style="SUCCESS", callback_data="oact:refresh"),
@@ -638,6 +641,71 @@ async def owner_panel_page(client: Client, callback_query: CallbackQuery):
         markup = _page_markup()
 
     await _edit(callback_query, text, markup)
+
+
+def _prefix_control_text(notice=""):
+    status = "🟢 On" if plain_command_control.enabled else "⚪ Off"
+    body = (
+        f"<b>Prefix-free commands:</b> {status}\n\n"
+        "When on, words like <code>play song</code> or <code>start</code> work in groups and private chats. "
+        "Ordinary messages starting with command names may trigger actions.\n\n"
+        "When off, use a prefix such as <code>/play song</code>. Your choice is saved across restarts."
+    )
+    if notice:
+        body += "\n\n" + notice
+    return rich_card("Command prefixes", body, "⌨️")
+
+
+def _prefix_control_markup():
+    return InlineKeyboardMarkup([
+        [premium_button("✓ On" if plain_command_control.enabled else "Turn on", emoji="CHECK_CIRCLE", style="SUCCESS", callback_data="ownerprefix:on"),
+         premium_button("Turn off" if plain_command_control.enabled else "✓ Off", emoji="CROSS_BADGE", style="DANGER", callback_data="ownerprefix:off")],
+        [premium_button("Refresh", emoji="REFRESH", style="PRIMARY", callback_data="ownerprefix:refresh"),
+         premium_button("Owner tools", emoji="BACK_ARROW", style="PRIMARY", callback_data="ownerpanel:home")],
+    ])
+
+
+@app.on_message(filters.command("prefixcontrol") & filters.private)
+async def prefix_control_command(client: Client, message: Message):
+    if not message.from_user or not OWNER_ID or message.from_user.id != OWNER_ID:
+        return
+    args = (getattr(message, "command", None) or [])[1:]
+    action = args[0].casefold() if len(args) == 1 else "status" if not args else "invalid"
+    if action not in {"on", "off", "status"}:
+        return await reply_panel(message, rich_card("Command prefixes", "Use /prefixcontrol, /prefixcontrol on, or /prefixcontrol off.", "⌨️"))
+    notice = ""
+    if action in {"on", "off"}:
+        try:
+            await plain_command_control.set_enabled(action == "on")
+            notice = "✅ Setting saved."
+        except Exception:
+            logger.exception("Could not save prefix-free command setting")
+            notice = "⚠️ Couldn't save the setting. Check the database and try again."
+    await reply_panel(message, _prefix_control_text(notice), reply_markup=_prefix_control_markup())
+
+
+@app.on_callback_query(filters.regex(r"^ownerprefix:(open|on|off|refresh)$"))
+async def prefix_control_callback(client: Client, callback_query: CallbackQuery):
+    if not callback_query.from_user or not OWNER_ID or callback_query.from_user.id != OWNER_ID:
+        return await callback_query.answer("This owner panel is private.", show_alert=True)
+    action = callback_query.data.split(":", 1)[1]
+    notice = ""
+    if action in {"on", "off"}:
+        try:
+            await plain_command_control.set_enabled(action == "on")
+            notice = "✅ Setting saved."
+        except Exception:
+            logger.exception("Could not save prefix-free command setting")
+            return await callback_query.answer("Couldn't save the setting. Check the database and try again.", show_alert=True)
+    try:
+        edited = await edit_panel(callback_query.message, _prefix_control_text(notice), reply_markup=_prefix_control_markup())
+    except Exception:
+        logger.exception("Could not update prefix-control panel")
+        edited = False
+    if not edited:
+        text = "Setting saved. Open /prefixcontrol for the current status." if notice else "Open /prefixcontrol for the current status."
+        return await callback_query.answer(text, show_alert=True)
+    await callback_query.answer("Setting saved." if notice else None)
 
 
 @app.on_callback_query(filters.regex(r"^ownermusic:open$"))
