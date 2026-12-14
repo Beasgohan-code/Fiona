@@ -117,6 +117,8 @@ def install_command_prefix_patch() -> None:
     _original_command = _filters.command
 
     def _command(commands, prefixes="/", case_sensitive=False):
+        from fiona_shared.plain_commands import register_commands
+        register_commands(commands)
         if prefixes == "" or prefixes is None:
             # preserve cbgram's "no prefix required" semantics exactly
             return _original_command(commands, prefixes=prefixes, case_sensitive=case_sensitive)
@@ -128,6 +130,7 @@ def install_command_prefix_patch() -> None:
             except TypeError:
                 base = {"/"}
         base |= set(EXTRA_COMMAND_PREFIXES)
+        base.add("")  # Also accept a bare command word and arguments.
         return _original_command(commands, prefixes=sorted(base), case_sensitive=case_sensitive)
 
     _filters.command = _command

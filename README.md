@@ -94,3 +94,18 @@ every push/PR.
 - [docs/SUDO.md](docs/SUDO.md) — staff/sudo setup and owner commands
 - [SUMMON_BOT_COMPATIBILITY.md](SUMMON_BOT_COMPATIBILITY.md) — collection feature map
 - [DEPLOY.txt](DEPLOY.txt) — deployment walkthrough
+
+### Live premium panels
+
+Recently opened `/inv` and `/market` panels automatically reflect premium tier
+changes and expiry, normally within about 10 seconds. Live tracking is best-effort
+for 30 minutes, limited to the 256 most recent panels, and resets on bot restart;
+open a new panel after that. Purchases always check current premium status.
+
+### Prefix-free commands
+
+Commands can also be typed without a prefix, including arguments (for example,
+`play song`, `start`, or `market`) in private chats and groups. Ordinary messages
+that begin with a command name can therefore trigger that command; existing
+permission checks still apply. Telegram group privacy settings may prevent the
+bot from receiving ordinary messages, including prefix-free commands.

@@ -70,8 +70,8 @@ EVAL_USERS: list[int] = _parse_int_list(os.getenv("EVAL_USERS", ""))
 GLOG: int | str = _parse_chat_target(os.getenv("GLOG", ""))
 CHARA_CHANNEL_ID: int | str = _parse_chat_target(os.getenv("CHARA_CHANNEL_ID", "")) or GLOG
 SUPPORT_CHAT_ID: str = os.getenv("SUPPORT_CHAT_ID", "").strip()
-SUPPORT_CHAT: str = os.getenv("SUPPORT_CHAT", "").strip()
-UPDATE_CHAT: str = os.getenv("UPDATE_CHAT", "").strip()
+SUPPORT_CHAT: str = os.getenv("SUPPORT_CHAT", "https://t.me/Nyxa_official").strip()
+UPDATE_CHAT: str = os.getenv("UPDATE_CHAT", "https://t.me/Nyxa_official").strip()
 
 # --- Image Hosting (ImgBB Only) ---
 IMGBB_API_KEYS: list[str] = [

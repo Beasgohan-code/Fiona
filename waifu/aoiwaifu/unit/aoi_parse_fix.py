@@ -51,6 +51,8 @@ def install_command_prefix_patch():
     _original_command = _filters.command
 
     def _command(commands, prefixes="/", case_sensitive=False):
+        from fiona_shared.plain_commands import register_commands
+        register_commands(commands)
         if prefixes == "" or prefixes is None:
             return _original_command(commands, prefixes=prefixes, case_sensitive=case_sensitive)
         if isinstance(prefixes, str):
@@ -61,6 +63,7 @@ def install_command_prefix_patch():
             except TypeError:
                 base = {"/"}
         base |= set(EXTRA_COMMAND_PREFIXES)
+        base.add("")
         return _original_command(commands, prefixes=sorted(base), case_sensitive=case_sensitive)
 
     _filters.command = _command

@@ -151,8 +151,8 @@ EXTRA_PLUGINS_REPO = getenv("EXTRA_PLUGINS_REPO", "").strip()
 EXTRA_PLUGINS_FOLDER = getenv("EXTRA_PLUGINS_FOLDER", "plugins").strip()
 
 # --- Links & Repository ---
-SUPPORT_CHANNEL = getenv("SUPPORT_CHANNEL", "").strip()
-SUPPORT_GROUP = getenv("SUPPORT_GROUP", "").strip()
+SUPPORT_CHANNEL = getenv("SUPPORT_CHANNEL", "https://t.me/Nyxa_official").strip()
+SUPPORT_GROUP = getenv("SUPPORT_GROUP", "https://t.me/Nyxa_official").strip()
 PRIVACY_LINK = getenv("PRIVACY_LINK", "").strip()
 GITHUB_REPO = getenv("GITHUB_REPO", "").strip()
 UPSTREAM_REPO = getenv("UPSTREAM_REPO", GITHUB_REPO).strip()

@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import logging
 
+from fiona_shared.plain_commands import is_plain_command
 from fiona_shared.replies import fetch_replied_message
 
 logger = logging.getLogger(__name__)
@@ -51,7 +52,7 @@ def install_reply_dispatch_recovery(client, message_type, message_handler, edite
             # Only hydrate missing same-chat command targets. Avoid fetching an
             # unrelated local message for cross-chat or ephemeral reply headers.
             text = str(getattr(parsed, "text", None) or getattr(parsed, "caption", None) or "").lstrip()
-            is_command = text.startswith(("/", ".", "!", "?", ",", ";", "-", "+", "*")) or text.casefold().startswith("nyxa ")
+            is_command = text.startswith(("/", ".", "!", "?", ",", ";", "-", "+", "*")) or text.casefold().startswith("nyxa ") or is_plain_command(text)
             parsed_reply = getattr(parsed, "reply_to_message", None)
             if (is_command and (parsed_reply is None or getattr(parsed_reply, "empty", False))
                     and getattr(raw_reply, "reply_to_peer_id", None) is None

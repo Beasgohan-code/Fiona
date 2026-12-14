@@ -46,6 +46,20 @@ class OwnerControlCenterTests(unittest.TestCase):
         for command in ("/maintenance", "/logger", "/gban", "/blacklistchat", "/set_video_limit", "/addsudo"):
             self.assertIn(command, self.source)
 
+    def test_owner_buttons_use_small_caps_and_music_has_a_shortcut(self):
+        import ast
+        tree = ast.parse(self.source)
+        assignment = next(node for node in tree.body if isinstance(node, ast.Assign)
+                          and any(isinstance(target, ast.Name) and target.id == "_SMALL_CAPS" for target in node.targets))
+        func = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "_owner_button")
+        namespace = {"_native_button": lambda text, **kwargs: (text, kwargs)}
+        exec(compile(ast.Module(body=[assignment, func], type_ignores=[]), "owner_buttons", "exec"), namespace)
+        text, opts = namespace["_owner_button"]("Music & voice", callback_data="ownerpanel:music")
+        self.assertEqual(text, "ᴍᴜꜱɪᴄ & ᴠᴏɪᴄᴇ")
+        self.assertEqual(opts["callback_data"], "ownerpanel:music")
+        self.assertIn('callback_data="ownermusic:open"', self.source)
+        self.assertIn("callback_query.from_user.id != OWNER_ID", self.source)
+
     def test_risky_actions_require_confirmation(self):
         # Every dangerous action is confirm-gated and audit-logged.
         for key in ("maint_toggle", "logger_toggle", "backup_now", "restart_process"):

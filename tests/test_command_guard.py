@@ -114,10 +114,12 @@ class GuardBehaviorTests(unittest.TestCase):
         self.assertEqual(group, -200)
         self.assertIsInstance(handler, _MessageHandler)
 
-    def test_no_prefix_list_matches_crashes_nothing(self):
-        # Plain words (no command prefix) must flow through untouched,
-        # even with no sender attached.
-        for text in ("claim", "n y xa play", "hello - world"):
+    def test_bare_registered_commands_are_guarded_but_other_text_passes(self):
+        from fiona_shared.plain_commands import register_commands
+        register_commands(["claim"])
+        with self.assertRaises(_StopPropagation):
+            _run(_MODULE._sender_less_command_guard(object(), _msg(text="claim name", sender=False)))
+        for text in ("n y xa play", "hello - world"):
             with self.subTest(text=text):
                 with self.assertRaises(_ContinuePropagation):
                     _run(_MODULE._sender_less_command_guard(object(), _msg(text=text, sender=False)))

@@ -47,15 +47,30 @@ from aoiwaifu.unit.admin_audit import AUDIT_EVENTS as _AUDIT, record_admin_actio
 from aoiwaifu.unit.aoi_sudo import ALL_POWERS
 from aoiwaifu.unit.rich_ui import (
     edit_panel,
-    premium_button,
+    premium_button as _native_button,
     premium_text,
     reply_panel,
     rich_card,
     rich_table,
 )
 from aoiwaifu.unit import premium_tiers, store_db
+from fiona_shared.plain_commands import is_plain_command
 
 logger = logging.getLogger(__name__)
+
+# Keep small caps confined to owner-panel button labels; body text remains readable.
+_SMALL_CAPS = str.maketrans(
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
+    "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀꜱᴛᴜᴠᴡxʏᴢ" * 2,
+)
+
+
+def _owner_button(text, **kwargs):
+    return _native_button(str(text).translate(_SMALL_CAPS), **kwargs)
+
+
+premium_button = _owner_button
+
 
 _PANEL_STARTED = time.time()
 
@@ -122,6 +137,8 @@ async def _live_stats() -> list[tuple[str, str]]:
         ("💾 Last backup", backup_last),
         ("⏱ Panel uptime", f"<code>{_uptime()}</code>"),
     ]
+    from fiona_shared.music_control import music_control
+    rows.append(("🎵 Music", "<code>On</code>" if music_control.enabled else "<code>Off</code>"))
     return rows
 
 
@@ -236,7 +253,8 @@ async def _runtime_rows() -> list[tuple[str, str]]:
 
         proc = psutil.Process()
         rows.append(("🧠 Memory (RSS)", f"<code>{proc.memory_info().rss / 1_048_576:.0f} MB</code>"))
-        rows.append(("⚙️ CPU", f"<code>{proc.cpu_percent(interval=0.2):.1f}%</code>"))
+        cpu = await asyncio.wait_for(asyncio.to_thread(proc.cpu_percent, interval=0.2), timeout=2)
+        rows.append(("⚙️ CPU", f"<code>{cpu:.1f}%</code>"))
         rows.append(("🧵 Threads", f"<code>{proc.num_threads()}</code>"))
     except Exception:
         rows.append(("🧠 Memory (RSS)", "<code>—</code>"))
@@ -251,7 +269,7 @@ async def _runtime_rows() -> list[tuple[str, str]]:
     rows.append(("🖥 Service", f"<code>{_esc(os.getenv('SERVICE_NAME', 'n/a'))}</code>"))
     try:
         ping_start = time.perf_counter()
-        await user_collection.database.list_collection_names()
+        await asyncio.wait_for(user_collection.database.list_collection_names(), timeout=5)
         ping_ms = (time.perf_counter() - ping_start) * 1000
         rows.append(("📡 Mongo ping", f"<code>{ping_ms:.0f} ms</code>"))
     except Exception:
@@ -384,6 +402,8 @@ _PAGES = {
     ),
     "music": (
         "Music & voice (sudo)",
+        "<b>🎵 Music control</b>\n"
+        "Open the music control wizard below to start or stop music without stopping the bot.\n\n"
         "<b>🛠 Global switches</b>\n"
         "<code>/maintenance enable|disable</code> — sudo-only mode (button toggle on ⚡ Danger Zone)\n"
         "<code>/logger enable|disable</code> — playback/action log channel toggle\n\n"
@@ -601,6 +621,12 @@ async def owner_panel_page(client: Client, callback_query: CallbackQuery):
     elif page == "system":
         text = _page_text("system")
         markup = _system_markup()
+    elif page == "music":
+        text = _page_text("music")
+        markup = InlineKeyboardMarkup([
+            [premium_button("Music control", emoji="MUSIC_ON", style="SUCCESS", callback_data="ownermusic:open")],
+            _back_row(),
+        ])
     elif page == "staff":
         text = _page_text("staff")
         markup = _staff_markup()
@@ -612,6 +638,15 @@ async def owner_panel_page(client: Client, callback_query: CallbackQuery):
         markup = _page_markup()
 
     await _edit(callback_query, text, markup)
+
+
+@app.on_callback_query(filters.regex(r"^ownermusic:open$"))
+async def owner_music_open(client: Client, callback_query: CallbackQuery):
+    if not callback_query.from_user or not OWNER_ID or callback_query.from_user.id != OWNER_ID:
+        return await callback_query.answer("This owner panel is private.", show_alert=True)
+    await callback_query.answer("Opening music controls…")
+    from aoiwaifu.modules.music_control import _show_panel
+    await _show_panel(callback_query.message)
 
 
 @app.on_callback_query(filters.regex(r"^ownerstaff:roster$"))
@@ -1121,7 +1156,7 @@ def _looks_like_command(raw: str) -> bool:
     if lowered.startswith(_COMMAND_LIKE):
         return True
     first = lowered.split(maxsplit=1)[0]
-    return first == "nyxa"
+    return first == "nyxa" or is_plain_command(lowered)
 
 
 @app.on_message(filters.private & filters.text & ~filters.command(["owner", "panel", "buypremium", "pinfo"]))

@@ -56,6 +56,8 @@ def _attach_waifu_to_music_client(music_app, waifu) -> None:
 # to users as "the bot is dead". Registered once on the shared client, so both
 # music and collection handlers are covered.
 _ERROR_SAFETY_REPLY = "⚠️ Something went wrong on my side — please try again in a moment."
+_ERROR_REPLY_TIMEOUT = 5
+_error_clock = time.monotonic
 
 
 def _chat_id_from_raw_update(update) -> Optional[int]:
@@ -126,7 +128,7 @@ def _install_global_error_safety(app) -> None:
             return
         # A broken handler in a busy group should not flood the chat. All
         # exceptions are still logged; the cooldown affects only the apology.
-        now = time.monotonic()
+        now = _error_clock()
         if now - recent_apologies.get(chat_id, float("-inf")) < 10:
             return
         recent_apologies[chat_id] = now
@@ -134,7 +136,7 @@ def _install_global_error_safety(app) -> None:
         while len(recent_apologies) > 1024:
             recent_apologies.popitem(last=False)
         try:
-            await client.send_message(chat_id, _ERROR_SAFETY_REPLY)
+            await asyncio.wait_for(client.send_message(chat_id, _ERROR_SAFETY_REPLY), timeout=_ERROR_REPLY_TIMEOUT)
         except Exception as apology_exc:
             if recent_apologies.get(chat_id) == now:
                 recent_apologies.pop(chat_id, None)

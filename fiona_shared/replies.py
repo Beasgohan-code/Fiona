@@ -5,6 +5,8 @@ import logging
 import time
 from typing import Any
 
+from fiona_shared.plain_commands import is_plain_command
+
 logger = logging.getLogger(__name__)
 
 
@@ -30,7 +32,7 @@ def is_wizard_reply(message: Any, sessions: dict, steps: set[str], ttl: float) -
     if raw_text is None:
         return False
     text = str(raw_text).strip()
-    if text.startswith(("/", ".", "!", "?", ",", ";", "-", "+", "*")) or text.casefold().startswith("nyxa "):
+    if text.startswith(("/", ".", "!", "?", ",", ";", "-", "+", "*")) or text.casefold().startswith("nyxa ") or is_plain_command(text):
         return False
     reply_id = same_chat_reply_id(message)
     user_id = getattr(getattr(message, "from_user", None), "id", None)
