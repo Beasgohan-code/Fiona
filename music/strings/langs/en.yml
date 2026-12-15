@@ -81,7 +81,7 @@ start_3 : "The owner of {0}, {1} just joined your chat."
 start_4 : "The sudo user of {0}, {1} just joined your chat."
 start_5 : "🦸 <b>Supergroup needed</b> 🦸\n\nPlease convert your <b>group</b> to <b>supergroup</b> and then add me back.\n\n<b>How to make supergroup?</b>\n🥱 Make your group's chat history <b>visible</b> once."
 start_6 : "<b>Blacklisted chat</b>\n\nThis chat is blacklisted for using the bot. Request a sudo user to whitelist your chat, sudo users <a href='{0}'>list</a>."
-start_7 : "<blockquote><tg-emoji emoji-id=\"6066465456754009142\">🤖</tg-emoji> <b>ɪ'ᴍ ᴀʟɪᴠᴇ &amp; ʀᴇᴀᴅʏ!</b> <tg-emoji emoji-id=\"6066426591594946706\">✔️</tg-emoji>\n\n<tg-emoji emoji-id=\"6066884624087262867\">🕘</tg-emoji> <b>ᴜᴘᴛɪᴍᴇ :</b> {0}</blockquote>"
+start_7 : "<blockquote><tg-emoji emoji-id=\"6066465456754009142\">🤖</tg-emoji> <b>I'm alive &amp; ready!</b> <tg-emoji emoji-id=\"6066426591594946706\">✔️</tg-emoji>\n\n<tg-emoji emoji-id=\"6066884624087262867\">🕘</tg-emoji> <b>Uptime :</b> {0}</blockquote>"
 
 # Help Messages
 help_1 : "<blockquote><tg-emoji emoji-id=\"6066788180596629769\">🖊</tg-emoji> <b>ᴄʜᴏᴏsᴇ ᴛʜᴇ ᴄᴀᴛᴇɢᴏʀʏ ꜰᴏʀ ᴡʜɪᴄʜ ʏᴏᴜ ᴡᴀɴɴᴀ ɢᴇᴛ ʜᴇʟᴘ.</b>\n\n<tg-emoji emoji-id=\"6066869149320096120\">👇</tg-emoji> ᴀʟʟ ᴄᴏᴍᴍᴀɴᴅs ᴄᴀɴ ʙᴇ ᴜsᴇᴅ ᴡɪᴛʜ : <code>/</code></blockquote>"

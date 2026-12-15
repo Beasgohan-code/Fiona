@@ -80,7 +80,7 @@ start_3 : "Pemilik {0}, {1} baru saja masuk ke chat kamu."
 start_4 : "Pengguna sudo dari {0}, {1} baru saja masuk ke chat kamu."
 start_5 : "🦸 <b>Supergrup diperlukan</b> 🦸\n\nUbah <b>grup</b> kamu menjadi <b>supergrup</b> lalu tambahkan saya lagi.\n\n<b>Cara melakukannya?</b>\n🥱 Buat riwayat chat grup <b>terlihat</b> sekali."
 start_6 : "<b>Chat diblokir</b>\n\nChat ini diblokir dari bot. Minta pengguna sudo membuka blokirnya, sudo <a href='{0}'>daftar</a>."
-start_7 : "<blockquote><tg-emoji emoji-id=\"6066465456754009142\">🤖</tg-emoji> <b>ᴀᴋᴜ ʜɪᴅᴜᴘ &amp; sɪᴀᴘ!</b> <tg-emoji emoji-id=\"6066426591594946706\">✔️</tg-emoji>\n\n<tg-emoji emoji-id=\"6066884624087262867\">🕘</tg-emoji> <b>ᴜᴘᴛɪᴍᴇ :</b> {0}</blockquote>"
+start_7 : "<blockquote><tg-emoji emoji-id=\"6066465456754009142\">🤖</tg-emoji> <b>Saya aktif dan siap!</b> <tg-emoji emoji-id=\"6066426591594946706\">✔️</tg-emoji>\n\n<tg-emoji emoji-id=\"6066884624087262867\">🕘</tg-emoji> <b>Waktu aktif :</b> {0}</blockquote>"
 
 # Help Messages
 help_1 : "<blockquote><tg-emoji emoji-id=\"6066788180596629769\">🖊</tg-emoji> <b>ᴘɪʟɪʜ ᴋᴀᴛᴇɢᴏʀɪ ʏᴀɴɢ ᴋᴀᴍᴜ ʙᴜᴛᴜʜ ᴋᴀɴ.</b>\n\n<tg-emoji emoji-id=\"6066869149320096120\">👇</tg-emoji> sᴇᴍᴜᴀ ᴘᴇʀɪɴᴛᴀʜ ʙᴇʀᴀᴡᴀʟᴀɴ : <code>/</code></blockquote>"

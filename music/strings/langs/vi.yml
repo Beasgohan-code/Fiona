@@ -80,7 +80,7 @@ start_3 : "Chủ sở hữu của {0}, {1} vừa vào chat của bạn."
 start_4 : "Người dùng sudo của {0}, {1} vừa vào chat của bạn."
 start_5 : "🦸 <b>Cần supergroup</b> 🦸\n\nHãy chuyển <b>nhóm</b> của bạn thành <b>supergroup</b> rồi thêm tôi lại.\n\n<b>Cách làm?</b>\n🥱 Đặt lịch sử nhóm <b>hiển thị</b> một lần."
 start_6 : "<b>Chat bị chặn</b>\n\nChat này bị chặn dùng bot. Hãy nhờ sudo bỏ chặn, sudo <a href='{0}'>danh sách</a>."
-start_7 : "<blockquote><tg-emoji emoji-id=\"6066465456754009142\">🤖</tg-emoji> <b>ᴛᴏɪ ᴅᴀɴɢ ʜᴏᴀᴛ &amp; sᴀɴ sᴀɴɢ!</b> <tg-emoji emoji-id=\"6066426591594946706\">✔️</tg-emoji>\n\n<tg-emoji emoji-id=\"6066884624087262867\">🕘</tg-emoji> <b>ᴛʜᴏɪ ɢɪᴀɴ ʜᴏᴀᴛ ᴅᴏɴɢ :</b> {0}</blockquote>"
+start_7 : "<blockquote><tg-emoji emoji-id=\"6066465456754009142\">🤖</tg-emoji> <b>Tôi đang hoạt động và sẵn sàng!</b> <tg-emoji emoji-id=\"6066426591594946706\">✔️</tg-emoji>\n\n<tg-emoji emoji-id=\"6066884624087262867\">🕘</tg-emoji> <b>Thời gian hoạt động :</b> {0}</blockquote>"
 
 # Help Messages
 help_1 : "<blockquote><tg-emoji emoji-id=\"6066788180596629769\">🖊</tg-emoji> <b>ʜᴀʏ ᴄʜᴏɴ ᴅᴀɴʜ ᴍᴜᴄ ʙᴀɴ ᴄᴀɴ ᴛʀᴏ ɢɪᴜᴘ.</b>\n\n<tg-emoji emoji-id=\"6066869149320096120\">👇</tg-emoji> ᴛᴀᴛ ᴄᴀ ᴄᴀᴄ ʟᴇɴʜ ᴅᴇᴜ ᴄᴏ : <code>/</code></blockquote>"

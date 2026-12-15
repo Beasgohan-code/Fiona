@@ -76,7 +76,7 @@ def pick_id(em: str) -> str | None:
     return cid
 
 
-def rich_esc(text: str) -> str:
+def rich_esc(text: str, *, preserve_entities: bool = False) -> str:
     """HTML-escape text but keep the tags rich messages understand.
 
     Mentions arrive as full <a href="tg://user?id=…">…</a> fragments inside
@@ -84,16 +84,22 @@ def rich_esc(text: str) -> str:
     showed raw markup, so safe tags pass through untouched.
     """
     raw = str(text)
+
+    def escape_segment(segment):
+        if preserve_entities:
+            segment = re.sub(r"&(?!amp;|lt;|gt;|quot;)", "&amp;", segment)
+        else:
+            segment = segment.replace("&", "&amp;")
+        return segment.replace("<", "&lt;").replace(">", "&gt;")
+
     out = []
     last = 0
     for m in _TAG_KEEP_RE.finditer(raw):
-        out.append(str(raw[last:m.start()]).replace("&", "&amp;")
-                   .replace("<", "&lt;").replace(">", "&gt;"))
+        out.append(escape_segment(raw[last:m.start()]))
         tag = m.group(0)
         out.append(not_hm(tag))
         last = m.end()
-    out.append(str(raw[last:]).replace("&", "&amp;")
-               .replace("<", "&lt;").replace(">", "&gt;"))
+    out.append(escape_segment(raw[last:]))
     return "".join(out)
 
 
@@ -1410,7 +1416,13 @@ async def send_note(chat_id: int, text: str, heading: str | None = None,
     body = ""
     if heading:
         body += rich_heading(f"{pemoji('🎵')} {rich_esc(heading)}", level=4)
-    body += rich_note(rich_esc(text).replace("\n", "<br>"))
+    safe_text = rich_esc(text, preserve_entities=True).replace("\n", "<br>")
+    # A localized notice may already supply a blockquote. Nesting one inside
+    # another is rejected by Telegram and forces an unformatted fallback.
+    if re.fullmatch(r"\s*<blockquote>.*</blockquote>\s*", safe_text, flags=re.DOTALL):
+        body += safe_text
+    else:
+        body += rich_note(safe_text)
     body += rich_button_row(
         rich_button("ᴄʟᴏsᴇ", callback_data="close", style="danger", emoji="CROSS_BADGE"),
         align="center",

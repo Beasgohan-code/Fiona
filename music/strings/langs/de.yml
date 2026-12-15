@@ -80,7 +80,7 @@ start_3 : "Der Besitzer von {0}, {1} ist gerade deinem Chat beigetreten."
 start_4 : "Der Sudo-Nutzer von {0}, {1} ist gerade deinem Chat beigetreten."
 start_5 : "🦸 <b>Supergruppe erforderlich</b> 🦸\n\nWandle deine <b>Gruppe</b> in eine <b>Supergruppe</b> um und füge mich erneut hinzu.\n\n<b>Wie geht das?</b>\n🥱 Mache den Verlauf deiner Gruppe einmal <b>sichtbar</b>."
 start_6 : "<b>Geblacklisteter Chat</b>\n\nDieser Chat ist geblacklistet. Bitte einen Sudo-Nutzer um Whitelisting, Sudo-<a href='{0}'>Liste</a>."
-start_7 : "<blockquote><tg-emoji emoji-id=\"6066465456754009142\">🤖</tg-emoji> <b>ɪᴄʜ ʟᴇʙᴇ &amp; ʙɪɴ ʙᴇʀᴇɪᴛ !</b> <tg-emoji emoji-id=\"6066426591594946706\">✔️</tg-emoji>\n\n<tg-emoji emoji-id=\"6066884624087262867\">🕘</tg-emoji> <b>ᴜᴘᴛɪᴍᴇ :</b> {0}</blockquote>"
+start_7 : "<blockquote><tg-emoji emoji-id=\"6066465456754009142\">🤖</tg-emoji> <b>Ich bin online und bereit!</b> <tg-emoji emoji-id=\"6066426591594946706\">✔️</tg-emoji>\n\n<tg-emoji emoji-id=\"6066884624087262867\">🕘</tg-emoji> <b>Betriebszeit :</b> {0}</blockquote>"
 
 # Help Messages
 help_1 : "<blockquote><tg-emoji emoji-id=\"6066788180596629769\">🖊</tg-emoji> <b>ᴡäʜʟᴇ ᴅɪᴇ ᴋᴀᴛᴇɢᴏʀɪᴇ, ᴢᴜ ᴅᴇʀ ᴅᴜ ʜɪʟꜰᴇ ʙʀᴀᴜᴄʜsᴛ.</b>\n\n<tg-emoji emoji-id=\"6066869149320096120\">👇</tg-emoji> ᴀʟʟᴇ ʙᴇꜰᴇʜʟᴇ ᴍɪᴛ : <code>/</code></blockquote>"

@@ -80,7 +80,7 @@ start_3 : "El propietario de {0}, {1} entró en tu chat."
 start_4 : "El usuario sudo de {0}, {1} entró en tu chat."
 start_5 : "🦸 <b>Se necesita supergrupo</b> 🦸\n\nConvierte tu <b>grupo</b> en <b>supergrupo</b> y vuelve a añadirme.\n\n<b>¿Cómo?</b>\n🥱 Haz el historial del grupo <b>visible</b> una vez."
 start_6 : "<b>Chat baneado</b>\n\nEste chat está baneado del bot. Pide a un sudo que lo desbanee, sudo <a href='{0}'>lista</a>."
-start_7 : "<blockquote><tg-emoji emoji-id=\"6066465456754009142\">🤖</tg-emoji> <b>¡ᴇsᴛᴏʏ ᴠɪᴠᴏ ʏ ʟɪsᴛᴏ!</b> <tg-emoji emoji-id=\"6066426591594946706\">✔️</tg-emoji>\n\n<tg-emoji emoji-id=\"6066884624087262867\">🕘</tg-emoji> <b>ᴜᴘᴛɪᴍᴇ :</b> {0}</blockquote>"
+start_7 : "<blockquote><tg-emoji emoji-id=\"6066465456754009142\">🤖</tg-emoji> <b>¡Estoy activo y listo!</b> <tg-emoji emoji-id=\"6066426591594946706\">✔️</tg-emoji>\n\n<tg-emoji emoji-id=\"6066884624087262867\">🕘</tg-emoji> <b>Tiempo activo :</b> {0}</blockquote>"
 
 # Help Messages
 help_1 : "<blockquote><tg-emoji emoji-id=\"6066788180596629769\">🖊</tg-emoji> <b>ᴇʟɪɢᴇ ʟᴀ ᴄᴀᴛᴇɢᴏʀíᴀ ᴘᴀʀᴀ ʟᴀ ǫᴜᴇ ɴᴇᴄᴇsɪᴛᴀs ᴀʏᴜᴅᴀ.</b>\n\n<tg-emoji emoji-id=\"6066869149320096120\">👇</tg-emoji> ᴛᴏᴅᴏs ʟᴏs ᴄᴏᴍᴀɴᴅᴏs sᴇ ᴜsᴀɴ ᴄᴏɴ : <code>/</code></blockquote>"

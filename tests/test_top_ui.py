@@ -11,7 +11,7 @@ RANK = ROOT / "waifu/aoiwaifu/modules/rank.py"
 def _load():
     src = RANK.read_text(encoding="utf-8")
     tree = ast.parse(src)
-    keep = {"_medal", "rank_row", "_standing_line", "_standing_callout", "_rank_table", "_personal_line"}
+    keep = {"_medal", "_bounded_name", "rank_row", "_standing_line", "_standing_callout", "_rank_table", "_personal_line"}
     namespace = {
         "html": __import__("html"),
         "rich_table": lambda headers, rows: f"<table>{headers}|{rows}</table>",

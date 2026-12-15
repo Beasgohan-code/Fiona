@@ -2,18 +2,17 @@ from aoiwaifu.unit.rich_ui import (
     reply_photo_panel,
     reply_panel,
     edit_panel,
-    premium_button,
     premium_text,
     rich_card,
-    rich_table,
-    sans_bold,
 )
+from AoiMusic.utils.rich_msg import rich_button, rich_button_row
 from aoiwaifu.unit.aoi_lang import get_effective_lang, tr_panel
 from pyrogram import Client, filters, enums
-from pyrogram.types import InlineKeyboardMarkup
 from pyrogram.errors import MessageNotModified
 import asyncio
 import html
+import logging
+from functools import wraps
 from aoiwaifu import app as Client
 from aoiwaifu import PHOTO_URL, WAIFU_LEADERBOARD_IMAGE, user_collection, top_global_groups_collection
 from aoiwaifu.admin.blocklist import get_blocklisted_id_variants
@@ -24,7 +23,7 @@ def _medal(rank):
 
 
 def leaderboard_header(title, subtitle):
-    return rich_card(sans_bold(str(title)), f"<i>{html.escape(str(subtitle))}</i>", "🏆") + "\n\n"
+    return rich_card(str(title), f"<blockquote><i>{html.escape(str(subtitle))}</i></blockquote>", "🏆") + "\n\n"
 
 
 def leaderboard_buttons(active_button=None):
@@ -35,16 +34,19 @@ def leaderboard_buttons(active_button=None):
         ('dollars', 'Stars', 'STAR'),
         ('amv', 'AMV', 'STAR'),
     ]
+    small_caps = str.maketrans(
+        'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz',
+        'ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀꜱᴛᴜᴠᴡxʏᴢ' * 2,
+    )
     buttons = [
-        premium_button(
-            f"✓ {label}" if active_button == key else label,
-            emoji=icon,
-            style='SUCCESS' if active_button == key else 'PRIMARY',
-            callback_data=key,
+        rich_button(
+            ('✓ ' if active_button == key else '') + label.translate(small_caps),
+            callback_data=key, emoji=icon,
+            style='success' if active_button == key else 'primary',
         )
         for key, label, icon in specs
     ]
-    return InlineKeyboardMarkup([buttons[:2], buttons[2:4], buttons[4:]])
+    return ''.join(rich_button_row(*row) for row in (buttons[:2], buttons[2:4], buttons[4:]))
 
 
 async def resolve_user_display_name(client: Client, user_id: int, current_first_name: str = None, current_username: str = None) -> str:
@@ -55,7 +57,10 @@ async def resolve_user_display_name(client: Client, user_id: int, current_first_
 
 
 def _rank_table(rows, score_label='SCORE'):
-    return rich_table(('RANK', 'COLLECTOR', score_label), rows)
+    if not rows:
+        return ''
+    lines = [f'{medal} {name} · {score}' for medal, name, score in rows]
+    return '<blockquote>' + '\n'.join(lines) + '</blockquote>'
 
 
 def add_rank_line(rank, name, value, user_id=None, label=''):
@@ -66,8 +71,24 @@ def add_rank_line(rank, name, value, user_id=None, label=''):
     return f'{medal} <b>{safe_name}</b> <b>{value}</b>{safe_label}\n'
 
 
+def _bounded_name(name):
+    """Bound escaped names as well as visible characters for media captions."""
+    result = []
+    size = 0
+    source = str(name or 'Collector')
+    for character in source[:20]:
+        part = html.escape(character)
+        if size + len(part) > 24:
+            break
+        result.append(part)
+        size += len(part)
+    if len(result) < len(source):
+        result.append('…')
+    return ''.join(result)
+
+
 def rank_row(rank, name, value, label='', you=False):
-    safe_name = html.escape(str(name or 'Collector')[:20])
+    safe_name = _bounded_name(name)
     name_cell = f'👉 <b>{safe_name} (you)</b>' if you else f'<b>{safe_name}</b>'
     safe_label = f' <i>{html.escape(str(label))}</i>' if label else ''
     return _medal(rank), name_cell, f'<b>{value}</b>{safe_label}'
@@ -103,8 +124,8 @@ async def _top_collectors(blocked):
 _AMV_EXPR = {'$size': {'$filter': {'input': {'$ifNull': ['$characters', []]}, 'as': 'character', 'cond': {'$eq': ['$$character.rarity', '🎥 AMV Edition']}}}}
 _METRIC_SPECS = {
     'characters': ({'$size': {'$ifNull': ['$characters', []]}}, '💠', 'cards'),
-    'balance': ('$balance', '💰', 'coins'),
-    'tokens': ('$tokens', '⭐', 'stars'),
+    'balance': ({'$ifNull': ['$balance', 0]}, '💰', 'coins'),
+    'tokens': ({'$ifNull': ['$tokens', 0]}, '⭐', 'stars'),
     'amv': (_AMV_EXPR, '🎥', 'AMV Editions'),
 }
 
@@ -116,14 +137,16 @@ async def _personal_metric(user_id, blocked, metric):
     the table itself always renders.
     """
     spec = _METRIC_SPECS.get(metric)
-    if not spec or not user_id:
+    if not spec or not user_id or user_id in blocked or str(user_id) in blocked:
         return None
     expr = spec[0]
     try:
         me = await user_collection.find_one(
             {'id': int(user_id)},
             {'characters': 1, 'balance': 1, 'tokens': 1},
-        ) or {}
+        )
+        if not me:
+            return None
         chars = me.get('characters') or []
         if metric == 'characters':
             my_value = len(chars)
@@ -136,10 +159,13 @@ async def _personal_metric(user_id, blocked, metric):
                 1 for c in chars
                 if isinstance(c, dict) and c.get('rarity') == '🎥 AMV Edition'
             )
+        if metric == 'amv' and my_value == 0:
+            return None
         ahead = await user_collection.aggregate([
             {'$match': {'id': {'$nin': blocked}}},
-            {'$project': {'_id': 0, 'v': expr}},
-            {'$match': {'v': {'$gt': my_value}}},
+            {'$project': {'_id': 0, 'id': 1, 'v': expr}},
+            {'$match': {'$or': [{'v': {'$gt': my_value}},
+                                {'v': my_value, 'id': {'$lt': int(user_id)}}]}},
             {'$count': 'n'},
         ]).to_list(length=1)
         position = (int(ahead[0]['n']) if ahead else 0) + 1
@@ -209,51 +235,64 @@ async def _collector_caption(client, highlight_id=None):
 @Client.on_message(filters.command(['rank', 'top']))
 async def rank(client, message):
     lang = await get_effective_lang(message)
-
-    # Send the visual response immediately; update this same message after DB work.
-    loading_caption = premium_text(leaderboard_header('GLOBAL COLLECTOR RANK', 'Syncing the leaderboard…') + '⏳ <b>Loading rankings...</b>\n\n<i>Fetching the top collectors. Please wait.</i>')
+    loading_caption = tr_panel(leaderboard_header('GLOBAL COLLECTOR RANK', 'Syncing the leaderboard…') +
+                               '<blockquote>⏳ Loading rankings…</blockquote>', lang)
+    content = premium_text(loading_caption + leaderboard_buttons('top'))
     photo = WAIFU_LEADERBOARD_IMAGE if WAIFU_LEADERBOARD_IMAGE else (PHOTO_URL[0] if PHOTO_URL else None)
     if photo:
-        progress = await reply_photo_panel(message,
-            photo=photo,
-            caption=loading_caption,
-            parse_mode=enums.ParseMode.HTML,
-            reply_markup=leaderboard_buttons('top'),
-        )
+        try:
+            progress = await reply_photo_panel(message, photo=photo, caption=content, parse_mode=enums.ParseMode.HTML)
+        except Exception:
+            progress = await reply_panel(message, content, parse_mode=enums.ParseMode.HTML)
     else:
-        progress = await reply_panel(message,
-            loading_caption,
-            parse_mode=enums.ParseMode.HTML,
-            reply_markup=leaderboard_buttons('top'),
-        )
+        progress = await reply_panel(message, content, parse_mode=enums.ParseMode.HTML)
 
     try:
         highlight = message.from_user.id if message.from_user else None
         caption = await _collector_caption(client, highlight_id=highlight)
-        await edit_panel(progress, tr_panel(caption, lang), reply_markup=leaderboard_buttons('top'))
+        await edit_panel(progress, tr_panel(caption, lang) + leaderboard_buttons('top'))
     except Exception:
         await edit_panel(
             progress,
             tr_panel(leaderboard_header('LEADERBOARD UNAVAILABLE', 'We could not load the rankings right now.') +
-                     '⚠️ <i>Please try /rank again in a moment.</i>', lang),
-            reply_markup=leaderboard_buttons('top'),
+                     '<blockquote>⚠️ Please try /rank again in a moment.</blockquote>', lang) + leaderboard_buttons('top'),
         )
+
+
+logger = logging.getLogger(__name__)
+
+
+def _guard_leaderboard(handler):
+    @wraps(handler)
+    async def guarded(client, query):
+        try:
+            return await asyncio.wait_for(handler(client, query), timeout=20)
+        except Exception:
+            logger.warning("Leaderboard tab failed", exc_info=True)
+            try:
+                await query.answer("Leaderboard unavailable. Please try again.", show_alert=True)
+            except Exception:
+                pass
+    return guarded
 
 
 async def update_caption(callback_query, caption, active_button):
     try:
-        await edit_panel(
+        edited = await edit_panel(
             callback_query.message,
-            tr_panel(caption, await get_effective_lang(callback_query)),
-            reply_markup=leaderboard_buttons(active_button),
+            tr_panel(caption, await get_effective_lang(callback_query)) + leaderboard_buttons(active_button),
         )
+        if not edited:
+            return await callback_query.answer("Could not update this leaderboard. Open /top again.", show_alert=True)
     except MessageNotModified:
         pass
-    finally:
-        await callback_query.answer()
+    except Exception:
+        return await callback_query.answer("Could not update this leaderboard. Try again.", show_alert=True)
+    await callback_query.answer()
 
 
 @Client.on_callback_query(filters.regex('^top$'))
+@_guard_leaderboard
 async def top_callback(client, callback_query):
     highlight = callback_query.from_user.id if callback_query.from_user else None
     caption = await _collector_caption(client, highlight_id=highlight)
@@ -261,6 +300,7 @@ async def top_callback(client, callback_query):
 
 
 @Client.on_callback_query(filters.regex('^top_group$'))
+@_guard_leaderboard
 async def top_group_callback(client, callback_query):
     cursor = top_global_groups_collection.aggregate([{'$project': {'group_name': 1, 'count': 1}}, {'$sort': {'count': -1}}, {'$limit': 10}])
     leaderboard_data = await cursor.to_list(length=10)
@@ -275,9 +315,10 @@ async def top_group_callback(client, callback_query):
 
 
 @Client.on_callback_query(filters.regex('^mtop$'))
+@_guard_leaderboard
 async def mtop_callback(client, callback_query):
     blocked_ids = await _blocked_ids()
-    top_users = await user_collection.find({'id': {'$nin': blocked_ids}}).sort('balance', -1).limit(10).to_list(length=10)
+    top_users = await user_collection.find({'id': {'$nin': blocked_ids}}).sort([('balance', -1), ('id', 1)]).limit(10).to_list(length=10)
     caption = leaderboard_header('COIN CHAMPIONS', 'The richest collectors')
     highlight = callback_query.from_user.id if callback_query.from_user else None
     caption += _standing_callout(
@@ -302,9 +343,10 @@ async def tokens_callback_legacy(client, callback_query):
 
 
 @Client.on_callback_query(filters.regex('^dollars$'))
+@_guard_leaderboard
 async def dollars_callback(client, callback_query):
     blocked_ids = await _blocked_ids()
-    top_users = await user_collection.find({'id': {'$nin': blocked_ids}}).sort('tokens', -1).limit(10).to_list(length=10)
+    top_users = await user_collection.find({'id': {'$nin': blocked_ids}}).sort([('tokens', -1), ('id', 1)]).limit(10).to_list(length=10)
     caption = leaderboard_header('STAR LEADERBOARD', 'Top holders of Nyxa stars')
     highlight = callback_query.from_user.id if callback_query.from_user else None
     caption += _standing_callout(
@@ -317,11 +359,12 @@ async def dollars_callback(client, callback_query):
         resolved_names = await asyncio.gather(*[resolve_user_display_name(client, u.get('id'), u.get('first_name'), u.get('username')) for u in top_users])
         rows = [rank_row(rank, name, f"⭐ {int(user.get('tokens', 0) or 0):,}", you=(highlight is not None and int(user.get('id') or 0) == int(highlight))) for rank, (user, name) in enumerate(zip(top_users, resolved_names, strict=False), start=1)]
         caption += _rank_table(rows, 'STARS')
-    caption += '\n<i>Your star balance is stored safely in your wallet 💎</i>'
+    caption += '\n<i>Keep collecting stars to climb the leaderboard ✨</i>'
     await update_caption(callback_query, caption, 'dollars')
 
 
 @Client.on_callback_query(filters.regex('^amv$'))
+@_guard_leaderboard
 async def amv_callback(client, callback_query):
     blocked_ids = await _blocked_ids()
     cursor = user_collection.aggregate([{'$project': {'_id': 0, 'id': 1, 'first_name': 1, 'username': 1, 'amv_count': {'$size': {'$filter': {'input': {'$ifNull': ['$characters', []]}, 'as': 'character', 'cond': {'$eq': ['$$character.rarity', '🎥 AMV Edition']}}}}}}, {'$match': {'amv_count': {'$gt': 0}, 'id': {'$nin': blocked_ids}}}, {'$sort': {'amv_count': -1, 'id': 1}}, {'$limit': 10}])
