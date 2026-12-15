@@ -70,3 +70,20 @@ Fun reactions include `/kickk` and `/mycouple`: the latter picks a playful daily
 Fun reactions use modern captions; `/pat` and `/slap` can fall back to public image links from Nobara, then to text. Consent invitations use text cards. `/poke` and `/wave` are additional friendly reactions. Hug, kiss and cuddle remain recipient-controlled invitations. External image links may stop working or be unavailable to Telegram.
 
 Fun also supports Nobara-style SFW anime image categories, such as `/waifus`, `/neko`, and `/dance`. Reactions request a random image or GIF from `api.waifu.pics`; the provider receives the category and server IP, not Telegram user or chat details. Media availability and format depend on the provider, and reactions fall back to a text card if it is unavailable. Hug, kiss, and cuddle only fetch their reaction after acceptance. Fiona keeps its existing `/kill` and `/waifu` commands; Nobara's explicit `/sex` command is not included.
+
+### Language and photo compatibility
+
+Japanese (`ja`), Korean (`ko`) and Simplified Chinese (`zh`) are selectable
+in `/wlang` and music language settings. Their selection and start screens,
+mini-app interface, and common labels are translated; untranslated collection
+and music strings currently fall back to English. These are partial translations, not complete
+localizations. Regional Chinese codes normalize to Simplified Chinese.
+
+Compatible remote photo cards already flow through the shared rich UI helper.
+Set `RICH_IMAGE_MESSAGES=True` to try real rich `<img>` messages (including
+compatible collectible cards); a rejected rich send falls back to a native
+photo. The default remains native photos because a previous live test showed
+some accepted rich-image messages without captions or buttons. Check on your
+Telegram clients before enabling it. Local files, Telegram file IDs, video,
+animations and sends with media-specific options retain their native APIs.
+Rich-image edit state is process-local and bounded; restart clears it.

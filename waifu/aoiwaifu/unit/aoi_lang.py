@@ -24,6 +24,9 @@ Supports:
  21. sw - 🇹🇿 Kiswahili
  22. tl - 🇵🇭 Filipino
  23. ms - 🇲🇾 Bahasa Melayu
+ 24. ja - 🇯🇵 日本語
+ 25. ko - 🇰🇷 한국어
+ 26. zh - 🇨🇳 简体中文
 """
 import json
 import os
@@ -58,6 +61,9 @@ SUPPORTED_LANGUAGES = [
     {"num": 21, "code": "sw", "name": "Swahili", "flag": "🇹🇿", "native": "Kiswahili", "label": "🇹🇿 Kiswahili", "desc": "East Africa (Tanzania, Kenya, Uganda)", "dir": "ltr"},
     {"num": 22, "code": "tl", "name": "Filipino", "flag": "🇵🇭", "native": "Filipino", "label": "🇵🇭 Filipino", "desc": "Philippines", "dir": "ltr"},
     {"num": 23, "code": "ms", "name": "Malay", "flag": "🇲🇾", "native": "Bahasa Melayu", "label": "🇲🇾 Bahasa Melayu", "desc": "Malaysia, Brunei & Singapore", "dir": "ltr"},
+    {"num": 24, "code": "ja", "name": "Japanese", "flag": "🇯🇵", "native": "日本語", "label": "🇯🇵 日本語", "desc": "Japan", "dir": "ltr"},
+    {"num": 25, "code": "ko", "name": "Korean", "flag": "🇰🇷", "native": "한국어", "label": "🇰🇷 한국어", "desc": "Korea", "dir": "ltr"},
+    {"num": 26, "code": "zh", "name": "Chinese (Simplified)", "flag": "🇨🇳", "native": "简体中文", "label": "🇨🇳 简体中文", "desc": "Simplified Chinese", "dir": "ltr"},
 ]
 
 SUPPORTED_LANG_CODES = tuple(item["code"] for item in SUPPORTED_LANGUAGES)

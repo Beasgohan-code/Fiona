@@ -338,8 +338,9 @@ async def send_media_panel(client, *args, **kwargs):
     reply_markup = kwargs.pop("reply_markup", None)
     kwargs.pop("parse_mode", None)
     kind = media_kind(media) if media else None
+    fallback_caption, fallback_markup = _extract_inline_keyboard(str(caption or ""), reply_markup)
     if media and kind in ("video", "gif"):
-        native_caption = _native_caption(premium_text(str(caption or "")))
+        native_caption = _native_caption(premium_text(fallback_caption))
         method_name = "send_animation" if kind == "gif" else "send_video"
         field = "animation" if kind == "gif" else "video"
         try:
@@ -347,16 +348,19 @@ async def send_media_panel(client, *args, **kwargs):
                 chat_id=chat_id,
                 **{field: media},
                 caption=native_caption,
-                reply_markup=reply_markup,
+                reply_markup=fallback_markup,
                 parse_mode=ParseMode.HTML,
+                **kwargs,
             )
         except Exception:
             return await client.send_message(
                 chat_id=chat_id,
                 text=_plain_text(native_caption) or " ",
-                reply_markup=reply_markup,
+                reply_markup=fallback_markup,
             )
-    if media:
+    # Rich <img> accepts remote URLs, not Telegram file IDs or local files.
+    # Preserve options such as spoilers/protection with the native API.
+    if isinstance(media, str) and media.lower().startswith(("https://", "http://")) and not kwargs:
         try:
             import html
 
@@ -366,8 +370,8 @@ async def send_media_panel(client, *args, **kwargs):
                 return _RichMessageRef(chat_id, int(message_id))
         except Exception:
             pass
-    kwargs["reply_markup"] = reply_markup
-    kwargs.setdefault("caption", _native_caption(str(caption or "")))
+    kwargs["reply_markup"] = fallback_markup
+    kwargs.setdefault("caption", _native_caption(premium_text(fallback_caption)))
     kwargs.setdefault("parse_mode", ParseMode.HTML)
     return await client.send_photo(chat_id=chat_id, photo=media, **kwargs)
 
@@ -420,7 +424,8 @@ async def reply_media_panel(
     fallback_caption, fallback_markup = _extract_inline_keyboard(str(caption or ""), reply_markup)
     native_caption = _native_caption(premium_text(fallback_caption))
 
-    if media_url and kind == "photo":
+    if (kind == "photo" and isinstance(media_url, str)
+            and media_url.lower().startswith(("https://", "http://")) and not kwargs):
         import html
 
         media_tag = f'<img src="{html.escape(str(media_url), quote=True)}"/>'
