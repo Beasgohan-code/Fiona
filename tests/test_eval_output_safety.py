@@ -133,91 +133,40 @@ class EvalOutputSafetyTests(unittest.IsolatedAsyncioTestCase):
             "0123456789\n[eval output truncated after 10 characters]",
         )
 
-    def test_eval_users_are_an_explicit_allowlist_not_admin_powers(self):
+    def test_execution_is_owner_only_and_requires_slash(self):
+        import re
+
         configure_users = load_function(WAIFU_EVAL, "_configured_eval_users", {})
-        self.assertEqual(
-            configure_users("123", [123, "456", 0, -1, "invalid", None]),
-            [123, 456],
-        )
-        self.assertEqual(configure_users(0, []), [])
-
-        parse_bool = load_function(WAIFU_CONFIG, "_parse_bool", {})
-        self.assertFalse(parse_bool(None))
-        self.assertFalse(parse_bool("false"))
-        self.assertFalse(parse_bool("invalid"))
-        self.assertTrue(parse_bool("true"))
-        self.assertTrue(parse_bool("YES"))
-        self.assertTrue(parse_bool("invalid", default=True))
-
-        config_tree = ast.parse(WAIFU_CONFIG.read_text(encoding="utf-8"))
-        eval_users_assignment = next(
-            node
-            for node in config_tree.body
-            if isinstance(node, ast.AnnAssign)
-            and isinstance(node.target, ast.Name)
-            and node.target.id == "EVAL_USERS"
-        )
-        self.assertEqual(
-            ast.unparse(eval_users_assignment.value),
-            "_parse_int_list(os.getenv('EVAL_USERS', ''))",
-        )
-        execution_gate = next(
-            node
-            for node in config_tree.body
-            if isinstance(node, ast.AnnAssign)
-            and isinstance(node.target, ast.Name)
-            and node.target.id == "ENABLE_TRUSTED_EXECUTION"
-        )
-        self.assertEqual(
-            ast.unparse(execution_gate.value),
-            "_parse_bool(os.getenv('ENABLE_TRUSTED_EXECUTION', 'false'))",
-        )
+        self.assertEqual(configure_users("123"), [123])
+        for invalid in (0, -1, "invalid", None):
+            self.assertEqual(configure_users(invalid), [])
 
         tree = ast.parse(WAIFU_EVAL.read_text(encoding="utf-8"))
         eval_assignment = next(
-            node
-            for node in tree.body
-            if isinstance(node, ast.Assign)
+            node for node in tree.body if isinstance(node, ast.Assign)
             and any(isinstance(target, ast.Name) and target.id == "EVAL" for target in node.targets)
         )
-        self.assertEqual(
-            ast.unparse(eval_assignment.value),
-            "_configured_eval_users(CONFIG_OWNER_ID, [EXTRA_ADMIN_ID, *EVAL_USERS]) "
-            "if ENABLE_TRUSTED_EXECUTION else []",
-        )
-        eval_expression = compile(
-            ast.Expression(body=eval_assignment.value), str(WAIFU_EVAL), "eval"
-        )
-        eval_namespace = {
-            "_configured_eval_users": configure_users,
-            "CONFIG_OWNER_ID": 123,
-            "EXTRA_ADMIN_ID": 456,
-            "EVAL_USERS": [789],
-            "ENABLE_TRUSTED_EXECUTION": False,
-        }
-        self.assertEqual(eval(eval_expression, eval_namespace), [])
-        eval_namespace["ENABLE_TRUSTED_EXECUTION"] = True
-        self.assertEqual(eval(eval_expression, eval_namespace), [123, 456, 789])
-        rehearsal = (ROOT / "scripts/rehearse_deploy_imports.py").read_text(encoding="utf-8")
-        self.assertIn('"ENABLE_TRUSTED_EXECUTION": "false"', rehearsal)
-        self.assertIn("trusted /eval and /sh disabled by default", rehearsal)
-        render_blueprint = (ROOT / "render.yaml").read_text(encoding="utf-8")
-        self.assertRegex(
-            render_blueprint,
-            r"key: ENABLE_TRUSTED_EXECUTION\s+value: \"false\"",
-        )
-        for handler_name in ("executor", "shellrunner"):
-            handler = next(
-                node
-                for node in tree.body
-                if isinstance(node, ast.AsyncFunctionDef) and node.name == handler_name
-            )
-            matching_decorators = [
-                ast.unparse(decorator)
-                for decorator in handler.decorator_list
-                if "filters.user(EVAL)" in ast.unparse(decorator)
-            ]
-            self.assertEqual(len(matching_decorators), 2, handler_name)
+        self.assertEqual(ast.unparse(eval_assignment.value), "_configured_eval_users(CONFIG_OWNER_ID)")
+        expr = compile(ast.Expression(body=eval_assignment.value), str(WAIFU_EVAL), "eval")
+        scope = {"_configured_eval_users": configure_users, "CONFIG_OWNER_ID": 123,
+                 "EXTRA_ADMIN_ID": 456, "EVAL_USERS": [789], "ENABLE_TRUSTED_EXECUTION": False}
+        self.assertEqual(eval(expr, scope), [123])
+        self.assertIn("/eval and /sh restricted to owner", (ROOT / "scripts/rehearse_deploy_imports.py").read_text())
+        for handler_name, command in (("executor", "eval"), ("shellrunner", "sh")):
+            handler = next(node for node in tree.body
+                           if isinstance(node, ast.AsyncFunctionDef) and node.name == handler_name)
+            for decorator in handler.decorator_list:
+                source = ast.unparse(decorator)
+                self.assertIn("filters.user(EVAL)", source)
+                self.assertIn("~filters.forwarded", source)
+                self.assertIn("~filters.via_bot", source)
+                regex = next(n for n in ast.walk(decorator) if isinstance(n, ast.Call)
+                             and isinstance(n.func, ast.Attribute) and n.func.attr == "regex")
+                pattern = ast.literal_eval(regex.args[0])
+                self.assertTrue(re.search(pattern, f"/{command} test"))
+                self.assertTrue(re.search(pattern, f"/{command}@MyBot test"))
+                self.assertFalse(re.search(pattern, f"{command} test"))
+                self.assertFalse(re.search(pattern, f"/{command}extra test"))
 
     async def test_large_output_files_are_unique_and_removed_on_success_or_failure(self):
         class FakeMessage:

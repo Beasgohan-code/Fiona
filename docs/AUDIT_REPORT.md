@@ -2,7 +2,12 @@
 
 **Audit date:** 2026-11-26<br>
 **Branch:** `arena/e3de040b-fiona`<br>
-**Status:** Remediations and hash-locked dependency inputs are implemented and verified by GitHub Actions run [48725999564](https://github.com/Beasgohan-code/Fiona/actions/runs/48725999564), including Python 3.11/3.12 tests and the deployment-import rehearsal. Local Python 3.11.2 remains below the supported 3.11.5 floor. Live Telegram delivery remains a staging-operator check. Waifu eval/shell is disabled by default and requires explicit opt-in plus a trusted-user allowlist; when enabled, it is not sandboxed. This report records the current branch.
+**Status:** Remediations and hash-locked dependency inputs are implemented and verified by GitHub Actions run [48725999564](https://github.com/Beasgohan-code/Fiona/actions/runs/48725999564), including Python 3.11/3.12 tests and the deployment-import rehearsal. Local Python 3.11.2 remains below the supported 3.11.5 floor. Live Telegram delivery remains a staging-operator check. Waifu eval/shell is now enabled for the owner only and is not sandboxed. This report records the current branch.
+
+> **Later change:** By owner request, `/eval` and `/sh` are now enabled for
+> `OWNER_ID` only, with explicit `/` prefixes. The earlier opt-in/allowlist
+> descriptions below are historical and no longer describe current behavior.
+> These commands are not sandboxed and can access secrets and host resources.
 
 ## Executive summary
 

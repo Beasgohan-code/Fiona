@@ -9,6 +9,8 @@ import sys
 from pathlib import Path
 from typing import Mapping
 
+from dotenv import dotenv_values
+
 ROOT = Path(__file__).resolve().parent
 MODES = {
     "merged": (ROOT / "music", [str(ROOT / "fiona_shared" / "runtime.py")]),
@@ -16,29 +18,10 @@ MODES = {
 
 
 def _read_env_file(path: Path) -> dict[str, str]:
-    """Read the simple KEY=VALUE form used by the checked-in env template."""
-    values: dict[str, str] = {}
-    try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except FileNotFoundError:
-        return values
-    for line in lines:
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
-        if line.startswith("export "):
-            line = line[7:].lstrip()
-        key, separator, value = line.partition("=")
-        key = key.strip()
-        if not separator or not key:
-            continue
-        value = value.strip()
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '\"'):
-            value = value[1:-1]
-        elif " #" in value:
-            value = value.split(" #", 1)[0].rstrip()
-        values[key] = value
-    return values
+    """Read dotenv quoting correctly without expanding process environment values."""
+    if not path.is_file():
+        return {}
+    return {key: value for key, value in dotenv_values(path, interpolate=False).items() if value is not None}
 
 
 def _is_configured(value: str | None) -> bool:

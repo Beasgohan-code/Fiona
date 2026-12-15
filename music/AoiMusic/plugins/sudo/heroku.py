@@ -11,6 +11,7 @@ import shutil
 import socket
 import sys
 from datetime import datetime
+from pathlib import Path
 from urllib.parse import quote
 
 import dotenv
@@ -62,20 +63,39 @@ def _restart_cmd() -> list[str]:
         # SERVICE_NAME may be managed through /setvar; keep it a single argv
         # value so punctuation cannot become shell syntax.
         return [sudo, "-n", systemctl, "restart", name]
-    return [sys.executable, "-m", "AoiMusic"]
+    # Relaunch the unified entrypoint, not the music-only module.
+    launcher = Path(__file__).resolve().parents[4] / "launcher.py"
+    return [sys.executable, str(launcher)]
 
 
 async def _restart_process():
     command = _restart_cmd()
     if command[0] == sys.executable:
         os.execvpe(command[0], command, os.environ.copy())
-    return await asyncio.create_subprocess_exec(
+    process = await asyncio.create_subprocess_exec(
         *command,
         stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.DEVNULL,
         stderr=asyncio.subprocess.DEVNULL,
         start_new_session=True,
     )
+    try:
+        code = await asyncio.wait_for(process.wait(), timeout=30)
+    except asyncio.TimeoutError:
+        process.kill()
+        await process.wait()
+        raise RuntimeError("service restart timed out") from None
+    if code:
+        raise RuntimeError("service restart failed")
+    return process
+
+
+async def _restart_after_config(message):
+    try:
+        await _restart_process()
+    except Exception as exc:
+        logger.warning("Configuration saved but restart failed (%s)", type(exc).__name__)
+        await reply_note(message, "⚠️ Configuration changed, but the restart failed. Restart Nyxa from your hosting panel.")
 
 
 def _validated_upstream_branch(value: str) -> str:
@@ -149,6 +169,31 @@ async def _run_process(args, *, cwd=None, env=None, timeout=120):
     return process.returncode, stdout, stderr
 
 
+def _local_env_path(create=False):
+    """Use the unified launcher's root dotenv, independent of the current cwd."""
+    path = Path(__file__).resolve().parents[4] / ".env"
+    if create:
+        # Do not copy the template: blank defaults must not shadow host secrets.
+        try:
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            pass
+        else:
+            os.close(fd)
+    return str(path) if path.is_file() else None
+
+
+def _valid_var_name(name):
+    return bool(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name))
+
+
+_LOCAL_ENV_NOTICE = (
+    "Local .env updated. Hosting-panel variables can override this file "
+    "on a fresh host restart, and temporary disks may lose changes on redeploy. "
+    "For durable changes, update your hosting panel too."
+)
+
+
 async def is_heroku():
     return "heroku" in socket.getfqdn()
 
@@ -210,11 +255,11 @@ async def varget_(client, message, _):
         else:
             return await reply_note(message, _["heroku_4"])
     else:
-        path = dotenv.find_dotenv()
+        path = _local_env_path()
         if not path:
             return await reply_note(message, _["heroku_5"])
         output = dotenv.get_key(path, check_var)
-        if not output:
+        if output is None:
             await reply_note(message, _["heroku_4"])
         else:
             return await reply_note(message, f"<b>{html.escape(str(check_var))}:</b> <code>{html.escape(str(output))}</code>")
@@ -237,15 +282,16 @@ async def vardel_(client, message, _):
         else:
             return await reply_note(message, _["heroku_4"])
     else:
-        path = dotenv.find_dotenv()
+        path = _local_env_path()
         if not path:
             return await reply_note(message, _["heroku_5"])
         output = dotenv.unset_key(path, check_var)
         if not output[0]:
             return await reply_note(message, _["heroku_4"])
         else:
-            await reply_note(message, _["heroku_7"].format(html.escape(str(check_var))))
-            await _restart_process()
+            os.environ.pop(check_var, None)
+            await reply_note(message, _["heroku_7"].format(html.escape(str(check_var))) + "\n\n" + _LOCAL_ENV_NOTICE)
+            await _restart_after_config(message)
 
 
 @app.on_message(command("SETVAR_COMMAND") & SUDOERS)
@@ -256,6 +302,10 @@ async def set_var(client, message, _):
         return await reply_note(message, usage)
     to_set = message.text.split(None, 2)[1].strip()
     value = message.text.split(None, 2)[2].strip()
+    if not _valid_var_name(to_set):
+        return await reply_note(message, "❌ Invalid variable name. Use letters, digits and underscores; it cannot start with a digit.")
+    if to_set == "RICH_IMAGE_MESSAGES":
+        return await reply_note(message, "⚠️ This restored version does not support RICH_IMAGE_MESSAGES. Photos use the existing compatible renderer.")
     if await is_heroku():
         if HAPP is None:
             return await reply_note(message, _["heroku_1"])
@@ -266,15 +316,23 @@ async def set_var(client, message, _):
             await reply_note(message, _["heroku_10"].format(html.escape(str(to_set))))
         heroku_config[to_set] = value
     else:
-        path = dotenv.find_dotenv()
-        if not path:
-            return await reply_note(message, _["heroku_5"])
-        dotenv.set_key(path, to_set, value)
-        if dotenv.get_key(path, to_set):
-            await reply_note(message, _["heroku_9"].format(html.escape(str(to_set))))
-        else:
-            await reply_note(message, _["heroku_10"].format(html.escape(str(to_set))))
-        await _restart_process()
+        try:
+            path = _local_env_path(create=True)
+            if not path:
+                raise OSError("local dotenv unavailable")
+            existed = to_set in dotenv.dotenv_values(path, interpolate=False)
+            success, saved_name, saved_value = dotenv.set_key(path, to_set, value)
+            if not success:
+                raise OSError("dotenv write failed")
+        except OSError as exc:
+            logger.warning("Could not write local dotenv (%s)", type(exc).__name__)
+            return await reply_note(message, "❌ Cannot write the local .env file. Set this variable in your hosting panel instead.")
+        # The direct process restart inherits these values, and the launcher
+        # deliberately gives host environment precedence over local files.
+        os.environ[to_set] = value
+        result = _["heroku_9" if existed else "heroku_10"].format(html.escape(to_set))
+        await reply_note(message, result + "\n\n" + _LOCAL_ENV_NOTICE)
+        await _restart_after_config(message)
 
 
 def _fetch_heroku_usage_data(api_key: str) -> dict | None:

@@ -14,7 +14,7 @@ one in the music package). They do not share state. This page explains both.
 | `OWNER_ID` env var | Full bypass: every `require_power()` gate and every owner check. |
 | `EXTRA_ADMIN_ID` env var (optional) | Same bypass for a second account. `0`/unset disables it. |
 | `SUDO` env var (static, comma-separated IDs) | **Not** a power bypass. Only gates `/list`, `/groups`, `/findani` and the owner+sudo broadcast `/waifubcast` / `/waifubroadcast`. |
-| `ENABLE_TRUSTED_EXECUTION=true` plus `EVAL_USERS` (static, comma-separated IDs) | Enables Waifu `/eval` and `/sh` only when the operator opts in; default is disabled. When enabled, `OWNER_ID` and `EXTRA_ADMIN_ID` plus `EVAL_USERS` are allowed. These commands run arbitrary code/shell as the bot process; treat every allowed ID as fully trusted, not as a safely constrained non-admin. |
+| `OWNER_ID` for developer commands | `/eval` and `/sh` are enabled for the owner only and require `/` prefixes. They run with full bot-process privileges. Extra admins, staff, `EVAL_USERS` and legacy execution flags cannot grant access. |
 | `sudo_users` Mongo collection | The real sudo system. `require_power('<power>')` checks each user's `powers` map after the owner bypass. |
 
 ### Managing sudo users
@@ -176,3 +176,21 @@ Panels expire after 15 minutes; open the command again for fresh buttons. Turnin
 the assistant; the main bot and non-music commands continue running. The
 setting is persisted in MongoDB. An assistant session is required to turn it
 on again.
+
+### `/sh` and `/eval`
+
+These developer commands are available automatically to `OWNER_ID` only. No
+additional users can be added via `EXTRA_ADMIN_ID`, `EVAL_USERS`, staff powers,
+or legacy execution flags. For safety they require the explicit `/` prefix,
+even when prefix-free commands are enabled. Use them in a private chat.
+
+- `/sh pwd` runs the program `pwd` on the bot host. Arguments support normal
+  quoting, but the command is executed directly without a shell: `|`, `&&`,
+  redirects and shell expansions are not interpreted. Up to ten nonempty lines
+  can be submitted; each program has a 120-second timeout and capped output.
+- `/eval print(2 + 2)` executes Python in the running bot process. It is not a
+  sandbox and can access secrets, the database and bot resources.
+
+Both commands are dangerous: output can disclose credentials, and commands can
+modify data or stop the bot. Use them in a private chat, not a group, and protect
+the owner account.

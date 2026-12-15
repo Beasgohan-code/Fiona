@@ -22,8 +22,6 @@ services:
         sync: false
       - key: OWNER_ID
         sync: false
-      - key: ENABLE_TRUSTED_EXECUTION
-        value: "false"
       - key: STRING_SESSIONS
         sync: false
       # Add a Render Secret File named youtube-cookies.txt and use this path.

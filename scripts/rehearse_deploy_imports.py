@@ -57,8 +57,9 @@ def _configure_rehearsal_environment() -> None:
             "BACKUP_MONGO_URL": mongo_uri,
             "TEMP_MONGO_DB_URI": mongo_uri,
             "OWNER_ID": "123456789",
+            "EXTRA_ADMIN_ID": "987654321",
+            "EVAL_USERS": "111111111",
             "ENABLE_TRUSTED_EXECUTION": "false",
-            "EVAL_USERS": "",
             "STRING_SESSIONS": "1AXXimport_rehearsal_placeholder",
             "LOGGER_ID": "-1001234567890",
         }
@@ -150,12 +151,12 @@ async def main() -> None:
         if module not in DISABLED_WAIFU_MODULES:
             step(module, lambda m=module: imp(m))
 
-    def verify_trusted_execution_disabled():
+    def verify_owner_only_execution():
         module = __import__("aoiwaifu.admin.eval", fromlist=["EVAL"])
-        if module.EVAL:
-            raise RuntimeError("trusted /eval and /sh must remain disabled in import rehearsal")
+        if module.EVAL != [123456789]:
+            raise RuntimeError("/eval and /sh must be restricted to OWNER_ID")
 
-    step("trusted /eval and /sh disabled by default", verify_trusted_execution_disabled)
+    step("/eval and /sh restricted to owner", verify_owner_only_execution)
 
     from AoiMusic.plugins import ALL_MODULES as MUSIC_MODULES
 

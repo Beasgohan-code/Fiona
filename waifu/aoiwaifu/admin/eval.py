@@ -14,33 +14,21 @@ from fiona_shared.eval_capture import capture_eval_output
 from pyrogram import filters
 from pyrogram.types import InlineKeyboardMarkup, Message
 from pyrogram import enums
-from aoiwaifu import EXTRA_ADMIN_ID, ZYRO as app
-from aoiwaifu.config import (
-    ENABLE_TRUSTED_EXECUTION,
-    EVAL_USERS,
-    OWNER_ID as CONFIG_OWNER_ID,
-)
+from aoiwaifu import ZYRO as app
+from aoiwaifu.config import OWNER_ID as CONFIG_OWNER_ID
 from aoiwaifu.unit.rich_ui import premium_button
 
 
-def _configured_eval_users(owner_id, extra_users):
-    """Build the explicit trusted /eval and /sh allowlist without baked-in IDs."""
-    users = []
-    for value in (owner_id, *(extra_users or ())):
-        try:
-            user_id = int(value)
-        except (TypeError, ValueError):
-            continue
-        if user_id > 0 and user_id not in users:
-            users.append(user_id)
-    return users
+def _configured_eval_users(owner_id):
+    """Fail closed unless OWNER_ID is a valid positive Telegram user ID."""
+    try:
+        user_id = int(owner_id)
+    except (TypeError, ValueError):
+        return []
+    return [user_id] if user_id > 0 else []
 
 
-EVAL = (
-    _configured_eval_users(CONFIG_OWNER_ID, [EXTRA_ADMIN_ID, *EVAL_USERS])
-    if ENABLE_TRUSTED_EXECUTION
-    else []
-)
+EVAL = _configured_eval_users(CONFIG_OWNER_ID)
 
 
 async def aexec(code, client, message):
@@ -192,8 +180,8 @@ async def _run_admin_shell_command(command):
         return None, f"Command failed: {type(exc).__name__}"
 
 
-@app.on_edited_message(filters.command('eval') & filters.user(EVAL) & ~filters.forwarded & ~filters.via_bot)
-@app.on_message(filters.command('eval') & filters.user(EVAL) & ~filters.forwarded & ~filters.via_bot)
+@app.on_edited_message(filters.command('eval') & filters.regex(r'(?i)^/eval(?:@\w+)?(?:\s|$)') & filters.user(EVAL) & ~filters.forwarded & ~filters.via_bot)
+@app.on_message(filters.command('eval') & filters.regex(r'(?i)^/eval(?:@\w+)?(?:\s|$)') & filters.user(EVAL) & ~filters.forwarded & ~filters.via_bot)
 async def executor(client: app, message: Message):
     if len(message.command) < 2:
         return await edit_or_reply(message, text='<b>What do you want to execute?</b>')
@@ -250,11 +238,11 @@ async def forceclose_command(_, CallbackQuery):
     except Exception:
         return
 
-@app.on_edited_message(filters.command('sh') & filters.user(EVAL) & ~filters.forwarded & ~filters.via_bot)
-@app.on_message(filters.command('sh') & filters.user(EVAL) & ~filters.forwarded & ~filters.via_bot)
+@app.on_edited_message(filters.command('sh') & filters.regex(r'(?i)^/sh(?:@\w+)?(?:\s|$)') & filters.user(EVAL) & ~filters.forwarded & ~filters.via_bot)
+@app.on_message(filters.command('sh') & filters.regex(r'(?i)^/sh(?:@\w+)?(?:\s|$)') & filters.user(EVAL) & ~filters.forwarded & ~filters.via_bot)
 async def shellrunner(_, message: Message):
     if len(message.command) < 2:
-        return await edit_or_reply(message, text='<b>Example</b>\n/sh git pull')
+        return await edit_or_reply(message, text='<b>Example</b>\n/sh pwd')
     text = message.text.split(None, 1)[1]
     multiline = "\n" in text
     commands = [line for line in text.splitlines() if line.strip()]

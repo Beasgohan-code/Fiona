@@ -61,10 +61,8 @@ OWNER_ID: int = _parse_int(os.getenv("OWNER_ID", "0"), 0)
 EXTRA_ADMIN_ID: int = _parse_int(os.getenv("EXTRA_ADMIN_ID", "0"), 0)
 OWNER_USERNAME: str = os.getenv("OWNER_USERNAME", "").strip().lstrip("@")
 SUDO: list[int] = _parse_int_list(os.getenv("SUDO", ""))
-# Arbitrary Python/shell execution requires both this explicit opt-in and the
-# trusted-user allowlist built in the admin module. Default off is fail-closed.
-ENABLE_TRUSTED_EXECUTION: bool = _parse_bool(os.getenv("ENABLE_TRUSTED_EXECUTION", "false"))
-EVAL_USERS: list[int] = _parse_int_list(os.getenv("EVAL_USERS", ""))
+# /eval and /sh are available only to OWNER_ID; legacy execution flags and
+# EVAL_USERS cannot grant access to additional accounts.
 
 # --- Channels & Chats ---
 GLOG: int | str = _parse_chat_target(os.getenv("GLOG", ""))

@@ -9,7 +9,6 @@
 from __future__ import annotations
 
 import asyncio
-from collections import OrderedDict
 import json
 import os
 import re
@@ -823,22 +822,6 @@ def _mid_from_updates(exc):
 
 
 _MSG_IS_PHOTO: dict[tuple[int, int], bool] = {}
-# Rich-image edits need the image in every replacement body. Bounded and
-# process-local, like the other panel state; ordinary media remains native.
-_RICH_IMAGE_TAGS: OrderedDict[tuple[int, int], str] = OrderedDict()
-_RICH_IMAGE_CACHE_LIMIT = 4096
-
-
-def _remember_rich_image(key, image_tag):
-    _RICH_IMAGE_TAGS[key] = image_tag
-    _RICH_IMAGE_TAGS.move_to_end(key)
-    if len(_RICH_IMAGE_TAGS) > _RICH_IMAGE_CACHE_LIMIT:
-        _RICH_IMAGE_TAGS.popitem(last=False)
-
-
-def _rich_images_enabled():
-    return os.environ.get("RICH_IMAGE_MESSAGES", "false").strip().lower() in {"1", "true", "yes", "on"}
-
 
 _TABLE_RE = re.compile(r"<table\b[^>]*>(.*?)</table>", re.IGNORECASE | re.DOTALL)
 _TR_RE = re.compile(r"<tr\b[^>]*>(.*?)</tr>", re.IGNORECASE | re.DOTALL)
@@ -876,11 +859,8 @@ def _rich_html_to_tg_html(html: str) -> tuple[str, str | None]:
     img_url = None
     m_img = _IMG_TAG_RE.search(html)
     if m_img:
-        raw_url = (m_img.group(1) or "").strip()
-        # <img> attributes are HTML escaped; native send_photo needs the
-        # original URL (especially signed URLs containing query ampersands).
-        u = _html_mod.unescape(raw_url)
-        if (u.startswith(("http://", "https://")) or os.path.isfile(u)) and raw_url not in _BAD_IMG:
+        u = (m_img.group(1) or "").strip()
+        if (u.startswith(("http://", "https://")) or os.path.isfile(u)) and u not in _BAD_IMG:
             img_url = u
     text = _beautify(_IMG_TAG_RE.sub("", html))
 
@@ -1004,12 +984,12 @@ async def send_rich(
     raw_html = html  # literal newlines, like the proven-good 7808710 build
     caller_markup = reply_markup  # rich lane renders embedded tg-button tags itself
 
-    # By default, compact lanes come first. A live bisect showed the
+    # Compact lanes first — the 7808710 order. A live bisect showed the
     # rich-message-first send (65a0bb5) produces a bare-image card with no
     # caption or buttons on the production bot, while the photo bubble with
     # extracted keyboard is what 7808710 rendered correctly. The rich-message
-    # lane normally applies only when there is no image. Opt-in rich images
-    # are tried below with native fallback, and retain their image on edits.
+    # lane is consulted only when there is no image at all. The edit lane is
+    # intentionally left unchanged.
     html, reply_markup = _extract_inline_keyboard(raw_html, reply_markup)
     tg_html, img_url = _rich_html_to_tg_html(_drop_bad_imgs(html))
     if not tg_html and not img_url:
@@ -1023,22 +1003,6 @@ async def send_rich(
         common_kw["reply_parameters"] = ReplyParameters(message_id=int(reply_to))
 
     try:
-        # Opt-in because older Telegram clients have rendered rich-image cards
-        # without their caption/buttons even when the API accepted them.
-        if img_url and _rich_images_enabled():
-            image_match = _IMG_TAG_RE.search(_drop_bad_imgs(raw_html))
-            if image_match and img_url.lower().startswith(("https://", "http://")):
-                sent = await _send_rich_message(
-                    chat_id, raw_html, reply_to=reply_to, reply_markup=caller_markup
-                )
-                if sent is not None:
-                    mid = int(sent.id)
-                    key = (int(chat_id), mid)
-                    _MSG_IS_PHOTO[key] = False
-                    _remember_rich_image(key, image_match.group(0))
-                    set_anchor(chat_id, mid)
-                    return mid
-                log.warning("rich image rejected; using native photo (chat=%s)", chat_id)
         if img_url and len(tg_html) <= 1024:
             # Never emit a silent, textless media bubble. If the converted
             # caption came out empty, fall back to plain words so the card
@@ -1223,17 +1187,6 @@ async def edit_rich(chat_id: int, message_id: int, html: str, reply_markup=None)
 
     c = _client()
     key = (int(chat_id), int(message_id))
-    image_tag = _RICH_IMAGE_TAGS.get(key)
-    if image_tag:
-        # An edit replaces the complete rich body, not just its caption.
-        # Keep the previous image when callers supply only updated text.
-        new_image = _IMG_TAG_RE.search(raw_html)
-        body = raw_html if new_image else image_tag + raw_html
-        if await _edit_rich_message(chat_id, message_id, body, caller_markup):
-            if new_image:
-                _remember_rich_image(key, new_image.group(0))
-            return True
-        return False  # A native caption edit cannot safely replace a rich card.
     is_photo = _MSG_IS_PHOTO.get(key)
     if is_photo is None:
         is_photo = bool(img_url)

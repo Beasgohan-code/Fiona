@@ -71,19 +71,17 @@ Fun reactions use modern captions; `/pat` and `/slap` can fall back to public im
 
 Fun also supports Nobara-style SFW anime image categories, such as `/waifus`, `/neko`, and `/dance`. Reactions request a random image or GIF from `api.waifu.pics`; the provider receives the category and server IP, not Telegram user or chat details. Media availability and format depend on the provider, and reactions fall back to a text card if it is unavailable. Hug, kiss, and cuddle only fetch their reaction after acceptance. Fiona keeps its existing `/kill` and `/waifu` commands; Nobara's explicit `/sex` command is not included.
 
-### Language and photo compatibility
+### Configuration and restarts
 
-Japanese (`ja`), Korean (`ko`) and Simplified Chinese (`zh`) are selectable
-in `/wlang` and music language settings. Their selection and start screens,
-mini-app interface, and common labels are translated; untranslated collection
-and music strings currently fall back to English. These are partial translations, not complete
-localizations. Regional Chinese codes normalize to Simplified Chinese.
+For non-Heroku installs, `/set_var NAME VALUE` writes to the unified bot's
+repository-root `.env`, creating an initially empty, owner-readable file if
+needed. It then attempts to restart the unified launcher. A hosting provider's
+injected environment still takes precedence on a fresh host start, and a
+container's local filesystem may be temporary: use the hosting dashboard for
+settings that must survive redeploys. A read-only filesystem requires the
+hosting dashboard. `/get_var` and `/del_var` only inspect the local file on
+non-Heroku installs, not the provider's environment settings. Never post
+credentials in group chats. Heroku config remains managed through its API.
 
-Compatible remote photo cards already flow through the shared rich UI helper.
-Set `RICH_IMAGE_MESSAGES=True` to try real rich `<img>` messages (including
-compatible collectible cards); a rejected rich send falls back to a native
-photo. The default remains native photos because a previous live test showed
-some accepted rich-image messages without captions or buttons. Check on your
-Telegram clients before enabling it. Local files, Telegram file IDs, video,
-animations and sends with media-specific options retain their native APIs.
-Rich-image edit state is process-local and bounded; restart clears it.
+The restored version does not implement the later experimental
+`RICH_IMAGE_MESSAGES` switch; setting that name cannot enable rich photos.
