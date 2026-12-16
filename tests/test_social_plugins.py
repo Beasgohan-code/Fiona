@@ -221,6 +221,7 @@ def _plugin_environment(path: Path, *, chatbot=False):
     rich_ui.reply_media_panel = reply_media_panel
     rich_ui.edit_panel = lambda message, text, reply_markup=None: message.edit_text(text, reply_markup=reply_markup)
     rich_ui.rich_card = lambda title, body, emoji=None: f"{title}\n{body}"
+    rich_ui.rich_table = lambda headers, rows: "<table>" + "".join("<tr>" + "".join(f"<td>{c}</td>" for c in row) + "</tr>" for row in rows) + "</table>"
     rich_ui.rich_showcase_panel = lambda title, body, emoji=None: f"<h4>{emoji or ''} {title}</h4>\n{body}"
     rich_ui.rich_progress_bar = lambda current, maximum, width=12: f"[{int(current)}/{int(maximum)}]"
     rich_ui.premium_button = lambda text, emoji=None, style=None, **kwargs: _InlineKeyboardButton(

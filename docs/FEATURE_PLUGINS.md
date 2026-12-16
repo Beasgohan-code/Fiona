@@ -62,19 +62,37 @@ Set `CHATBOT_API_URL=https://integrate.api.nvidia.com/v1/chat/completions` and
 `CHATBOT_API_KEY` in the hosting panel. NVIDIA models are selected automatically;
 `CHATBOT_MODEL` is ignored for NVIDIA but remains available for other providers.
 Nyxa fetches NVIDIA's model catalog, conservatively selects likely text-chat
-models (up to 200), and caches it for 15 minutes. If unavailable it uses cached
-or built-in candidates. It tries at most three models per question and remembers
+models, and includes documented DeepSeek and Kimi choices even if the catalog
+does not list them. Unlisted choices may not be accessible to your account.
+The combined list is capped at 200 and cached for 15 minutes. If the catalog
+is unavailable it uses cached or built-in candidates. It tries at most three
+models per question and remembers
 the most recent successful one until restart. Authentication, payment and
 rate-limit errors stop retries. Model filtering is conservative: catalog entries
 without recognizable chat metadata or names may be excluded.
 
-In private chat, the owner can use `/aiapi` or `/aiapi 2` to send live test
-requests for up to four models per page. Tests can consume credits and have a
-60-second cooldown. A response, HTTP failure, timeout or lack of usable text is
-reported only for each tested model; it is a point-in-time result, not a promise
-of uptime. Further pages test further candidates, not every NVIDIA service.
-No provider responses, API keys or prompts are shown in the report. API access,
-quota and pricing depend on the account. No live NVIDIA test has been performed.
+In private chat, the owner can use `/aiapi` to browse one model at a time with
+Previous and Next buttons, or `/aiapi 2` to open a numbered candidate directly.
+The current model is checked on opening or navigation when the five-second
+probe cooldown allows; otherwise tap Check health after the cooldown. Each
+check sends one live request and may consume credits. Health is a point-in-time
+result, and a short test may not produce usable text even for a working model.
+The panel distinguishes catalog entries from unlisted, unverified choices.
+
+The owner can use Set default to persist the current model in MongoDB, or Auto
+mode to clear that preference. The selected model is tried first for NVIDIA
+chat requests; if it fails with a retryable error, bounded fallback continues.
+The default survives restarts; browser sessions and their health results are
+process-local, expire after 30 minutes and reset on restart. Older controls are
+rejected when a panel has expired or moved to another model. No provider
+responses, API keys or prompts are shown in the panel. API access, quota and
+pricing depend on the account. No live NVIDIA test has been performed.
+
+During a private `/ask`, Nyxa attempts Telegram's temporary `<tg-thinking>`
+rich draft, refreshing it while generation runs. If drafts are unavailable,
+and in groups, it falls back to a typing indicator. The existing request
+cooldown is eight seconds from the start of the request and is shown as a short
+pause, not as active thinking.
 
 ## Adding a plugin
 

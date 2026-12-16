@@ -12,7 +12,7 @@ optional_env:
   - CHATBOT_MODEL
 commands:
   - name: aiapi
-    description: Owner-only paged live NVIDIA model checks
+    description: Browse, check and select an NVIDIA model (owner only)
     access: owner
   - name: chatbot
     description: Let a group admin enable or disable mention/reply-based assistant replies
