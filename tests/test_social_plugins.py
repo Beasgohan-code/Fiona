@@ -83,7 +83,16 @@ class _FakeCollection:
                 return types.SimpleNamespace(matched_count=0)
             document = {"_id": key}
             self.documents[key] = document
+        if any(document.get(k) != v for k, v in query.items() if k != "_id"):
+            return types.SimpleNamespace(matched_count=0)
+        for key, value in update.get("$setOnInsert", {}).items():
+            document.setdefault(key, value)
         document.update(update.get("$set", {}))
+        for key, value in update.get("$inc", {}).items():
+            document[key] = document.get(key, 0) + value
+        for key, spec in update.get("$push", {}).items():
+            items = document.setdefault(key, []) + spec.get("$each", [])
+            document[key] = items[spec.get("$slice", 0):] if spec.get("$slice", 0) < 0 else items
         return types.SimpleNamespace(matched_count=1)
 
 

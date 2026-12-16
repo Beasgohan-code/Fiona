@@ -1,7 +1,7 @@
 name: chatbot
 version: 1.0.0
 author: Fiona
-description: Stateless private assistant with opt-in group replies using an OpenAI-compatible endpoint
+description: AI assistant with optional private memory and opt-in group replies
 entry: plugin.py
 enabled_by_default: true
 tags: [assistant, network, group, private]
@@ -10,6 +10,7 @@ optional_env:
   - CHATBOT_API_URL
   - CHATBOT_API_KEY
   - CHATBOT_MODEL
+  - TAVILY_API_KEY
 commands:
   - name: aiapi
     description: Browse, check and select an NVIDIA model (owner only)
@@ -21,3 +22,7 @@ commands:
     description: Ask a one-shot question (group opt-in required)
   - name: chat
     description: Alias for /ask
+  - name: aimemory
+    description: Control optional private AI conversation memory
+  - name: agent
+    description: Use read-only AI research and feature tools

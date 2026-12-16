@@ -54,7 +54,37 @@ The games reuse Fiona's existing word-game logic, karma/game stores, wallet data
 
 ## Chatbot configuration and privacy
 
-Set `CHATBOT_API_URL` in the bot environment to an OpenAI-compatible chat-completions endpoint. `CHATBOT_API_KEY` is optional; `CHATBOT_MODEL` applies to non-NVIDIA providers. The provider URL is configured by the bot operator; no provider is enabled by default in code. While the chatbot plugin is enabled, ordinary private text messages are automatically sent to the configured AI provider as one-shot prompts (no `/ask` required). Commands and active bot flows take priority; disable the chatbot plugin to stop automatic private AI replies. Group admins must opt in with `/chatbot on`, then can turn it off with `/chatbot off`. The group setting defaults to off and is cached briefly with fail-closed behavior to reduce repeated database reads. `/ask <question>` is explicit; in an opted-in group, Nyxa also answers a reply or mention. Replying to text with `/ask` uses only that one replied-to message as the prompt; no surrounding chat history is added or stored. Responses are rate-limited; provider bodies are streamed with a 64 KiB cap, and long fallback replies are split to fit Telegram's UTF-16 message limit. Requests use short network timeouts.
+Set `CHATBOT_API_URL` in the bot environment to an OpenAI-compatible chat-completions endpoint. `CHATBOT_API_KEY` is optional; `CHATBOT_MODEL` applies to non-NVIDIA providers. The provider URL is configured by the bot operator; no provider is enabled by default in code. While the chatbot plugin is enabled, ordinary private text messages are automatically sent to the configured AI provider (no `/ask` required). Commands and active bot flows take priority; disable the chatbot plugin to stop automatic private AI replies. Group admins must opt in with `/chatbot on`, then can turn it off with `/chatbot off`. The group setting defaults to off and is cached briefly with fail-closed behavior to reduce repeated database reads. `/ask <question>` is explicit; in an opted-in group, Nyxa also answers a reply or mention. Replying to text with `/ask` uses only that one replied-to message as the prompt. Groups never use saved conversation history; private history is off by default and used only when explicitly enabled. Responses are rate-limited; provider bodies are streamed with a 64 KiB cap, and long fallback replies are split to fit Telegram's UTF-16 message limit. Requests use short network timeouts.
+
+### AI tools and optional memory
+
+- `/agent plan <task>` asks the AI to select one read-only tool: a web search,
+  a list of loaded feature plugins, or no tool. It makes an extra AI request;
+  an invalid plan runs no tool. If it chooses web search, the original task (not
+  a model-generated URL or command) is sent to Tavily. Plan tasks may therefore
+  be sent to Tavily as well as the AI provider. `/agent research <question>`
+  explicitly performs a single bounded Tavily search, then sends
+  the search snippets and the question to the configured AI provider and appends
+  a list of returned source URLs. Configure `TAVILY_API_KEY` and restart to enable
+  it. Search is explicit, can consume credits, has a process-wide eight-second
+  cooldown with at most one search in flight, and sends the question (not saved
+  chat history) to Tavily. The AI provider receives the question, search results
+  and any private history the user enabled. Group research requires `/chatbot on`.
+  Results are untrusted and may be inaccurate; Nyxa never fetches the result URLs.
+- `/agent features` reads and lists loaded Nyxa feature-plugin names; it doesn't
+  expose configuration, user records or execute commands. `/agent` shows usage.
+  The planner is limited to these read-only tools; it has no browser, arbitrary
+  code execution, connected-account access, purchases or external write actions.
+- In private chat, `/aimemory on` enables persistent memory for that user only.
+  Up to the last three exchanges (six messages, each clipped to 800 characters)
+  are stored in MongoDB until overwritten or cleared and sent to the AI provider
+  in later private requests. `/aimemory status` checks the setting,
+  `/aimemory clear` deletes saved exchanges but keeps the setting, and
+  `/aimemory off` disables and clears them. Group chats never read or store this
+  memory. Clear/off cannot retract context already sent in an in-flight request;
+  version-checked writes prevent it from restoring cleared memory. Database
+  failures skip memory rather than exposing another user's history. Existing
+  database backups and provider retention are outside the bot's control.
 
 ### NVIDIA-hosted chatbot
 

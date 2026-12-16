@@ -1,0 +1,149 @@
+"""Read-only AI tools and explicitly enabled private conversation memory."""
+import asyncio
+import json
+import types
+import unittest
+from unittest.mock import AsyncMock, patch
+
+from test_social_plugins import CHATBOT_PATH, _FakeMessage, _plugin_environment
+
+
+class AgentTests(unittest.IsolatedAsyncioTestCase):
+    async def test_memory_opt_in_is_private_bounded_and_revocation_safe(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, db):
+            user = _FakeMessage(command=['/aimemory', 'on'], user_id=7, chat_id=7, chat_type='private')
+            self.assertIsNone(await m._memory_snapshot(7))
+            await m.ai_memory_command(None, user)
+            version, history = await m._memory_snapshot(7)
+            self.assertEqual(history, [])
+            for n in range(5):
+                await m._memory_append(7, version, f'q{n}', f'a{n}')
+            version, history = await m._memory_snapshot(7)
+            self.assertEqual(len(history), 6)
+            self.assertEqual(history[0]['content'], 'q2')
+            self.assertIsNone(await m._memory_snapshot(8))
+            user.command = ['/aimemory', 'clear']
+            await m.ai_memory_command(None, user)
+            await m._memory_append(7, version, 'old question', 'old answer')
+            new_version, history = await m._memory_snapshot(7)
+            self.assertEqual(history, [])
+            user.command = ['/aimemory', 'off']
+            await m.ai_memory_command(None, user)
+            await m._memory_append(7, new_version, 'old question', 'old answer')
+            self.assertIsNone(await m._memory_snapshot(7))
+            self.assertEqual(db['chatbot_memory'].documents[7]['turns'], [])
+            group = _FakeMessage(command=['/aimemory', 'on'], user_id=8, chat_id=-123, chat_type='supergroup')
+            await m.ai_memory_command(None, group)
+            self.assertNotIn(8, db['chatbot_memory'].documents)
+
+    async def test_private_answer_uses_memory_but_group_does_not(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, db):
+            user = _FakeMessage(command=['/aimemory', 'on'], user_id=7, chat_id=7, chat_type='private')
+            await m.ai_memory_command(None, user)
+            m._reply_to_api = AsyncMock(return_value='answer')
+            m._send_ai_reply = AsyncMock()
+            await m._answer(user, 'first')
+            m._COOLDOWNS.clear()
+            await m._answer(user, 'second')
+            self.assertEqual(m._reply_to_api.await_args.kwargs['history'], [
+                {'role': 'user', 'content': 'first'}, {'role': 'assistant', 'content': 'answer'}])
+            m._COOLDOWNS.clear()
+            group = _FakeMessage(command=['/ask', 'group'], user_id=7, chat_id=-123, chat_type='supergroup')
+            await m._answer(group, 'group')
+            self.assertNotIn('history', m._reply_to_api.await_args.kwargs)
+            self.assertEqual(len(db['chatbot_memory'].documents[7]['turns']), 4)
+
+    async def test_agent_research_explicit_group_opt_in_and_source_handling(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            m._SEARCH_API_KEY = 'search-key'
+            m._search_web = AsyncMock(return_value=[{'title': 'Source', 'url': 'https://example.com/a', 'snippet': 'data'}])
+            m._reply_to_api = AsyncMock(return_value='Result')
+            m._send_ai_reply = AsyncMock()
+            msg = _FakeMessage(command=['/agent', 'research', 'example'], user_id=7, chat_id=-100, chat_type='supergroup')
+            await m.ai_agent_command(None, msg)
+            m._search_web.assert_not_awaited()
+            await m._set_enabled(-100, True)
+            await m.ai_agent_command(None, msg)
+            m._search_web.assert_awaited_once_with('example')
+            self.assertIn('https://example.com/a', m._reply_to_api.await_args.kwargs['tool_context'])
+            self.assertIn('https://example.com/a', m._send_ai_reply.await_args.args[1])
+
+    async def test_search_fixed_endpoint_bounded_and_separate_credentials(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            m._SEARCH_API_KEY = 'search-secret'
+            calls = []
+            class Response:
+                def raise_for_status(self): pass
+                async def aiter_bytes(self, chunk_size=None):
+                    yield json.dumps({'results': [
+                        {'url': 'https://example.org/page', 'title': 'Title', 'content': 'text'},
+                        {'url': 'https://x:secret@example.org/', 'title': 'invalid'},
+                        {'url': 'javascript:bad', 'title': 'invalid'}]}).encode()
+            class Stream:
+                async def __aenter__(self): return Response()
+                async def __aexit__(self, *_): pass
+            class Client:
+                def __init__(self, **kw): calls.append(kw)
+                async def __aenter__(self): return self
+                async def __aexit__(self, *_): pass
+                def stream(self, method, url, **kw):
+                    calls.append((method, url, kw))
+                    return Stream()
+            with patch.object(m.httpx, 'AsyncClient', Client):
+                rows = await m._search_web('question')
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(calls[0]['headers']['Authorization'], 'Bearer search-secret')
+            self.assertFalse(calls[0]['follow_redirects'])
+            self.assertEqual(calls[1][1], 'https://api.tavily.com/search')
+            self.assertEqual(calls[1][2]['json']['query'], 'question')
+
+    async def test_agent_plan_uses_only_allowlisted_read_only_tool(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            m._SEARCH_API_KEY = 'key'
+            m._reply_to_api = AsyncMock(side_effect=['FEATURES', 'Available features'])
+            m._loaded_feature_names = lambda: ['chatbot', 'wordseek']
+            m._search_web = AsyncMock()
+            m._send_ai_reply = AsyncMock()
+            msg = _FakeMessage(command=['/agent', 'plan', 'what features?'], user_id=7, chat_id=7, chat_type='private')
+            await m.ai_agent_command(None, msg)
+            self.assertEqual(m._reply_to_api.await_count, 2)
+            self.assertIn('chatbot, wordseek', m._reply_to_api.await_args.kwargs['tool_context'])
+            m._search_web.assert_not_awaited()
+            m._COOLDOWNS.clear()
+            m._reply_to_api = AsyncMock(side_effect=['RUN_SHELL rm files', 'No action taken'])
+            await m.ai_agent_command(None, msg)
+            m._search_web.assert_not_awaited()
+            self.assertNotIn('tool_context', m._reply_to_api.await_args.kwargs)
+
+    async def test_agent_plan_web_search_sends_only_the_original_task(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            m._SEARCH_API_KEY = 'key'
+            m._reply_to_api = AsyncMock(side_effect=['WEB', 'Result'])
+            m._search_web = AsyncMock(return_value=[{'title': 'Example', 'url': 'https://example.com', 'snippet': 'data'}])
+            m._send_ai_reply = AsyncMock()
+            msg = _FakeMessage(command=['/agent', 'plan', 'latest', 'news'], user_id=7, chat_id=7, chat_type='private')
+            await m.ai_agent_command(None, msg)
+            m._search_web.assert_awaited_once_with('latest news')
+            self.assertIn('https://example.com', m._send_ai_reply.await_args.args[1])
+
+    async def test_search_global_cooldown_avoids_repeat_cost(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            m._SEARCH_API_KEY = 'key'
+            m._search_web = AsyncMock(return_value=[{'title': 'Example', 'url': 'https://example.com', 'snippet': 'data'}])
+            m._reply_to_api = AsyncMock(return_value='Result')
+            m._send_ai_reply = AsyncMock()
+            first = _FakeMessage(command=['/agent', 'research', 'one'], user_id=7, chat_id=7, chat_type='private')
+            second = _FakeMessage(command=['/agent', 'research', 'two'], user_id=8, chat_id=8, chat_type='private')
+            await m.ai_agent_command(None, first)
+            await m.ai_agent_command(None, second)
+            m._search_web.assert_awaited_once()
+            self.assertIn('cooling down', second.replies[-1][0])
+
+    async def test_search_missing_key_does_not_make_request(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            m._SEARCH_API_KEY = ''
+            m._answer = AsyncMock()
+            msg = _FakeMessage(command=['/agent', 'research', 'hi'], user_id=7, chat_id=7, chat_type='private')
+            await m.ai_agent_command(None, msg)
+            m._answer.assert_not_awaited()
+            self.assertIn('TAVILY_API_KEY', msg.replies[-1][0])
