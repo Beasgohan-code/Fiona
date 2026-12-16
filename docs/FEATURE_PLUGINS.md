@@ -56,6 +56,20 @@ The games reuse Fiona's existing word-game logic, karma/game stores, wallet data
 
 Set `CHATBOT_API_URL` in the bot environment to an OpenAI-compatible chat-completions endpoint. `CHATBOT_API_KEY` and `CHATBOT_MODEL` are optional. The provider URL is configured by the bot operator; no provider is enabled by default in code. Group admins must opt in with `/chatbot on`, then can turn it off with `/chatbot off`. The group setting defaults to off and is cached briefly with fail-closed behavior to reduce repeated database reads. `/ask <question>` is explicit; in an opted-in group, Nyxa also answers a reply or mention. Replying to text with `/ask` uses only that one replied-to message as the prompt; no surrounding chat history is added or stored. Responses are rate-limited; provider bodies are streamed with a 64 KiB cap, and escaped replies are clipped to Telegram's UTF-16 message limit. Requests use short network timeouts.
 
+### NVIDIA-hosted chatbot
+
+For NVIDIA's hosted API, set `CHATBOT_API_URL=https://integrate.api.nvidia.com/v1/chat/completions`
+and set `CHATBOT_API_KEY` securely in the hosting panel. With no `CHATBOT_MODEL`,
+Nyxa uses `meta/llama-3.3-70b-instruct`; set a model explicitly to override that
+first choice. For this NVIDIA host only, a 400, 404 or 422 response triggers
+one retry with another Llama model (3.3 70B or 3.1 8B). Other providers are
+never automatically switched. No retries are made for authentication, access,
+quota, rate-limit or server errors. Model availability, account access and
+provider pricing vary. Existing hosting variables override repository defaults,
+so an already configured `CHATBOT_MODEL` must be changed in the hosting panel
+or with `/set_var` if a different primary model is desired. Never post the key
+in a group chat. No live NVIDIA API test has been performed.
+
 ## Adding a plugin
 
 1. Add a lowercase folder under `waifu/aoiwaifu/plugins/` with `__init__.py`, `plugin.yaml`, and `plugin.py`.

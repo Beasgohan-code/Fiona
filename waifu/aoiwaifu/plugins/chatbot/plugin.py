@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import re
+from urllib.parse import urlsplit
 
 import httpx
 from cachetools import TTLCache
@@ -23,7 +24,30 @@ _SETTINGS = db["chatbot_settings"]
 _GROUP_ENABLED: TTLCache[int, bool] = TTLCache(maxsize=4096, ttl=30)
 _API_URL = os.environ.get("CHATBOT_API_URL", "").strip()
 _API_KEY = os.environ.get("CHATBOT_API_KEY", "").strip()
-_MODEL = os.environ.get("CHATBOT_MODEL", "").strip() or "gpt-4o-mini"
+_NVIDIA_MODELS = ("meta/llama-3.3-70b-instruct", "meta/llama-3.1-8b-instruct")
+
+
+def _is_nvidia_endpoint(url: str) -> bool:
+    try:
+        parsed = urlsplit(url)
+        return parsed.scheme.lower() == "https" and parsed.hostname == "integrate.api.nvidia.com"
+    except ValueError:
+        return False
+
+
+def _choose_model(url: str, configured: str) -> str:
+    return configured.strip() or (_NVIDIA_MODELS[0] if _is_nvidia_endpoint(url) else "gpt-4o-mini")
+
+
+def _model_candidates(url: str, primary: str) -> tuple[str, ...]:
+    # NVIDIA model fallback is bounded to one retry, and never sends the key to
+    # another host. Respect the configured primary model on the first request.
+    if _is_nvidia_endpoint(url):
+        return (primary, next(model for model in _NVIDIA_MODELS if model != primary))
+    return (primary,)
+
+
+_MODEL = _choose_model(_API_URL, os.environ.get("CHATBOT_MODEL", ""))
 _MAX_PROMPT_CHARS = 1600
 _MAX_REPLY_CHARS = 3200
 _MAX_REPLY_TELEGRAM_UTF16_UNITS = 3800
@@ -124,16 +148,28 @@ async def _reply_to_api(prompt: str) -> str:
         "temperature": 0.65,
         "max_tokens": 450,
     }
+    candidates = _model_candidates(_API_URL, _MODEL)
     response_chunks = []
-    response_size = 0
     async with _semaphore():
-        async with _http_client().stream("POST", _API_URL, json=body) as response:
-            response.raise_for_status()
-            async for chunk in response.aiter_bytes(chunk_size=8192):
-                response_size += len(chunk)
-                if response_size > _MAX_PROVIDER_RESPONSE_BYTES:
-                    raise ValueError("Chatbot provider response exceeded the size limit")
-                response_chunks.append(chunk)
+        for index, model in enumerate(candidates):
+            body["model"] = model
+            response_chunks = []
+            response_size = 0
+            try:
+                async with _http_client().stream("POST", _API_URL, json=body) as response:
+                    response.raise_for_status()
+                    async for chunk in response.aiter_bytes(chunk_size=8192):
+                        response_size += len(chunk)
+                        if response_size > _MAX_PROVIDER_RESPONSE_BYTES:
+                            raise ValueError("Chatbot provider response exceeded the size limit")
+                        response_chunks.append(chunk)
+                break
+            except httpx.HTTPStatusError as exc:
+                # These can indicate an unavailable model. Never retry invalid
+                # credentials, access denials, quota/rate limits or server errors.
+                if index + 1 == len(candidates) or exc.response.status_code not in {400, 404, 422}:
+                    raise
+                logger.info("NVIDIA chatbot request rejected; trying one alternate model")
     payload = json.loads(b"".join(response_chunks))
     choices = payload.get("choices") if isinstance(payload, dict) else None
     if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
@@ -176,6 +212,18 @@ def _escape_reply_text(answer: str) -> str:
     return "".join(parts)
 
 
+def _provider_error_message(status: int) -> str:
+    if status == 401:
+        return "The AI provider rejected the credentials. The bot owner should check the API key."
+    if status == 403:
+        return "The AI provider denied access. The bot owner should check the key and model access."
+    if status == 429:
+        return "The AI provider's rate limit or quota was reached. Please try again later."
+    if status in (400, 404, 422):
+        return "The AI provider rejected the request. The bot owner should check the endpoint and model."
+    return "The AI provider is temporarily unavailable. Please try again later."
+
+
 async def _answer(message: Message, prompt: str) -> None:
     if _SHUTTING_DOWN:
         return
@@ -208,7 +256,7 @@ async def _answer(message: Message, prompt: str) -> None:
         await message.reply_text(_escape_reply_text(answer), parse_mode="html", quote=True)
     except httpx.HTTPStatusError as exc:
         logger.warning("Chatbot provider returned HTTP %s", exc.response.status_code)
-        await reply_panel(message, rich_card("Chatbot", "The AI provider is temporarily unavailable.", "⚠️"))
+        await reply_panel(message, rich_card("Chatbot", _provider_error_message(exc.response.status_code), "⚠️"))
     except Exception as exc:
         logger.warning("Chatbot request failed (%s)", type(exc).__name__)
         await reply_panel(message, rich_card("Chatbot", "I couldn't generate a reply just now. Please try again later.", "⚠️"))
