@@ -66,16 +66,16 @@ models, and includes documented DeepSeek and Kimi choices even if the catalog
 does not list them. Unlisted choices may not be accessible to your account.
 The combined list is capped at 200 and cached for 15 minutes. If the catalog
 is unavailable it uses cached or built-in candidates. It tries at most three
-models per question and remembers
-the most recent successful one until restart. Authentication, payment and
+models per question, prioritizes listed models over unverified choices in
+automatic mode, and remembers the most recent successful one until restart. Authentication, payment and
 rate-limit errors stop retries. Model filtering is conservative: catalog entries
 without recognizable chat metadata or names may be excluded.
 
 In private chat, the owner can use `/aiapi` to browse one model at a time with
 Previous and Next buttons, or `/aiapi 2` to open a numbered candidate directly.
 The current model is checked on opening or navigation when the five-second
-probe cooldown allows; otherwise tap Check health after the cooldown. Each
-check sends one live request and may consume credits. Health is a point-in-time
+probe cooldown allows; otherwise tap Check health after the cooldown. A check
+also times out while waiting for request capacity. Each check sends at most one live request and may consume credits. Health is a point-in-time
 result, and a short test may not produce usable text even for a working model.
 The panel distinguishes catalog entries from unlisted, unverified choices.
 

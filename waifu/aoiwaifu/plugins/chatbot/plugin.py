@@ -222,8 +222,10 @@ def _merge_nvidia_candidates(listed: tuple[str, ...]) -> tuple[str, ...]:
     They remain unverified and may fail with 403/404. Try one DeepSeek and one
     Kimi first, then listed models, leaving capacity for a working fallback.
     """
-    candidates = [*_NVIDIA_MODELS[:2], *listed, *_NVIDIA_MODELS[2:]]
-    return tuple(dict.fromkeys(candidates))[:_CATALOG_LIMIT]
+    # Reserve space for all curated choices, even for a full catalog.
+    curated = list(dict.fromkeys(_NVIDIA_MODELS))
+    remaining = [model for model in dict.fromkeys(listed) if model not in curated]
+    return tuple(curated[:2] + remaining[:max(0, _CATALOG_LIMIT - len(curated))] + curated[2:])
 
 
 async def _nvidia_catalog() -> tuple[tuple[str, ...], bool]:
@@ -297,8 +299,12 @@ async def _reply_to_api(prompt: str) -> str:
         raise RuntimeError("Chatbot provider is not configured")
     nvidia = _is_nvidia_endpoint(_API_URL)
     if nvidia:
-        models, _ = await _nvidia_catalog()
+        models, live = await _nvidia_catalog()
+        # Unlisted curated candidates are useful for manual selection, but
+        # should not consume the limited automatic attempts before listed ones.
         candidates = list(models)
+        if live and _catalog_listed:
+            candidates.sort(key=lambda model: model not in _catalog_listed)
         try:
             preferred = await _load_selected_model()
         except Exception as exc:
@@ -586,8 +592,10 @@ async def _probe_api_model(message, session, token) -> None:
     try:
         await _render_api_panel(message, session, token)
         try:
-            async with _semaphore():
-                await asyncio.wait_for(_request_model(model, "Reply with OK.", max_tokens=64), timeout=_PROBE_TIMEOUT)
+            async def run_probe():
+                async with _semaphore():
+                    return await _request_model(model, "Reply with OK.", max_tokens=64)
+            await asyncio.wait_for(run_probe(), timeout=_PROBE_TIMEOUT)
             status = "Responded ✓"
         except httpx.HTTPStatusError as exc:
             status = f"HTTP {exc.response.status_code}"
@@ -656,7 +664,7 @@ async def aiapi_callback(client, query) -> None:
     if int(raw_index) != session["index"]:
         return await query.answer("This control is out of date.", show_alert=True)
     if session["busy"]:
-        return await query.answer("The health check is still running.")
+        return await query.answer("The panel is updating. Please wait.")
     if action in {"select", "auto"}:
         model = session["models"][session["index"]] if action == "select" else None
         session["busy"] = True
@@ -676,9 +684,17 @@ async def aiapi_callback(client, query) -> None:
         session["index"] += 1
     elif action != "check":
         return await query.answer("No model in that direction.")
-    await query.answer()
-    await _render_api_panel(message, session, token)
-    await _probe_api_model(message, session, token)
+    if action == "check" and (_probe_busy or int(OWNER_ID) in _PROBE_COOLDOWN):
+        return await query.answer("A check is running or cooling down. Try again in a few seconds.")
+    # Claim the panel before yielding to Telegram; otherwise rapid concurrent
+    # callbacks can navigate or select a model different from the visible one.
+    session["busy"] = True
+    try:
+        await query.answer()
+        await _render_api_panel(message, session, token)
+        await _probe_api_model(message, session, token)
+    finally:
+        session["busy"] = False
 
 
 @Client.on_message(filters.command(["ask", "chat"]) & (filters.group | filters.private))

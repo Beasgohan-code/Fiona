@@ -183,6 +183,65 @@ class NvidiaChatbotTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(m._request_model.await_args.args[0], 'chosen/chat')
             self.assertEqual(db['chatbot_settings'].documents[m._SELECTION_KEY]['model'], 'chosen/chat')
 
+    async def test_full_catalog_keeps_curated_candidates_and_automatic_prefers_listed(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            listed = tuple(f'vendor/model-{i}-chat' for i in range(200))
+            merged = m._merge_nvidia_candidates(listed)
+            self.assertEqual(len(merged), 200)
+            self.assertTrue(set(m._NVIDIA_MODELS).issubset(merged))
+            m._API_URL = 'https://integrate.api.nvidia.com/v1/chat/completions'
+            m._catalog_listed = frozenset(listed)
+            m._nvidia_catalog = AsyncMock(return_value=(merged, True))
+            m._request_model = AsyncMock(return_value='OK')
+            await m._reply_to_api('hello')
+            self.assertEqual(m._request_model.await_args.args[0], listed[0])
+            await m._save_selected_model(m._NVIDIA_MODELS[0])
+            await m._reply_to_api('hello')
+            self.assertEqual(m._request_model.await_args.args[0], m._NVIDIA_MODELS[0])
+
+    async def test_probe_timeout_includes_waiting_for_capacity(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            m._API_URL = 'https://integrate.api.nvidia.com/v1/chat/completions'
+            m._API_KEY = 'key'
+            m._nvidia_catalog = AsyncMock(return_value=(('a/chat',), True))
+            m._request_model = AsyncMock(return_value='OK')
+            m._SEMAPHORE = asyncio.Semaphore(0)
+            m._PROBE_TIMEOUT = 0.01
+            msg = _FakeMessage(command=['/aiapi'], user_id=1, chat_type='private', chat_id=1)
+            await asyncio.wait_for(m.aiapi_command(None, msg), 1)
+            self.assertIn('Timed out', msg.edits[-1][0])
+            m._request_model.assert_not_awaited()
+            self.assertFalse(m._probe_busy)
+
+    async def test_concurrent_navigation_cannot_select_wrong_model(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, db):
+            m._API_URL = 'https://integrate.api.nvidia.com/v1/chat/completions'
+            m._API_KEY = 'key'
+            m._nvidia_catalog = AsyncMock(return_value=(('a/chat', 'b/chat', 'c/chat'), True))
+            m._request_model = AsyncMock(return_value='OK')
+            msg = _FakeMessage(command=['/aiapi'], user_id=1, chat_type='private', chat_id=1)
+            await m.aiapi_command(None, msg)
+            rows = msg.edits[-1][1]['reply_markup'].inline_keyboard
+            next_button = next(b for row in rows for b in row if ':next:' in b.callback_data)
+            entered, release = asyncio.Event(), asyncio.Event()
+            async def slow_answer(*args, **kwargs):
+                entered.set()
+                await release.wait()
+            nav = types.SimpleNamespace(message=msg, from_user=types.SimpleNamespace(id=1),
+                                        data=next_button.callback_data, answer=AsyncMock(side_effect=slow_answer))
+            task = asyncio.create_task(m.aiapi_callback(None, nav))
+            await asyncio.wait_for(entered.wait(), 1)
+            session = next(iter(m._API_SESSIONS.values()))
+            token = next(iter(m._API_SESSIONS))
+            select = types.SimpleNamespace(message=msg, from_user=types.SimpleNamespace(id=1),
+                                           data=f'aiapi:{token}:select:1', answer=AsyncMock())
+            await m.aiapi_callback(None, select)
+            self.assertNotIn(m._SELECTION_KEY, db['chatbot_settings'].documents)
+            self.assertIn('updating', select.answer.await_args.args[0])
+            release.set()
+            await task
+            self.assertFalse(session['busy'])
+
     async def test_private_thinking_draft_and_cooldown_are_honest(self):
         import sys
         from unittest.mock import patch
