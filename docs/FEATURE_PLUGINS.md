@@ -78,7 +78,8 @@ Set `CHATBOT_API_URL` in the bot environment to an OpenAI-compatible chat-comple
 - In private chat, `/aimemory on` enables persistent memory for that user only.
   Up to the last three exchanges (six messages, each clipped to 800 characters)
   are stored in MongoDB until overwritten or cleared and sent to the AI provider
-  in later private requests. `/aimemory status` checks the setting,
+  in later private requests. `/aimemory status` checks the setting and saved
+  message count; `/aimemory show` displays the saved messages privately.
   `/aimemory clear` deletes saved exchanges but keeps the setting, and
   `/aimemory off` disables and clears them. Group chats never read or store this
   memory. Clear/off cannot retract context already sent in an in-flight request;

@@ -507,6 +507,7 @@ async def _search_web(query: str) -> list[dict]:
     payload = json.loads(b"".join(parts))
     raw = payload.get("results", []) if isinstance(payload, dict) else []
     results = []
+    seen_urls = set()
     if not isinstance(raw, list):
         return results
     for item in raw[:10]:
@@ -521,6 +522,9 @@ async def _search_web(query: str) -> list[dict]:
                 continue
         except ValueError:
             continue
+        if url in seen_urls:
+            continue
+        seen_urls.add(url)
         title = str(item.get("title") or "Source")[:150]
         snippet = str(item.get("content") or "")[:600]
         results.append({"title": title, "url": url, "snippet": snippet})
@@ -534,6 +538,12 @@ def _loaded_feature_names() -> list[str]:
     return sorted(str(row["name"]) for row in plugin_manager.summary()
                   if row.get("enabled") and row.get("loaded")
                   and re.fullmatch(r"[a-z0-9_]{1,48}", str(row.get("name", ""))))
+
+
+def _agent_decision(text: str) -> str | None:
+    """Accept only a complete, unambiguous allowlisted planner response."""
+    match = re.fullmatch(r"\s*(?:\*\*)?[`\"']?(WEB|FEATURES|NONE)[`\"']?(?:\*\*)?[.!]?\s*", str(text or ""), re.IGNORECASE)
+    return match.group(1).upper() if match else None
 
 
 async def _send_ai_reply(message: Message, answer: str, client=None) -> None:
@@ -610,7 +620,11 @@ async def _answer(message: Message, prompt: str, client=None, *, research: bool 
                 "Select one tool for this task: WEB for current public research, "
                 "FEATURES for Nyxa's loaded plugins, or NONE. Reply with exactly "
                 "one word: WEB, FEATURES, or NONE. Task: " + prompt[:600])
-            decision = decision.strip().upper()
+            decision = _agent_decision(decision)
+            if decision is None:
+                await _stop_indicator(indicator)
+                indicator = None
+                return await reply_panel(message, rich_card("AI tools", "I couldn't choose a tool reliably. Try /agent research for web search, /agent features for plugin status, or ask normally.", "ℹ️"))
             if decision == "WEB":
                 if not _SEARCH_API_KEY:
                     await _stop_indicator(indicator)
@@ -900,13 +914,13 @@ async def ai_memory_command(client, message: Message) -> None:
         return
     args = getattr(message, "command", None) or []
     action = str(args[1]).casefold() if len(args) == 2 else "status" if len(args) == 1 else "invalid"
-    if action not in {"on", "off", "clear", "status"}:
-        return await reply_panel(message, rich_card("AI memory", "Use <code>/aimemory on</code>, <code>off</code>, <code>clear</code>, or <code>status</code>.", "🧠"))
+    if action not in {"on", "off", "clear", "status", "show"}:
+        return await reply_panel(message, rich_card("AI memory", "Use <code>/aimemory on</code>, <code>off</code>, <code>show</code>, <code>clear</code>, or <code>status</code>.", "🧠"))
     try:
         if action == "on":
             await asyncio.wait_for(_MEMORY.update_one({"_id": user_id}, {"$set": {"enabled": True},
                 "$setOnInsert": {"turns": []}, "$inc": {"version": 1}}, upsert=True), timeout=3)
-            text = "Memory is on. Up to the last three private exchanges are stored and sent to the AI provider with future private prompts. Use /aimemory clear or /aimemory off."
+            text = "Memory is on. Up to the last three private exchanges are stored and sent to the AI provider with future private prompts. Use /aimemory show, clear, or off."
         elif action == "off":
             await asyncio.wait_for(_MEMORY.update_one({"_id": user_id}, {"$set": {"enabled": False, "turns": []},
                 "$inc": {"version": 1}}, upsert=True), timeout=3)
@@ -914,10 +928,26 @@ async def ai_memory_command(client, message: Message) -> None:
         elif action == "clear":
             await asyncio.wait_for(_MEMORY.update_one({"_id": user_id}, {"$set": {"turns": []}, "$inc": {"version": 1}}, upsert=False), timeout=3)
             text = "Saved exchanges cleared. Your on/off setting is unchanged; in-flight requests may already have sent earlier context."
+        elif action == "show":
+            snapshot = await _memory_snapshot(user_id)
+            if not snapshot:
+                text = "Memory is off. No saved exchanges are available."
+            elif not snapshot[1]:
+                text = "Memory is on, but there are no saved exchanges yet."
+            else:
+                lines = ["Saved private AI memory (up to three exchanges):"]
+                for turn in snapshot[1]:
+                    label = "You" if turn["role"] == "user" else "Nyxa"
+                    lines.append(f"{label}: {turn['content']}")
+                for part in split_telegram_text("\n\n".join(lines), limit=3000):
+                    await message.reply_text(html.escape(part, quote=True), parse_mode="html", quote=True,
+                                             disable_web_page_preview=True)
+                return
         else:
-            doc = await asyncio.wait_for(_MEMORY.find_one({"_id": user_id}), timeout=3)
-            state = "on" if doc and doc.get("enabled") is True else "off"
-            text = f"Memory is {state}. Use /aimemory on, off, or clear. It applies only to private AI chats."
+            snapshot = await _memory_snapshot(user_id)
+            state = "on" if snapshot else "off"
+            count = len(snapshot[1]) if snapshot else 0
+            text = f"Memory is {state}; {count} of 6 messages saved. Use /aimemory on, show, clear, or off. It applies only to private AI chats."
     except Exception as exc:
         logger.warning("AI memory control failed (%s)", type(exc).__name__)
         return await reply_panel(message, rich_card("AI memory", "The setting could not be saved or checked. Please try again.", "⚠️"))
@@ -986,7 +1016,7 @@ async def _is_private_chat_text(_filter, _client, message) -> bool:
 
 @Client.on_message(filters.private & filters.text & filters.create(_is_private_chat_text))
 async def chatbot_private_message(client, message: Message) -> None:
-    """Answer ordinary private text while the plugin is loaded, without history."""
+    """Answer private text; history is used only when the user opts in."""
     await _answer(message, str(message.text).strip()[:_MAX_PROMPT_CHARS], client=client)
 
 

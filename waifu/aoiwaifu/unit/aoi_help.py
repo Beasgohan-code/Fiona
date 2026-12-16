@@ -83,7 +83,7 @@ HELP_DATA = {
             "• A group admin uses `/chatbot on` or `/chatbot off`; the default is off per group\n"
             "• In enabled groups, the assistant responds to a reply or `@mention`; `/ask <question>` is a one-shot prompt\n"
             "• Reply to a text message with `/ask` to use just that message as the prompt; no other chat context is added\n"
-            "• `/aimemory on`, `off`, `clear`, or `status` controls optional private conversation memory (off by default)\n"
+            "• `/aimemory on`, `off`, `show`, `clear`, or `status` controls optional private conversation memory (off by default)\n"
             "• `/agent plan <task>` selects a read-only tool; `/agent research <question>` searches via Tavily, and `/agent features` lists plugins\n"
             "• Group history is not stored; AI replies are bounded, rate-limited, and safely formatted before sending"
         ),

@@ -36,6 +36,36 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             await m.ai_memory_command(None, group)
             self.assertNotIn(8, db['chatbot_memory'].documents)
 
+    async def test_show_memory_is_private_escaped_and_bounded(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, db):
+            user = _FakeMessage(command=['/aimemory', 'show'], user_id=7, chat_id=7, chat_type='private')
+            await m.ai_memory_command(None, user)
+            self.assertIn('Memory is off', user.replies[-1][0])
+            user.command = ['/aimemory', 'on']
+            await m.ai_memory_command(None, user)
+            version, _ = await m._memory_snapshot(7)
+            await m._memory_append(7, version, '<b>secret & text</b>', '😀' * 800)
+            user.command = ['/aimemory', 'show']
+            user.replies.clear()
+            await m.ai_memory_command(None, user)
+            output = ''.join(text for text, _ in user.replies)
+            self.assertIn('&lt;b&gt;secret &amp; text&lt;/b&gt;', output)
+            self.assertNotIn('<b>secret', output)
+            self.assertTrue(all(len(text.encode('utf-16-le')) // 2 < 3800 for text, _ in user.replies))
+            other = _FakeMessage(command=['/aimemory', 'show'], user_id=8, chat_id=8, chat_type='private')
+            await m.ai_memory_command(None, other)
+            self.assertNotIn('secret', other.replies[-1][0])
+            group = _FakeMessage(command=['/aimemory', 'show'], user_id=7, chat_id=-7, chat_type='supergroup')
+            await m.ai_memory_command(None, group)
+            self.assertEqual(group.replies, [])
+
+    def test_agent_decision_only_accepts_single_safe_choice(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            for decision in ('WEB', ' web ', '`web`', '**FEATURES**', 'none.'):
+                self.assertIsNotNone(m._agent_decision(decision))
+            for decision in ('search WEB', 'WEB and FEATURES', 'WEB\nrun shell', '', 'RUN_SHELL'):
+                self.assertIsNone(m._agent_decision(decision))
+
     async def test_private_answer_uses_memory_but_group_does_not(self):
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, db):
             user = _FakeMessage(command=['/aimemory', 'on'], user_id=7, chat_id=7, chat_type='private')
@@ -77,6 +107,7 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
                 async def aiter_bytes(self, chunk_size=None):
                     yield json.dumps({'results': [
                         {'url': 'https://example.org/page', 'title': 'Title', 'content': 'text'},
+                        {'url': 'https://example.org/page', 'title': 'Duplicate', 'content': 'again'},
                         {'url': 'https://x:secret@example.org/', 'title': 'invalid'},
                         {'url': 'javascript:bad', 'title': 'invalid'}]}).encode()
             class Stream:
@@ -110,10 +141,11 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn('chatbot, wordseek', m._reply_to_api.await_args.kwargs['tool_context'])
             m._search_web.assert_not_awaited()
             m._COOLDOWNS.clear()
-            m._reply_to_api = AsyncMock(side_effect=['RUN_SHELL rm files', 'No action taken'])
+            m._reply_to_api = AsyncMock(return_value='RUN_SHELL rm files')
             await m.ai_agent_command(None, msg)
             m._search_web.assert_not_awaited()
-            self.assertNotIn('tool_context', m._reply_to_api.await_args.kwargs)
+            self.assertEqual(m._reply_to_api.await_count, 1)
+            self.assertIn("couldn't choose a tool", msg.replies[-1][0])
 
     async def test_agent_plan_web_search_sends_only_the_original_task(self):
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
