@@ -43,14 +43,17 @@ def register_commands(commands):
             _COMMANDS.add(command.casefold())
 
 
-def is_plain_command(text):
-    if not plain_command_control.enabled:
-        return False
+def is_registered_command(text):
+    """Check a command name independently of the prefix-free setting."""
     parts = str(text or "").strip().split(maxsplit=1)
     if not parts:
         return False
     token = parts[0].split("@", 1)[0].casefold()
     return token in _COMMANDS
+
+
+def is_plain_command(text):
+    return plain_command_control.enabled and is_registered_command(text)
 
 
 def controlled_filter(filters, original, commands, prefixes, case_sensitive):

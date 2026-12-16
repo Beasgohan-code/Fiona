@@ -19,6 +19,7 @@ from pyrogram.types import InlineKeyboardMarkup, Message
 from aoiwaifu import OWNER_ID, db
 from aoiwaifu.unit.rich_ui import edit_panel, premium_button, reply_panel, rich_card, rich_table
 from fiona_shared.replies import fetch_replied_message
+from fiona_shared.plain_commands import is_plain_command, is_registered_command
 
 logger = logging.getLogger(__name__)
 _SETTINGS = db["chatbot_settings"]
@@ -717,6 +718,34 @@ async def chatbot_ask_command(client, message: Message) -> None:
     if str(chat_type).casefold() not in {"private", "bot_private"} and not await _enabled(message.chat.id):
         return await reply_panel(message, rich_card("Chatbot", "An admin must turn on <code>/chatbot on</code> first.", "🔒"))
     await _answer(message, prompt, client=client)
+
+
+async def _is_private_chat_text(_filter, _client, message) -> bool:
+    """Allow ordinary DM text only, leaving commands and flows to their handlers."""
+    user = getattr(message, "from_user", None)
+    chat = getattr(message, "chat", None)
+    chat_type = getattr(getattr(chat, "type", None), "value", getattr(chat, "type", None))
+    if not user or getattr(user, "is_bot", False) or str(chat_type).casefold() not in {"private", "bot_private"}:
+        return False
+    text = str(getattr(message, "text", "") or "").strip()
+    if not text or text.startswith("/"):
+        return False
+    if is_plain_command(text):
+        return False
+    # Extra command prefixes are enabled independently of the bare-command
+    # switch; a recognized prefixed command must never reach the provider.
+    lowered = text.casefold()
+    if lowered.startswith("nyxa ") and is_registered_command(text[5:]):
+        return False
+    if text[0] in ".!?,;-+*" and is_registered_command(text[1:]):
+        return False
+    return True
+
+
+@Client.on_message(filters.private & filters.text & filters.create(_is_private_chat_text))
+async def chatbot_private_message(client, message: Message) -> None:
+    """Answer ordinary private text while the plugin is loaded, without history."""
+    await _answer(message, str(message.text).strip()[:_MAX_PROMPT_CHARS], client=client)
 
 
 @Client.on_message(filters.group & filters.text, group=40)

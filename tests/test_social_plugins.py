@@ -10,7 +10,7 @@ import types
 import unittest
 from contextlib import contextmanager
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 FUN_PATH = ROOT / "waifu/aoiwaifu/plugins/fun/plugin.py"
@@ -187,6 +187,7 @@ def _plugin_environment(path: Path, *, chatbot=False):
     pyrogram.filters = types.SimpleNamespace(
         command=lambda _commands: _Filter(),
         regex=lambda _pattern: _Filter(),
+        create=lambda _callback: _Filter(),
         group=_Filter(),
         private=_Filter(),
         text=_Filter(),
@@ -588,6 +589,38 @@ class ChatbotPluginTests(unittest.IsolatedAsyncioTestCase):
             await module.chatbot_mention_handler(client, followup)
             self.assertEqual(_FakeHTTPClient.last_request[1]["json"]["messages"][-1]["content"], "thanks")
             await module.shutdown()
+
+    async def test_private_plain_messages_are_ai_prompts_but_not_commands(self):
+        from fiona_shared.plain_commands import register_commands, plain_command_control
+        register_commands(["play", "ask", "start"])
+        previous = plain_command_control.enabled
+        try:
+            with _plugin_environment(CHATBOT_PATH, chatbot=True) as (module, database):
+                plain_command_control.enabled = True
+                msg = _FakeMessage(command=["Hello", "Nyxa!"], user_id=7, chat_type="private", chat_id=7)
+                self.assertTrue(await module._is_private_chat_text(None, None, msg))
+                module._answer = AsyncMock()
+                await module.chatbot_private_message("client", msg)
+                module._answer.assert_awaited_once_with(msg, "Hello Nyxa!", client="client")
+                self.assertEqual(database["chatbot_settings"].find_count, 0)
+                for text in ("/start", "/ask question", "play song", "!play song", "nyxa play song"):
+                    msg.text = text
+                    self.assertFalse(await module._is_private_chat_text(None, None, msg), text)
+                msg.text = "Nyxa how are you?"
+                self.assertTrue(await module._is_private_chat_text(None, None, msg))
+                plain_command_control.enabled = False
+                msg.text = "play song"
+                self.assertTrue(await module._is_private_chat_text(None, None, msg))
+                msg.text = "!play song"
+                self.assertFalse(await module._is_private_chat_text(None, None, msg))
+                msg.text = "hello"
+                msg.from_user.is_bot = True
+                self.assertFalse(await module._is_private_chat_text(None, None, msg))
+                msg.from_user.is_bot = False
+                msg.chat.type.value = "supergroup"
+                self.assertFalse(await module._is_private_chat_text(None, None, msg))
+        finally:
+            plain_command_control.enabled = previous
 
     async def test_reply_is_escaped_and_fits_telegram_utf16_limit(self):
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (module, _database):

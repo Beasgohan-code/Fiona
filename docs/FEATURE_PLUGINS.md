@@ -46,7 +46,7 @@ This is a feature adaptation, not a wholesale replacement of the three upstream 
 | `wordfilter` | Up to 100 per-group literal terms/phrases, normalized safely, admin-configurable and reversible |
 | `stickers` | Sticker metadata, pack links, file IDs, original WebP/TGS/WebM files, and static-sticker PNG export |
 | `fun` | Consent-first `/hug`, `/kiss`, and `/cuddle` invitation cards with recipient-only accept/pass buttons; `/pat`, `/highfive`, `/slap`, `/bonk`, and `/couple` match cards (reply to a member for a personal pairing) |
-| `chatbot` | Stateless one-shot questions and optional group mention/reply assistance; per-group opt-in checks use a short fail-closed cache, and `/ask` can use one explicitly replied-to text message |
+| `chatbot` | Automatic private text replies and optional group mention/reply assistance; per-group opt-in checks use a short fail-closed cache, and `/ask` can use one explicitly replied-to text message |
 
 `/afk [reason]` and `brb [reason]` are available through the existing AoiMusic feature loader. AFK status is global per user, replies to mentions/replies, and clears when the user next speaks in a group.
 
@@ -54,7 +54,7 @@ The games reuse Fiona's existing word-game logic, karma/game stores, wallet data
 
 ## Chatbot configuration and privacy
 
-Set `CHATBOT_API_URL` in the bot environment to an OpenAI-compatible chat-completions endpoint. `CHATBOT_API_KEY` is optional; `CHATBOT_MODEL` applies to non-NVIDIA providers. The provider URL is configured by the bot operator; no provider is enabled by default in code. Group admins must opt in with `/chatbot on`, then can turn it off with `/chatbot off`. The group setting defaults to off and is cached briefly with fail-closed behavior to reduce repeated database reads. `/ask <question>` is explicit; in an opted-in group, Nyxa also answers a reply or mention. Replying to text with `/ask` uses only that one replied-to message as the prompt; no surrounding chat history is added or stored. Responses are rate-limited; provider bodies are streamed with a 64 KiB cap, and escaped replies are clipped to Telegram's UTF-16 message limit. Requests use short network timeouts.
+Set `CHATBOT_API_URL` in the bot environment to an OpenAI-compatible chat-completions endpoint. `CHATBOT_API_KEY` is optional; `CHATBOT_MODEL` applies to non-NVIDIA providers. The provider URL is configured by the bot operator; no provider is enabled by default in code. While the chatbot plugin is enabled, ordinary private text messages are automatically sent to the configured AI provider as one-shot prompts (no `/ask` required). Commands and active bot flows take priority; disable the chatbot plugin to stop automatic private AI replies. Group admins must opt in with `/chatbot on`, then can turn it off with `/chatbot off`. The group setting defaults to off and is cached briefly with fail-closed behavior to reduce repeated database reads. `/ask <question>` is explicit; in an opted-in group, Nyxa also answers a reply or mention. Replying to text with `/ask` uses only that one replied-to message as the prompt; no surrounding chat history is added or stored. Responses are rate-limited; provider bodies are streamed with a 64 KiB cap, and escaped replies are clipped to Telegram's UTF-16 message limit. Requests use short network timeouts.
 
 ### NVIDIA-hosted chatbot
 
@@ -88,7 +88,7 @@ rejected when a panel has expired or moved to another model. No provider
 responses, API keys or prompts are shown in the panel. API access, quota and
 pricing depend on the account. No live NVIDIA test has been performed.
 
-During a private `/ask`, Nyxa attempts Telegram's temporary `<tg-thinking>`
+During a private AI request, Nyxa attempts Telegram's temporary `<tg-thinking>`
 rich draft, refreshing it while generation runs. If drafts are unavailable,
 and in groups, it falls back to a typing indicator. The existing request
 cooldown is eight seconds from the start of the request and is shown as a short
