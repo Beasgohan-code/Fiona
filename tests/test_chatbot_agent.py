@@ -171,6 +171,61 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             m._search_web.assert_awaited_once()
             self.assertIn('cooling down', second.replies[-1][0])
 
+    async def test_agent_status_shows_configuration_not_credentials(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            m._API_KEY = 'ai-secret'
+            m._SEARCH_API_KEY = 'search-secret'
+            msg = _FakeMessage(command=['/agent', 'status'], user_id=7, chat_id=7, chat_type='private')
+            await m.ai_agent_command(None, msg)
+            text = msg.replies[-1][0]
+            self.assertIn('AI provider:', text)
+            self.assertIn('Web search:', text)
+            self.assertIn('does not guarantee', text)
+            self.assertNotIn('ai-secret', text)
+            self.assertNotIn('search-secret', text)
+
+    async def test_full_answer_queue_rejects_without_thinking_or_cooldown(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            m._BUSY.update((n, n) for n in range(m._MAX_PENDING_ANSWERS))
+            m._reply_to_api = AsyncMock()
+            msg = _FakeMessage(command=['/ask', 'hi'], user_id=777, chat_id=777, chat_type='private')
+            await m._answer(msg, 'hello')
+            m._reply_to_api.assert_not_awaited()
+            self.assertIn('not sent', msg.replies[-1][0])
+            self.assertNotIn((777, 777), m._COOLDOWNS)
+            self.assertNotIn((777, 777), m._BUSY)
+
+    async def test_queue_timeout_and_cancellation_release_slots(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            m._SEMAPHORE = asyncio.Semaphore(0)
+            m._QUEUE_WAIT_SECONDS = 0.01
+            m._request_model = AsyncMock()
+            with self.assertRaises(m._ProviderBusy):
+                await m._reply_to_api('hello')
+            m._request_model.assert_not_awaited()
+            m._SEMAPHORE = asyncio.Semaphore(1)
+            started = asyncio.Event()
+            async def block(*args, **kwargs):
+                started.set()
+                await asyncio.Event().wait()
+            m._request_model = AsyncMock(side_effect=block)
+            task = asyncio.create_task(m._reply_to_api('hello'))
+            await asyncio.wait_for(started.wait(), 1)
+            task.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await task
+            self.assertEqual(m._SEMAPHORE._value, 1)
+
+    async def test_queue_timeout_has_honest_message(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            m._SEMAPHORE = asyncio.Semaphore(0)
+            m._QUEUE_WAIT_SECONDS = 0.01
+            msg = _FakeMessage(command=['/ask', 'hi'], user_id=777, chat_id=777, chat_type='private')
+            await m._answer(msg, 'hello')
+            self.assertIn('queue is busy', msg.replies[-1][0])
+            self.assertNotIn((777, 777), m._BUSY)
+            self.assertFalse(m._ACTIVE_REQUESTS)
+
     async def test_search_missing_key_does_not_make_request(self):
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
             m._SEARCH_API_KEY = ''

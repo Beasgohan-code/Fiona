@@ -9,6 +9,7 @@ import os
 import re
 import secrets
 import time
+from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
 
 import httpx
@@ -95,6 +96,8 @@ _SYSTEM_PROMPT = (
 _COOLDOWNS: TTLCache[tuple[int, int], bool] = TTLCache(maxsize=20_000, ttl=8)
 _BUSY: set[tuple[int, int]] = set()
 _ACTIVE_REQUESTS: set[asyncio.Task] = set()
+_MAX_PENDING_ANSWERS = 20
+_QUEUE_WAIT_SECONDS = 10
 _SHUTTING_DOWN = False
 _HTTP: httpx.AsyncClient | None = None
 _SEMAPHORE: asyncio.Semaphore | None = None
@@ -123,6 +126,23 @@ def _semaphore() -> asyncio.Semaphore:
     if _SEMAPHORE is None:
         _SEMAPHORE = asyncio.Semaphore(3)
     return _SEMAPHORE
+
+
+class _ProviderBusy(Exception):
+    """No model request slot became available within the queue budget."""
+
+
+@asynccontextmanager
+async def _model_slot():
+    semaphore = _semaphore()
+    try:
+        await asyncio.wait_for(semaphore.acquire(), timeout=_QUEUE_WAIT_SECONDS)
+    except asyncio.TimeoutError as exc:
+        raise _ProviderBusy from exc
+    try:
+        yield
+    finally:
+        semaphore.release()
 
 
 async def _is_admin(client, message: Message) -> bool:
@@ -343,7 +363,7 @@ async def _reply_to_api(prompt: str, *, history: list | None = None, tool_contex
         candidates = candidates[:_CHAT_ATTEMPTS]
     else:
         candidates = [_MODEL]
-    async with _semaphore():
+    async with _model_slot():
         for index, model in enumerate(candidates):
             try:
                 kwargs = {}
@@ -595,6 +615,8 @@ async def _answer(message: Message, prompt: str, client=None, *, research: bool 
         return await reply_panel(message, rich_card("Thinking 💭", "I'm still working on your previous question.", "💭"))
     if key in _COOLDOWNS:
         return await reply_panel(message, rich_card("A little pause 💭", "Please try again shortly.", "⏳"))
+    if len(_BUSY) >= _MAX_PENDING_ANSWERS:
+        return await reply_panel(message, rich_card("AI busy", "Too many requests are already in progress. Your question was not sent; please try again shortly.", "⏳"))
     _BUSY.add(key)
     _COOLDOWNS[key] = True
     request_task = asyncio.current_task()
@@ -669,6 +691,10 @@ async def _answer(message: Message, prompt: str, client=None, *, research: bool 
                 await _memory_append(user_id, snapshot[0], prompt, answer)
             except Exception as exc:
                 logger.warning("AI memory write failed (%s)", type(exc).__name__)
+    except _ProviderBusy:
+        await _stop_indicator(indicator)
+        indicator = None
+        await reply_panel(message, rich_card("AI busy", "The AI request queue is busy. I couldn't finish your request; please try again shortly.", "⏳"))
     except httpx.HTTPStatusError as exc:
         await _stop_indicator(indicator)
         indicator = None
@@ -959,6 +985,13 @@ async def ai_agent_command(client, message: Message) -> None:
     """Explicit, read-only tools; never execute arbitrary provider instructions."""
     args = getattr(message, "command", None) or []
     action = str(args[1]).casefold() if len(args) > 1 else "help"
+    if action == "status" and len(args) == 2:
+        provider = "configured" if _configured() else "not configured"
+        search = "configured" if _SEARCH_API_KEY else "not configured"
+        body = (f"AI provider: <code>{provider}</code>\nWeb search: <code>{search}</code>\n"
+                "Configuration does not guarantee availability or quota. "
+                "Use /aimemory status privately to check your memory setting.")
+        return await reply_panel(message, rich_card("AI tools status", body, "ℹ️"))
     if action == "features" and len(args) == 2:
         try:
             names = _loaded_feature_names()
@@ -975,7 +1008,7 @@ async def ai_agent_command(client, message: Message) -> None:
             return await reply_panel(message, rich_card("Chatbot", "An admin must turn on <code>/chatbot on</code> first.", "🔒"))
         return await _answer(message, " ".join(str(arg) for arg in args[2:])[:300], client=client,
                              research=action == "research", plan=action == "plan")
-    await reply_panel(message, rich_card("AI tools", "<code>/agent plan &lt;task&gt;</code> lets AI choose web research, feature listing or no tool. <code>/agent research &lt;question&gt;</code> searches the web; <code>/agent features</code> lists plugins. Planning may send your task to Tavily. Search needs owner configuration; requests may consume credits.", "🔎"))
+    await reply_panel(message, rich_card("AI tools", "<code>/agent plan &lt;task&gt;</code> lets AI choose web research, feature listing or no tool. <code>/agent research &lt;question&gt;</code> searches the web; <code>/agent features</code> lists plugins and <code>/agent status</code> checks configuration. Planning may send your task to Tavily. Search needs owner configuration; requests may consume credits.", "🔎"))
 
 
 @Client.on_message(filters.command(["ask", "chat"]) & (filters.group | filters.private))
