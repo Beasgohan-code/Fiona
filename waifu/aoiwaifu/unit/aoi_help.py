@@ -83,7 +83,7 @@ HELP_DATA = {
             "• A group admin uses `/chatbot on` or `/chatbot off`; the default is off per group\n"
             "• In enabled groups, the assistant responds to a reply or `@mention`; `/ask <question>` is a one-shot prompt\n"
             "• Reply to a text message with `/ask` to use just that message as the prompt; no other chat context is added\n"
-            "• Nyxa does not save chatbot conversation history; replies are bounded, rate-limited, and escaped before sending"
+            "• Nyxa does not save chatbot conversation history; replies are bounded, rate-limited, and safely formatted before sending"
         ),
     },
     "afk": {

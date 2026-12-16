@@ -54,7 +54,7 @@ The games reuse Fiona's existing word-game logic, karma/game stores, wallet data
 
 ## Chatbot configuration and privacy
 
-Set `CHATBOT_API_URL` in the bot environment to an OpenAI-compatible chat-completions endpoint. `CHATBOT_API_KEY` is optional; `CHATBOT_MODEL` applies to non-NVIDIA providers. The provider URL is configured by the bot operator; no provider is enabled by default in code. While the chatbot plugin is enabled, ordinary private text messages are automatically sent to the configured AI provider as one-shot prompts (no `/ask` required). Commands and active bot flows take priority; disable the chatbot plugin to stop automatic private AI replies. Group admins must opt in with `/chatbot on`, then can turn it off with `/chatbot off`. The group setting defaults to off and is cached briefly with fail-closed behavior to reduce repeated database reads. `/ask <question>` is explicit; in an opted-in group, Nyxa also answers a reply or mention. Replying to text with `/ask` uses only that one replied-to message as the prompt; no surrounding chat history is added or stored. Responses are rate-limited; provider bodies are streamed with a 64 KiB cap, and escaped replies are clipped to Telegram's UTF-16 message limit. Requests use short network timeouts.
+Set `CHATBOT_API_URL` in the bot environment to an OpenAI-compatible chat-completions endpoint. `CHATBOT_API_KEY` is optional; `CHATBOT_MODEL` applies to non-NVIDIA providers. The provider URL is configured by the bot operator; no provider is enabled by default in code. While the chatbot plugin is enabled, ordinary private text messages are automatically sent to the configured AI provider as one-shot prompts (no `/ask` required). Commands and active bot flows take priority; disable the chatbot plugin to stop automatic private AI replies. Group admins must opt in with `/chatbot on`, then can turn it off with `/chatbot off`. The group setting defaults to off and is cached briefly with fail-closed behavior to reduce repeated database reads. `/ask <question>` is explicit; in an opted-in group, Nyxa also answers a reply or mention. Replying to text with `/ask` uses only that one replied-to message as the prompt; no surrounding chat history is added or stored. Responses are rate-limited; provider bodies are streamed with a 64 KiB cap, and long fallback replies are split to fit Telegram's UTF-16 message limit. Requests use short network timeouts.
 
 ### NVIDIA-hosted chatbot
 
@@ -92,9 +92,12 @@ During a private AI request, Nyxa attempts Telegram's temporary `<tg-thinking>`
 rich draft, refreshing it while generation runs. If drafts are unavailable,
 and in groups, it falls back to a typing indicator. The existing request
 cooldown is eight seconds from the start of the request and is shown as a short
-pause, not as active thinking. Longer or multi-line AI answers use a Nyxa rich
-reply panel, with a standard Telegram fallback; shorter answers remain plain.
-Provider text is escaped rather than interpreted as formatting.
+pause, not as active thinking. Structured or longer AI answers render Markdown
+headings, lists, code, and tables as Telegram rich messages, without an added
+heading. If rich messages are unavailable, a readable text fallback preserves
+line breaks and table rows. Raw provider HTML is escaped and model-provided
+images are not loaded. Short plain answers remain normal replies. Output and
+token budgets are bounded; a truncated answer ends with an ellipsis.
 
 ## Adding a plugin
 

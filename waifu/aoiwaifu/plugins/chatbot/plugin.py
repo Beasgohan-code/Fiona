@@ -20,6 +20,7 @@ from aoiwaifu import OWNER_ID, db
 from aoiwaifu.unit.rich_ui import edit_panel, premium_button, reply_panel, rich_card, rich_table
 from fiona_shared.replies import fetch_replied_message
 from fiona_shared.plain_commands import is_plain_command, is_registered_command
+from fiona_shared.ai_formatting import plain_ai_reply, render_ai_markdown, split_telegram_text
 
 logger = logging.getLogger(__name__)
 _SETTINGS = db["chatbot_settings"]
@@ -72,7 +73,7 @@ def _initial_model(url: str, configured: str) -> str:
 
 _MODEL = _initial_model(_API_URL, os.environ.get("CHATBOT_MODEL", ""))
 _MAX_PROMPT_CHARS = 1600
-_MAX_REPLY_CHARS = 3200
+_MAX_REPLY_CHARS = 6500
 _RICH_REPLY_MIN_CHARS = 500
 _RICH_REPLY_MIN_LINES = 5
 _MAX_REPLY_TELEGRAM_UTF16_UNITS = 3800
@@ -277,10 +278,15 @@ def _completion_text(payload) -> str:
         content = "\n".join(part["text"] for part in content if isinstance(part, dict) and isinstance(part.get("text"), str))
     if not isinstance(content, str) or not content.strip():
         raise ValueError("Chatbot provider returned an empty completion")
-    return content.strip()[:_MAX_REPLY_CHARS]
+    content = content.strip()
+    if len(content) > _MAX_REPLY_CHARS:
+        return content[:_MAX_REPLY_CHARS - 1] + "…"
+    if choices[0].get("finish_reason") == "length" and not content.endswith("…"):
+        return content[:_MAX_REPLY_CHARS - 1] + "…"
+    return content
 
 
-async def _request_model(model: str, prompt: str, *, max_tokens: int = 450) -> str:
+async def _request_model(model: str, prompt: str, *, max_tokens: int = 900) -> str:
     body = {"model": model, "messages": [
         {"role": "system", "content": _SYSTEM_PROMPT},
         {"role": "user", "content": prompt[:_MAX_PROMPT_CHARS]},
@@ -430,6 +436,33 @@ async def _stop_indicator(task) -> None:
         await asyncio.gather(task, return_exceptions=True)
 
 
+async def _send_ai_reply(message: Message, answer: str, client=None) -> None:
+    """Send structured responses as rich HTML, then fall back to readable text."""
+    structured = (len(answer) >= _RICH_REPLY_MIN_CHARS
+                  or answer.count("\n") >= _RICH_REPLY_MIN_LINES - 1
+                  or bool(re.search(r"(?m)^(?:#{1,6}\s|\s*[-*+]\s|\s*\d+[.)]\s|\s*>|\s*\||```)|\*\*|__|`|\[[^\]\n]+\]\([^)\n]+\)", answer)))
+    if not structured:
+        await message.reply_text(_escape_reply_text(answer), parse_mode="html", quote=True)
+        return
+    rich_html = render_ai_markdown(answer)
+    sender = getattr(client or getattr(message, "_client", None), "send_rich_message", None)
+    if callable(sender):
+        try:
+            from pyrogram.enums import ParseMode
+            from pyrogram.types import ReplyParameters
+            await sender(chat_id=message.chat.id, rich_text=rich_html, parse_mode=ParseMode.HTML,
+                         reply_parameters=ReplyParameters(message_id=message.id),
+                         disable_web_page_preview=True)
+            return
+        except Exception as exc:
+            # Provider output is private; log only the failure type.
+            logger.warning("AI rich reply unavailable (%s); using text fallback", type(exc).__name__)
+    plain = plain_ai_reply(rich_html) or answer
+    for part in split_telegram_text(plain):
+        await message.reply_text(html.escape(part, quote=True), parse_mode="html", quote=True,
+                                 disable_web_page_preview=True)
+
+
 async def _answer(message: Message, prompt: str, client=None) -> None:
     if _SHUTTING_DOWN:
         return
@@ -461,13 +494,7 @@ async def _answer(message: Message, prompt: str, client=None) -> None:
         answer = await _reply_to_api(prompt)
         await _stop_indicator(indicator)
         indicator = None
-        safe_answer = _escape_reply_text(answer)
-        if len(answer) >= _RICH_REPLY_MIN_CHARS or answer.count("\n") >= _RICH_REPLY_MIN_LINES - 1:
-            # Provider content is untrusted: escape it before inserting into
-            # the card, and let reply_panel handle rich/plain Telegram fallback.
-            await reply_panel(message, rich_card("Nyxa · AI reply", safe_answer, "🤖"))
-        else:
-            await message.reply_text(safe_answer, parse_mode="html", quote=True)
+        await _send_ai_reply(message, answer, client=client)
     except httpx.HTTPStatusError as exc:
         await _stop_indicator(indicator)
         indicator = None

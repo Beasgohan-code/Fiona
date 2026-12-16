@@ -242,34 +242,71 @@ class NvidiaChatbotTests(unittest.IsolatedAsyncioTestCase):
             await task
             self.assertFalse(session['busy'])
 
-    async def test_long_answers_use_rich_panel_with_escaped_untrusted_text(self):
+    async def test_rich_reply_renders_markdown_without_heading_or_unsafe_html(self):
+        import sys
+        from unittest.mock import patch
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
-            answer = '<b>untrusted</b> & 😀\n' + ('long reply ' * 60)
+            answer = ('## Examples\n\n| Step | Value |\n| --- | --- |\n| 1 | **Bold** |\n\n'
+                      '- first\n- second\n\n```py\nprint("hi")\n```\n\n'
+                      '<img src="https://example.com/x"> ![x](https://example.com/x)')
             m._reply_to_api = AsyncMock(return_value=answer)
-            m.reply_panel = AsyncMock()
+            enums = types.ModuleType('pyrogram.enums')
+            enums.ParseMode = types.SimpleNamespace(HTML='html')
+            types_mod = sys.modules['pyrogram.types']
+            client = types.SimpleNamespace(send_rich_message=AsyncMock(), send_chat_action=None)
             msg = _FakeMessage(command=['/ask', 'hi'], user_id=4, chat_type='private', chat_id=4)
-            await m._answer(msg, 'hi')
-            m.reply_panel.assert_awaited_once()
-            self.assertIs(m.reply_panel.await_args.args[0], msg)
-            content = m.reply_panel.await_args.args[1]
-            self.assertIn('Nyxa · AI reply', content)
-            self.assertIn('&lt;b&gt;untrusted&lt;/b&gt; &amp; 😀', content)
-            self.assertNotIn('<b>untrusted</b>', content)
+            with patch.dict(sys.modules, {'pyrogram.enums': enums}), \
+                 patch.object(types_mod, 'ReplyParameters', lambda **kw: kw, create=True):
+                await m._answer(msg, 'hi', client=client)
+            kwargs = client.send_rich_message.await_args.kwargs
+            self.assertEqual(kwargs['reply_parameters']['message_id'], msg.id)
+            content = kwargs['rich_text']
+            self.assertIn('<h2>Examples</h2>', content)
+            self.assertIn('<table>', content)
+            self.assertIn('<strong>Bold</strong>', content)
+            self.assertIn('<ul>', content)
+            self.assertIn('<pre><code', content)
+            self.assertIn('&lt;img', content)
+            self.assertNotIn('<img ', content)
+            self.assertNotIn('Nyxa · AI reply', content)
             self.assertEqual(msg.replies, [])
 
-    async def test_multiline_answers_use_rich_panel_but_short_answers_do_not(self):
+    async def test_rich_rejection_falls_back_to_readable_split_text(self):
+        import sys
+        from unittest.mock import patch
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
-            m._reply_to_api = AsyncMock(return_value='one\ntwo\nthree\nfour\nfive')
-            m.reply_panel = AsyncMock()
+            answer = '## Header\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n- first\n- second\n\n' + '😀' * 4000
+            enums = types.ModuleType('pyrogram.enums')
+            enums.ParseMode = types.SimpleNamespace(HTML='html')
+            types_mod = sys.modules['pyrogram.types']
+            client = types.SimpleNamespace(send_rich_message=AsyncMock(side_effect=RuntimeError('private')))
             msg = _FakeMessage(command=['/ask', 'hi'], user_id=4, chat_type='supergroup')
-            await m._answer(msg, 'hi')
-            self.assertIn('one\ntwo\nthree\nfour\nfive', m.reply_panel.await_args.args[1])
-            m._COOLDOWNS.clear()
-            m.reply_panel.reset_mock()
-            m._reply_to_api.return_value = 'Short <answer>'
-            await m._answer(msg, 'hi')
-            m.reply_panel.assert_not_awaited()
+            with patch.dict(sys.modules, {'pyrogram.enums': enums}), \
+                 patch.object(types_mod, 'ReplyParameters', lambda **kw: kw, create=True):
+                await m._send_ai_reply(msg, answer, client=client)
+            self.assertGreater(len(msg.replies), 1)
+            combined = ''.join(part for part, _ in msg.replies)
+            self.assertIn('Header\nA | B\n1 | 2\n• first\n• second', combined)
+            self.assertNotIn('Nyxa · AI reply', combined)
+            self.assertNotIn('|---|', combined)
+            self.assertEqual(combined.count('😀'), 4000)
+            self.assertTrue(all(len(part.encode('utf-16-le')) // 2 <= 3500 for part, _ in msg.replies))
+
+    async def test_short_plain_reply_stays_simple_and_markdown_short_is_rendered(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            msg = _FakeMessage(command=['/ask', 'hi'], user_id=4, chat_type='private', chat_id=4)
+            await m._send_ai_reply(msg, 'Short <answer>')
             self.assertEqual(msg.replies[-1][0], 'Short &lt;answer&gt;')
+            await m._send_ai_reply(msg, '**Bold**')
+            self.assertEqual(msg.replies[-1][0], 'Bold')
+
+    async def test_model_response_cap_signals_truncation(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            output = m._completion_text({'choices': [{'message': {'content': 'x' * 7000}}]})
+            self.assertEqual(len(output), m._MAX_REPLY_CHARS)
+            self.assertTrue(output.endswith('…'))
+            limited = m._completion_text({'choices': [{'finish_reason': 'length', 'message': {'content': 'incomplete'}}]})
+            self.assertEqual(limited, 'incomplete…')
 
     async def test_private_thinking_draft_and_cooldown_are_honest(self):
         import sys
