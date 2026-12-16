@@ -11,6 +11,9 @@ optional_env:
   - CHATBOT_API_KEY
   - CHATBOT_MODEL
 commands:
+  - name: aiapi
+    description: Owner-only paged live NVIDIA model checks
+    access: owner
   - name: chatbot
     description: Let a group admin enable or disable mention/reply-based assistant replies
     access: admin

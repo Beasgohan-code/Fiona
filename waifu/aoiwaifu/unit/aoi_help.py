@@ -77,7 +77,8 @@ HELP_DATA = {
         "HELP_NAME": "AI Assistant",
         "HELP": (
             "Use a stateless, explicitly enabled assistant with an OpenAI-compatible provider:\n\n"
-            "• Set `CHATBOT_API_URL` in the bot environment; optionally set `CHATBOT_API_KEY` and `CHATBOT_MODEL`, then restart\n"
+            "• Set `CHATBOT_API_URL` and `CHATBOT_API_KEY` in the bot environment, then restart; NVIDIA chat models are selected automatically\n"
+            "• The owner can use `/aiapi [page]` privately for limited live NVIDIA model checks; these may consume credits\n"
             "• A group admin uses `/chatbot on` or `/chatbot off`; the default is off per group\n"
             "• When enabled, the assistant responds only to a reply or `@mention`; `/ask <question>` is a one-shot prompt\n"
             "• Reply to a text message with `/ask` to use just that message as the prompt; no other chat context is added\n"

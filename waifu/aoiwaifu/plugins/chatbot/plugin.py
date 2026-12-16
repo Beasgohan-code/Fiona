@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import re
+import time
 from urllib.parse import urlsplit
 
 import httpx
@@ -24,7 +25,23 @@ _SETTINGS = db["chatbot_settings"]
 _GROUP_ENABLED: TTLCache[int, bool] = TTLCache(maxsize=4096, ttl=30)
 _API_URL = os.environ.get("CHATBOT_API_URL", "").strip()
 _API_KEY = os.environ.get("CHATBOT_API_KEY", "").strip()
-_NVIDIA_MODELS = ("meta/llama-3.3-70b-instruct", "meta/llama-3.1-8b-instruct")
+# Curated defaults remain available if catalog discovery is unavailable.
+_NVIDIA_MODELS = ("deepseek-ai/deepseek-v4-flash", "meta/llama-3.3-70b-instruct", "meta/llama-3.1-8b-instruct")
+_NVIDIA_CATALOG_URL = "https://integrate.api.nvidia.com/v1/models"
+_CATALOG_LIMIT = 200
+_CATALOG_BYTES = 1024 * 1024
+_CATALOG_TTL = 900
+_CHAT_ATTEMPTS = 3
+_PROBE_BATCH = 4
+_PROBE_TIMEOUT = 12
+_MODEL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,119}$")
+_catalog_models: tuple[str, ...] = ()
+_catalog_until = 0.0
+_catalog_is_live = False
+_catalog_lock: asyncio.Lock | None = None
+_last_good_model: str | None = None
+_PROBE_COOLDOWN: TTLCache[int, bool] = TTLCache(maxsize=16, ttl=60)
+_probe_busy = False
 
 
 def _is_nvidia_endpoint(url: str) -> bool:
@@ -35,19 +52,13 @@ def _is_nvidia_endpoint(url: str) -> bool:
         return False
 
 
-def _choose_model(url: str, configured: str) -> str:
-    return configured.strip() or (_NVIDIA_MODELS[0] if _is_nvidia_endpoint(url) else "gpt-4o-mini")
+def _initial_model(url: str, configured: str) -> str:
+    # NVIDIA selection is automatic even if an old CHATBOT_MODEL is still set.
+    # Non-NVIDIA OpenAI-compatible providers retain their existing configuration.
+    return "" if _is_nvidia_endpoint(url) else (configured.strip() or "gpt-4o-mini")
 
 
-def _model_candidates(url: str, primary: str) -> tuple[str, ...]:
-    # NVIDIA model fallback is bounded to one retry, and never sends the key to
-    # another host. Respect the configured primary model on the first request.
-    if _is_nvidia_endpoint(url):
-        return (primary, next(model for model in _NVIDIA_MODELS if model != primary))
-    return (primary,)
-
-
-_MODEL = _choose_model(_API_URL, os.environ.get("CHATBOT_MODEL", ""))
+_MODEL = _initial_model(_API_URL, os.environ.get("CHATBOT_MODEL", ""))
 _MAX_PROMPT_CHARS = 1600
 _MAX_REPLY_CHARS = 3200
 _MAX_REPLY_TELEGRAM_UTF16_UNITS = 3800
@@ -133,44 +144,73 @@ async def _set_enabled(chat_id: int, enabled: bool) -> None:
     _GROUP_ENABLED[chat_id] = value
 
 
-async def _reply_to_api(prompt: str) -> str:
-    if not _configured():
-        raise RuntimeError("Chatbot provider is not configured")
-    body = {
-        "model": _MODEL,
-        "messages": [
-            {
-                "role": "system",
-                "content": _SYSTEM_PROMPT,
-            },
-            {"role": "user", "content": prompt[:_MAX_PROMPT_CHARS]},
-        ],
-        "temperature": 0.65,
-        "max_tokens": 450,
-    }
-    candidates = _model_candidates(_API_URL, _MODEL)
-    response_chunks = []
-    async with _semaphore():
-        for index, model in enumerate(candidates):
-            body["model"] = model
-            response_chunks = []
-            response_size = 0
-            try:
-                async with _http_client().stream("POST", _API_URL, json=body) as response:
-                    response.raise_for_status()
-                    async for chunk in response.aiter_bytes(chunk_size=8192):
-                        response_size += len(chunk)
-                        if response_size > _MAX_PROVIDER_RESPONSE_BYTES:
-                            raise ValueError("Chatbot provider response exceeded the size limit")
-                        response_chunks.append(chunk)
-                break
-            except httpx.HTTPStatusError as exc:
-                # These can indicate an unavailable model. Never retry invalid
-                # credentials, access denials, quota/rate limits or server errors.
-                if index + 1 == len(candidates) or exc.response.status_code not in {400, 404, 422}:
-                    raise
-                logger.info("NVIDIA chatbot request rejected; trying one alternate model")
-    payload = json.loads(b"".join(response_chunks))
+def _catalog_chat_models(payload) -> tuple[str, ...]:
+    """Accept explicit chat metadata or conservative text-chat identifiers only."""
+    data = payload.get("data", []) if isinstance(payload, dict) else []
+    if not isinstance(data, list):
+        return ()
+    models = []
+    for item in data[:2000]:
+        if not isinstance(item, dict):
+            continue
+        model = item.get("id")
+        if not isinstance(model, str) or not _MODEL_ID_RE.fullmatch(model):
+            continue
+        name = model.casefold()
+        if any(term in name for term in ("embed", "rerank", "guard", "safety", "moderation", "speech", "audio", "whisper", "diffusion", "image", "video")):
+            continue
+        typ = str(item.get("model_type") or item.get("type") or "").casefold()
+        endpoints = item.get("endpoints") or item.get("supported_endpoints") or []
+        if isinstance(endpoints, str):
+            endpoints = [endpoints]
+        endpoint_chat = isinstance(endpoints, list) and any("chat/completions" in str(e) for e in endpoints)
+        if typ and typ not in {"chat", "llm", "text-generation", "text_generation", "model"} and not endpoint_chat:
+            continue
+        if not (endpoint_chat or typ in {"chat", "llm", "text-generation", "text_generation"}
+                or any(token in name for token in ("instruct", "chat", "deepseek", "nemotron", "mistral", "llama"))):
+            continue
+        if model not in models:
+            models.append(model)
+        if len(models) >= _CATALOG_LIMIT:
+            break
+    # Prefer recognizable conversational models over arbitrary catalog order.
+    return tuple([m for m in _NVIDIA_MODELS if m in models] + [m for m in models if m not in _NVIDIA_MODELS])
+
+
+async def _nvidia_catalog() -> tuple[tuple[str, ...], bool]:
+    """Bounded, cached catalog; on failure return known choices, never secrets."""
+    global _catalog_models, _catalog_until, _catalog_lock, _catalog_is_live
+    if _catalog_models and time.monotonic() < _catalog_until:
+        return _catalog_models, _catalog_is_live
+    if _catalog_lock is None:
+        _catalog_lock = asyncio.Lock()
+    async with _catalog_lock:
+        if _catalog_models and time.monotonic() < _catalog_until:
+            return _catalog_models, _catalog_is_live
+        try:
+            async with _http_client().stream("GET", _NVIDIA_CATALOG_URL) as response:
+                response.raise_for_status()
+                chunks, total = [], 0
+                async for chunk in response.aiter_bytes(chunk_size=8192):
+                    total += len(chunk)
+                    if total > _CATALOG_BYTES:
+                        raise ValueError("catalog too large")
+                    chunks.append(chunk)
+            models = _catalog_chat_models(json.loads(b"".join(chunks)))
+            if not models:
+                raise ValueError("catalog has no recognizable chat models")
+            _catalog_models, _catalog_until, _catalog_is_live = models, time.monotonic() + _CATALOG_TTL, True
+            return models, True
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.warning("NVIDIA catalog unavailable (%s)", type(exc).__name__)
+            _catalog_models = _catalog_models or _NVIDIA_MODELS
+            _catalog_until, _catalog_is_live = time.monotonic() + 60, False
+            return _catalog_models, False
+
+
+def _completion_text(payload) -> str:
     choices = payload.get("choices") if isinstance(payload, dict) else None
     if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
         raise ValueError("Chatbot provider returned no completion")
@@ -179,17 +219,63 @@ async def _reply_to_api(prompt: str) -> str:
         raise ValueError("Chatbot provider returned an invalid completion")
     content = completion.get("content")
     if isinstance(content, list):
-        content = "\n".join(
-            part["text"]
-            for part in content
-            if isinstance(part, dict) and isinstance(part.get("text"), str)
-        )
-    if not isinstance(content, str):
-        raise ValueError("Chatbot provider returned an invalid response body")
-    answer = content.strip()
-    if not answer:
+        content = "\n".join(part["text"] for part in content if isinstance(part, dict) and isinstance(part.get("text"), str))
+    if not isinstance(content, str) or not content.strip():
         raise ValueError("Chatbot provider returned an empty completion")
-    return answer[:_MAX_REPLY_CHARS]
+    return content.strip()[:_MAX_REPLY_CHARS]
+
+
+async def _request_model(model: str, prompt: str, *, max_tokens: int = 450) -> str:
+    body = {"model": model, "messages": [
+        {"role": "system", "content": _SYSTEM_PROMPT},
+        {"role": "user", "content": prompt[:_MAX_PROMPT_CHARS]},
+    ], "temperature": 0.65, "max_tokens": max_tokens}
+    chunks, total = [], 0
+    async with _http_client().stream("POST", _API_URL, json=body) as response:
+        response.raise_for_status()
+        async for chunk in response.aiter_bytes(chunk_size=8192):
+            total += len(chunk)
+            if total > _MAX_PROVIDER_RESPONSE_BYTES:
+                raise ValueError("Chatbot provider response exceeded the size limit")
+            chunks.append(chunk)
+    return _completion_text(json.loads(b"".join(chunks)))
+
+
+async def _reply_to_api(prompt: str) -> str:
+    global _last_good_model
+    if not _configured():
+        raise RuntimeError("Chatbot provider is not configured")
+    nvidia = _is_nvidia_endpoint(_API_URL)
+    if nvidia:
+        models, _ = await _nvidia_catalog()
+        candidates = list(models)
+        if _last_good_model in candidates:
+            candidates.remove(_last_good_model)
+            candidates.insert(0, _last_good_model)
+        candidates = candidates[:_CHAT_ATTEMPTS]
+    else:
+        candidates = [_MODEL]
+    async with _semaphore():
+        for index, model in enumerate(candidates):
+            try:
+                answer = await asyncio.wait_for(_request_model(model, prompt), timeout=18)
+                if nvidia:
+                    _last_good_model = model
+                return answer
+            except httpx.HTTPStatusError as exc:
+                code = exc.response.status_code
+                if not nvidia or index + 1 == len(candidates) or code not in {400, 403, 404, 408, 422, 500, 502, 503, 504}:
+                    raise
+                logger.info("NVIDIA model failed (HTTP %s); trying another", code)
+            except (asyncio.TimeoutError, ValueError) as exc:
+                if not nvidia or index + 1 == len(candidates):
+                    raise
+                logger.info("NVIDIA model returned no usable answer (%s); trying another", type(exc).__name__)
+            except Exception as exc:
+                if not nvidia or index + 1 == len(candidates) or not isinstance(exc, getattr(httpx, "RequestError", ())):
+                    raise
+                logger.info("NVIDIA model network request failed (%s); trying another", type(exc).__name__)
+    raise RuntimeError("No chatbot model is available")
 
 
 def _escape_reply_text(answer: str) -> str:
@@ -217,6 +303,8 @@ def _provider_error_message(status: int) -> str:
         return "The AI provider rejected the credentials. The bot owner should check the API key."
     if status == 403:
         return "The AI provider denied access. The bot owner should check the key and model access."
+    if status == 402:
+        return "The AI provider requires payment or credits. The bot owner should check the provider account."
     if status == 429:
         return "The AI provider's rate limit or quota was reached. Please try again later."
     if status in (400, 404, 422):
@@ -236,8 +324,7 @@ async def _answer(message: Message, prompt: str) -> None:
             message,
             rich_card(
                 "Chatbot",
-                "No AI provider is configured. Set <code>CHATBOT_API_URL</code> (and optionally "
-                "<code>CHATBOT_API_KEY</code> and <code>CHATBOT_MODEL</code>) in the bot environment, then restart.",
+                "No AI provider is configured. Set <code>CHATBOT_API_URL</code> and the provider's API key in the bot environment, then restart.",
                 "⚙️",
             ),
         )
@@ -322,6 +409,73 @@ def _ask_prompt(message: Message, replied=None) -> str:
     return prompt[:_MAX_PROMPT_CHARS]
 
 
+@Client.on_message(filters.command("aiapi") & filters.regex(r"(?i)^/aiapi(?:@\w+)?(?:\s|$)") & filters.private)
+async def aiapi_command(client, message: Message) -> None:
+    """Owner-only paid live tests, limited to one small page per invocation."""
+    global _probe_busy
+    user = getattr(message, "from_user", None)
+    chat_type = getattr(getattr(message.chat, "type", None), "value", getattr(message.chat, "type", None))
+    if not user or int(getattr(user, "id", 0) or 0) != int(OWNER_ID or 0) or int(OWNER_ID or 0) <= 0:
+        return
+    if str(chat_type).casefold() not in {"private", "bot_private"}:
+        return
+    if not re.match(r"(?i)^/aiapi(?:@\w+)?(?:\s|$)", str(getattr(message, "text", "") or "")):
+        return
+    if not _is_nvidia_endpoint(_API_URL) or not _API_KEY:
+        return await reply_panel(message, rich_card("AI API", "Configure the NVIDIA endpoint and API key, then restart Nyxa.", "⚙️"))
+    args = getattr(message, "command", None) or []
+    if len(args) > 2 or (len(args) == 2 and (not str(args[1]).isdigit() or len(str(args[1])) > 4)):
+        return await reply_panel(message, rich_card("AI API", "Use <code>/aiapi</code> or <code>/aiapi 2</code> to test a page.", "ℹ️"))
+    page = int(args[1]) if len(args) == 2 else 1
+    if page < 1:
+        return await reply_panel(message, rich_card("AI API", "Page numbers start at 1.", "ℹ️"))
+    if _probe_busy or int(user.id) in _PROBE_COOLDOWN:
+        return await reply_panel(message, rich_card("AI API", "A check is running or cooling down. Wait 60 seconds.", "⏳"))
+    _probe_busy = True
+    _PROBE_COOLDOWN[int(user.id)] = True
+    task = asyncio.current_task()
+    if task is not None:
+        _ACTIVE_REQUESTS.add(task)
+    try:
+        models, live_catalog = await _nvidia_catalog()
+        pages = max(1, (len(models) + _PROBE_BATCH - 1) // _PROBE_BATCH)
+        if page > pages:
+            return await reply_panel(message, rich_card("AI API", f"Page unavailable. Choose 1–{pages}.", "ℹ️"))
+        selected = models[(page - 1) * _PROBE_BATCH:page * _PROBE_BATCH]
+        await reply_panel(message, rich_card("AI API", f"Testing {len(selected)} models on page {page}/{pages}. These live requests may use credits.", "⏳"))
+        rows = []
+        stop = False
+        async with _semaphore():
+            for model in selected:
+                if stop:
+                    rows.append(f"• <code>{html.escape(model)}</code>: not tested")
+                    continue
+                try:
+                    await asyncio.wait_for(_request_model(model, "Reply with OK.", max_tokens=64), timeout=_PROBE_TIMEOUT)
+                    status = "responded"
+                except httpx.HTTPStatusError as exc:
+                    code = exc.response.status_code
+                    status = f"HTTP {code}"
+                    if code in (401, 402, 429):
+                        stop = True
+                except asyncio.TimeoutError:
+                    status = "timed out"
+                except ValueError:
+                    status = "no usable text"
+                except Exception as exc:
+                    logger.warning("NVIDIA model probe failed (%s)", type(exc).__name__)
+                    status = "request failed"
+                rows.append(f"• <code>{html.escape(model)}</code>: {status}")
+        source = "live catalog" if live_catalog else "cached or built-in candidates; catalog unavailable"
+        body = f"Page {page}/{pages} · {len(models)} candidates · {source}\n\n" + "\n".join(rows)
+        body += "\n\nOnly these models were tested. Use <code>/aiapi N</code> for another page. Results may change."
+        await reply_panel(message, rich_card("AI API", body, "🤖"))
+    finally:
+        _probe_busy = False
+        if task is not None:
+            _ACTIVE_REQUESTS.discard(task)
+
+
 @Client.on_message(filters.command(["ask", "chat"]) & (filters.group | filters.private))
 async def chatbot_ask_command(client, message: Message) -> None:
     """Send one explicit prompt; group admins must first enable the group assistant."""
@@ -368,7 +522,7 @@ async def startup(_client=None) -> None:
 
 async def shutdown(_client=None) -> None:
     """Cancel in-flight requests before releasing outbound connections."""
-    global _HTTP, _SEMAPHORE, _SHUTTING_DOWN
+    global _HTTP, _SEMAPHORE, _SHUTTING_DOWN, _catalog_models, _catalog_until, _catalog_is_live, _catalog_lock, _last_good_model, _probe_busy
     _SHUTTING_DOWN = True
     current = asyncio.current_task()
     requests = [
@@ -387,3 +541,6 @@ async def shutdown(_client=None) -> None:
     _ACTIVE_REQUESTS.clear()
     _COOLDOWNS.clear()
     _GROUP_ENABLED.clear()
+    _PROBE_COOLDOWN.clear()
+    _catalog_models, _catalog_until, _catalog_is_live, _catalog_lock = (), 0.0, False, None
+    _last_good_model, _probe_busy = None, False

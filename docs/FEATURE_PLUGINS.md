@@ -54,21 +54,27 @@ The games reuse Fiona's existing word-game logic, karma/game stores, wallet data
 
 ## Chatbot configuration and privacy
 
-Set `CHATBOT_API_URL` in the bot environment to an OpenAI-compatible chat-completions endpoint. `CHATBOT_API_KEY` and `CHATBOT_MODEL` are optional. The provider URL is configured by the bot operator; no provider is enabled by default in code. Group admins must opt in with `/chatbot on`, then can turn it off with `/chatbot off`. The group setting defaults to off and is cached briefly with fail-closed behavior to reduce repeated database reads. `/ask <question>` is explicit; in an opted-in group, Nyxa also answers a reply or mention. Replying to text with `/ask` uses only that one replied-to message as the prompt; no surrounding chat history is added or stored. Responses are rate-limited; provider bodies are streamed with a 64 KiB cap, and escaped replies are clipped to Telegram's UTF-16 message limit. Requests use short network timeouts.
+Set `CHATBOT_API_URL` in the bot environment to an OpenAI-compatible chat-completions endpoint. `CHATBOT_API_KEY` is optional; `CHATBOT_MODEL` applies to non-NVIDIA providers. The provider URL is configured by the bot operator; no provider is enabled by default in code. Group admins must opt in with `/chatbot on`, then can turn it off with `/chatbot off`. The group setting defaults to off and is cached briefly with fail-closed behavior to reduce repeated database reads. `/ask <question>` is explicit; in an opted-in group, Nyxa also answers a reply or mention. Replying to text with `/ask` uses only that one replied-to message as the prompt; no surrounding chat history is added or stored. Responses are rate-limited; provider bodies are streamed with a 64 KiB cap, and escaped replies are clipped to Telegram's UTF-16 message limit. Requests use short network timeouts.
 
 ### NVIDIA-hosted chatbot
 
-For NVIDIA's hosted API, set `CHATBOT_API_URL=https://integrate.api.nvidia.com/v1/chat/completions`
-and set `CHATBOT_API_KEY` securely in the hosting panel. With no `CHATBOT_MODEL`,
-Nyxa uses `meta/llama-3.3-70b-instruct`; set a model explicitly to override that
-first choice. For this NVIDIA host only, a 400, 404 or 422 response triggers
-one retry with another Llama model (3.3 70B or 3.1 8B). Other providers are
-never automatically switched. No retries are made for authentication, access,
-quota, rate-limit or server errors. Model availability, account access and
-provider pricing vary. Existing hosting variables override repository defaults,
-so an already configured `CHATBOT_MODEL` must be changed in the hosting panel
-or with `/set_var` if a different primary model is desired. Never post the key
-in a group chat. No live NVIDIA API test has been performed.
+Set `CHATBOT_API_URL=https://integrate.api.nvidia.com/v1/chat/completions` and
+`CHATBOT_API_KEY` in the hosting panel. NVIDIA models are selected automatically;
+`CHATBOT_MODEL` is ignored for NVIDIA but remains available for other providers.
+Nyxa fetches NVIDIA's model catalog, conservatively selects likely text-chat
+models (up to 200), and caches it for 15 minutes. If unavailable it uses cached
+or built-in candidates. It tries at most three models per question and remembers
+the most recent successful one until restart. Authentication, payment and
+rate-limit errors stop retries. Model filtering is conservative: catalog entries
+without recognizable chat metadata or names may be excluded.
+
+In private chat, the owner can use `/aiapi` or `/aiapi 2` to send live test
+requests for up to four models per page. Tests can consume credits and have a
+60-second cooldown. A response, HTTP failure, timeout or lack of usable text is
+reported only for each tested model; it is a point-in-time result, not a promise
+of uptime. Further pages test further candidates, not every NVIDIA service.
+No provider responses, API keys or prompts are shown in the report. API access,
+quota and pricing depend on the account. No live NVIDIA test has been performed.
 
 ## Adding a plugin
 

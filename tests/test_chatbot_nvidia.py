@@ -1,84 +1,123 @@
-"""NVIDIA model selection, bounded retries and safe provider diagnostics."""
+"""Dynamic NVIDIA catalog, bounded fallback and owner-only live probes."""
+import asyncio
+import json
 import types
 import unittest
-
-from test_social_plugins import CHATBOT_PATH, _FakeHTTPClient, _FakeHTTPResponse, _FakeMessage, _plugin_environment
+from unittest.mock import AsyncMock
+from test_social_plugins import CHATBOT_PATH, _FakeHTTPClient, _FakeMessage, _plugin_environment
 
 
 class NvidiaChatbotTests(unittest.IsolatedAsyncioTestCase):
-    async def test_defaults_are_provider_scoped_and_explicit_model_wins(self):
-        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (module, _):
-            url = 'https://integrate.api.nvidia.com/v1/chat/completions'
-            self.assertEqual(module._choose_model(url, ''), 'meta/llama-3.3-70b-instruct')
-            self.assertEqual(module._choose_model(url, ' custom/model '), 'custom/model')
-            self.assertEqual(module._choose_model('https://api.example/v1/chat/completions', ''), 'gpt-4o-mini')
-            self.assertEqual(module._model_candidates('https://integrate.api.nvidia.com.attacker.example/v1', 'custom'), ('custom',))
-            self.assertEqual(module._model_candidates('http://integrate.api.nvidia.com/v1', 'custom'), ('custom',))
-            self.assertEqual(module._model_candidates('https://[invalid', 'custom'), ('custom',))
+    async def test_catalog_filters_and_limits_to_text_chat(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            entries = {'data': [
+                {'id': 'meta/llama-3.3-70b-instruct'},
+                {'id': 'deepseek-ai/deepseek-v4-flash'},
+                {'id': 'company/future', 'model_type': 'chat'},
+                {'id': 'company/encoder', 'model_type': 'embedding'},
+                {'id': 'company/chat-guard'}, {'id': '<img src=x>', 'model_type': 'chat'},
+                {'id': 'company/unknown'}, {'id': 'company/future', 'model_type': 'chat'},
+            ]}
+            self.assertEqual(m._catalog_chat_models(entries), (
+                'deepseek-ai/deepseek-v4-flash', 'meta/llama-3.3-70b-instruct', 'company/future'))
+            self.assertEqual(m._catalog_chat_models({'data': {}}), ())
+            self.assertTrue(m._is_nvidia_endpoint('https://integrate.api.nvidia.com/v1/chat/completions'))
+            self.assertFalse(m._is_nvidia_endpoint('https://integrate.api.nvidia.com.attacker.example/v1'))
+            self.assertFalse(m._is_nvidia_endpoint('http://integrate.api.nvidia.com/v1'))
+            self.assertEqual(m._initial_model('https://integrate.api.nvidia.com/v1/chat/completions', 'old/model'), '')
+            self.assertEqual(m._initial_model('https://api.example/v1', 'my/model'), 'my/model')
 
-    async def test_retries_once_for_model_validation_errors_only(self):
-        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (module, _):
-            module._API_URL = 'https://integrate.api.nvidia.com/v1/chat/completions'
-            module._MODEL = 'meta/llama-3.1-8b-instruct'
-            requests = []
-            statuses = [404, 200]
-
-            class Response(_FakeHTTPResponse):
-                def __init__(self, code):
-                    self.code = code
-                def raise_for_status(self):
-                    if self.code != 200:
-                        exc = module.httpx.HTTPStatusError('provider text must stay private')
-                        exc.response = types.SimpleNamespace(status_code=self.code)
-                        raise exc
-
+    async def test_catalog_get_cached_and_bounded(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            calls = []
+            class Response:
+                def raise_for_status(self): pass
+                async def aiter_bytes(self, chunk_size=None):
+                    yield json.dumps({'data': [{'id': 'vendor/model-chat'}]}).encode()
             class Stream:
-                def __init__(self, code):
-                    self.code = code
-                async def __aenter__(self):
-                    return Response(self.code)
-                async def __aexit__(self, *_):
-                    return None
-
+                async def __aenter__(self): return Response()
+                async def __aexit__(self, *_): pass
             class Client(_FakeHTTPClient):
                 def stream(self, method, url, **kwargs):
-                    requests.append((method, url, dict(kwargs['json'])))
-                    return Stream(statuses.pop(0))
+                    calls.append((method, url))
+                    return Stream()
+            m._HTTP = Client()
+            self.assertEqual(await m._nvidia_catalog(), (('vendor/model-chat',), True))
+            self.assertEqual(await m._nvidia_catalog(), (('vendor/model-chat',), True))
+            self.assertEqual(calls, [('GET', 'https://integrate.api.nvidia.com/v1/models')])
+            await m.shutdown()
 
-            module._HTTP = Client()
-            self.assertEqual(await module._reply_to_api('hello'), '<hello>')
-            self.assertEqual([item[2]['model'] for item in requests], [
-                'meta/llama-3.1-8b-instruct', 'meta/llama-3.3-70b-instruct'])
-            self.assertEqual(requests[0][1], requests[1][1])
-            for code in (401, 403, 429, 500):
-                requests.clear()
-                statuses[:] = [code]
-                with self.assertRaises(module.httpx.HTTPStatusError):
-                    await module._reply_to_api('hello')
-                self.assertEqual(len(requests), 1, code)
-            requests.clear()
-            statuses[:] = [400, 422]
-            with self.assertRaises(module.httpx.HTTPStatusError):
-                await module._reply_to_api('hello')
-            self.assertEqual(len(requests), 2)
-            await module.shutdown()
+    async def test_auto_fallback_and_global_error_stops(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            m._API_URL = 'https://integrate.api.nvidia.com/v1/chat/completions'
+            m._MODEL = 'ignored-model'
+            m._nvidia_catalog = AsyncMock(return_value=(('one/chat', 'two/chat', 'three/chat', 'four/chat'), True))
+            calls = []
+            async def request(model, prompt, **kwargs):
+                calls.append(model)
+                if model != 'three/chat':
+                    exc = m.httpx.HTTPStatusError('sensitive text')
+                    exc.response = types.SimpleNamespace(status_code=503)
+                    raise exc
+                return 'OK'
+            m._request_model = request
+            self.assertEqual(await m._reply_to_api('hello'), 'OK')
+            self.assertEqual(calls, ['one/chat', 'two/chat', 'three/chat'])
+            calls.clear()
+            self.assertEqual(await m._reply_to_api('again'), 'OK')
+            self.assertEqual(calls, ['three/chat'])
+            async def rejected(model, prompt, **kwargs):
+                calls.append(model)
+                exc = m.httpx.HTTPStatusError('private detail')
+                exc.response = types.SimpleNamespace(status_code=429)
+                raise exc
+            m._request_model = rejected
+            calls.clear()
+            with self.assertRaises(m.httpx.HTTPStatusError):
+                await m._reply_to_api('hello')
+            self.assertEqual(len(calls), 1)
+            m._API_URL = 'https://other.example/v1/chat/completions'
+            calls.clear()
+            with self.assertRaises(m.httpx.HTTPStatusError):
+                await m._reply_to_api('hello')
+            self.assertEqual(calls, ['ignored-model'])
 
-    async def test_errors_are_actionable_and_do_not_echo_provider_response(self):
-        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (module, _):
-            for status, expected in ((401, 'credentials'), (403, 'access'), (429, 'quota'), (404, 'model'), (503, 'unavailable')):
-                text = module._provider_error_message(status)
-                self.assertIn(expected, text)
-                self.assertNotIn('supersecret', text)
-            module._reply_to_api = self._error(module)
-            msg = _FakeMessage(command=['ask', 'hi'], user_id=4)
-            await module._answer(msg, 'hi')
-            self.assertIn('credentials', msg.replies[-1][0])
-            self.assertNotIn('supersecret', msg.replies[-1][0])
+    async def test_aiapi_private_owner_paging_and_no_secret_leak(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            m._API_URL = 'https://integrate.api.nvidia.com/v1/chat/completions'
+            m._API_KEY = 'supersecret'
+            m._nvidia_catalog = AsyncMock(return_value=(tuple(f'vendor/chat-{i}' for i in range(7)), True))
+            m._request_model = AsyncMock(return_value='OK')
+            nonowner = _FakeMessage(command=['/aiapi'], user_id=2, chat_type='private', chat_id=2)
+            await m.aiapi_command(None, nonowner)
+            group = _FakeMessage(command=['/aiapi'], user_id=1, chat_type='supergroup')
+            await m.aiapi_command(None, group)
+            self.assertEqual(m._request_model.await_count, 0)
+            owner = _FakeMessage(command=['/aiapi', '2'], user_id=1, chat_type='private', chat_id=1)
+            await m.aiapi_command(None, owner)
+            self.assertEqual(m._request_model.await_count, 3)
+            report = owner.replies[-1][0]
+            self.assertIn('Page 2/2', report)
+            self.assertIn('vendor/chat-4', report)
+            self.assertNotIn('vendor/chat-0', report)
+            self.assertNotIn('supersecret', report)
+            await m.aiapi_command(None, owner)
+            self.assertIn('60 seconds', owner.replies[-1][0])
+            self.assertEqual(m._request_model.await_count, 3)
 
-    @staticmethod
-    def _error(module):
-        async def fail(_prompt):
-            exc = module.httpx.HTTPStatusError('supersecret provider text')
-            exc.response = types.SimpleNamespace(status_code=401)
-            raise exc
-        return fail
+    async def test_probe_stops_on_quota_and_marks_remainder_not_tested(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            m._API_URL = 'https://integrate.api.nvidia.com/v1/chat/completions'
+            m._API_KEY = 'key'
+            m._nvidia_catalog = AsyncMock(return_value=(('a/chat', 'b/chat'), True))
+            async def fail(*a, **kw):
+                exc = m.httpx.HTTPStatusError('secret')
+                exc.response = types.SimpleNamespace(status_code=429)
+                raise exc
+            m._request_model = AsyncMock(side_effect=fail)
+            msg = _FakeMessage(command=['/aiapi'], user_id=1, chat_type='private', chat_id=1)
+            await m.aiapi_command(None, msg)
+            self.assertEqual(m._request_model.await_count, 1)
+            self.assertIn('HTTP 429', msg.replies[-1][0])
+            self.assertIn('not tested', msg.replies[-1][0])
+            self.assertNotIn('secret', msg.replies[-1][0])
