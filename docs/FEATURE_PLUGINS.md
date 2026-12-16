@@ -92,7 +92,9 @@ During a private `/ask`, Nyxa attempts Telegram's temporary `<tg-thinking>`
 rich draft, refreshing it while generation runs. If drafts are unavailable,
 and in groups, it falls back to a typing indicator. The existing request
 cooldown is eight seconds from the start of the request and is shown as a short
-pause, not as active thinking.
+pause, not as active thinking. Longer or multi-line AI answers use a Nyxa rich
+reply panel, with a standard Telegram fallback; shorter answers remain plain.
+Provider text is escaped rather than interpreted as formatting.
 
 ## Adding a plugin
 

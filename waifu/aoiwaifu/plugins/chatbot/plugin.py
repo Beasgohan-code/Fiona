@@ -72,6 +72,8 @@ def _initial_model(url: str, configured: str) -> str:
 _MODEL = _initial_model(_API_URL, os.environ.get("CHATBOT_MODEL", ""))
 _MAX_PROMPT_CHARS = 1600
 _MAX_REPLY_CHARS = 3200
+_RICH_REPLY_MIN_CHARS = 500
+_RICH_REPLY_MIN_LINES = 5
 _MAX_REPLY_TELEGRAM_UTF16_UNITS = 3800
 _MAX_PROVIDER_RESPONSE_BYTES = 64 * 1024
 _SYSTEM_PROMPT = (
@@ -458,7 +460,13 @@ async def _answer(message: Message, prompt: str, client=None) -> None:
         answer = await _reply_to_api(prompt)
         await _stop_indicator(indicator)
         indicator = None
-        await message.reply_text(_escape_reply_text(answer), parse_mode="html", quote=True)
+        safe_answer = _escape_reply_text(answer)
+        if len(answer) >= _RICH_REPLY_MIN_CHARS or answer.count("\n") >= _RICH_REPLY_MIN_LINES - 1:
+            # Provider content is untrusted: escape it before inserting into
+            # the card, and let reply_panel handle rich/plain Telegram fallback.
+            await reply_panel(message, rich_card("Nyxa · AI reply", safe_answer, "🤖"))
+        else:
+            await message.reply_text(safe_answer, parse_mode="html", quote=True)
     except httpx.HTTPStatusError as exc:
         await _stop_indicator(indicator)
         indicator = None

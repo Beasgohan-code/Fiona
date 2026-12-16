@@ -242,6 +242,35 @@ class NvidiaChatbotTests(unittest.IsolatedAsyncioTestCase):
             await task
             self.assertFalse(session['busy'])
 
+    async def test_long_answers_use_rich_panel_with_escaped_untrusted_text(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            answer = '<b>untrusted</b> & 😀\n' + ('long reply ' * 60)
+            m._reply_to_api = AsyncMock(return_value=answer)
+            m.reply_panel = AsyncMock()
+            msg = _FakeMessage(command=['/ask', 'hi'], user_id=4, chat_type='private', chat_id=4)
+            await m._answer(msg, 'hi')
+            m.reply_panel.assert_awaited_once()
+            self.assertIs(m.reply_panel.await_args.args[0], msg)
+            content = m.reply_panel.await_args.args[1]
+            self.assertIn('Nyxa · AI reply', content)
+            self.assertIn('&lt;b&gt;untrusted&lt;/b&gt; &amp; 😀', content)
+            self.assertNotIn('<b>untrusted</b>', content)
+            self.assertEqual(msg.replies, [])
+
+    async def test_multiline_answers_use_rich_panel_but_short_answers_do_not(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            m._reply_to_api = AsyncMock(return_value='one\ntwo\nthree\nfour\nfive')
+            m.reply_panel = AsyncMock()
+            msg = _FakeMessage(command=['/ask', 'hi'], user_id=4, chat_type='supergroup')
+            await m._answer(msg, 'hi')
+            self.assertIn('one\ntwo\nthree\nfour\nfive', m.reply_panel.await_args.args[1])
+            m._COOLDOWNS.clear()
+            m.reply_panel.reset_mock()
+            m._reply_to_api.return_value = 'Short <answer>'
+            await m._answer(msg, 'hi')
+            m.reply_panel.assert_not_awaited()
+            self.assertEqual(msg.replies[-1][0], 'Short &lt;answer&gt;')
+
     async def test_private_thinking_draft_and_cooldown_are_honest(self):
         import sys
         from unittest.mock import patch
