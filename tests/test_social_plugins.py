@@ -90,10 +90,18 @@ class _FakeCollection:
         document.update(update.get("$set", {}))
         for key, value in update.get("$inc", {}).items():
             document[key] = document.get(key, 0) + value
+        for key in update.get("$unset", {}):
+            document.pop(key, None)
         for key, spec in update.get("$push", {}).items():
             items = document.setdefault(key, []) + spec.get("$each", [])
             document[key] = items[spec.get("$slice", 0):] if spec.get("$slice", 0) < 0 else items
         return types.SimpleNamespace(matched_count=1)
+
+    async def update_many(self, query, update):
+        for document in self.documents.values():
+            for key in update.get("$unset", {}):
+                document.pop(key, None)
+        return types.SimpleNamespace(modified_count=0)
 
 
 class _FakeDatabase:

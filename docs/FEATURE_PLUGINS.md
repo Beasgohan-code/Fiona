@@ -77,17 +77,22 @@ Set `CHATBOT_API_URL` in the bot environment to an OpenAI-compatible chat-comple
   claiming that either service is healthy. `/agent` shows usage.
   The planner is limited to these read-only tools; it has no browser, arbitrary
   code execution, connected-account access, purchases or external write actions.
-- In private chat, `/aimemory on` enables persistent memory for that user only.
-  Up to the last three exchanges (six messages, each clipped to 800 characters)
-  are stored in MongoDB until overwritten or cleared and sent to the AI provider
-  in later private requests. `/aimemory status` checks the setting and saved
-  message count; `/aimemory show` displays the saved messages privately.
-  `/aimemory clear` deletes saved exchanges but keeps the setting, and
-  `/aimemory off` disables and clears them. Group chats never read or store this
-  memory. Clear/off cannot retract context already sent in an in-flight request;
-  version-checked writes prevent it from restoring cleared memory. Database
-  failures skip memory rather than exposing another user's history. Existing
-  database backups and provider retention are outside the bot's control.
+- In private chat, `/aimemory on` enables temporary memory for that user only.
+  Up to three exchanges (six messages, each clipped to 800 characters) are held
+  in bot process memory and sent to the AI provider in later private requests.
+  Each exchange is removed after 10 minutes, even without another message.
+  Memory can disappear earlier on restart, plugin shutdown or cache eviction.
+  The on/off preference (not conversation text) remains in MongoDB. On startup,
+  this release removes conversation text saved in the old `chatbot_memory`
+  documents, retaining opt-in settings; if this cleanup fails the chatbot plugin
+  does not start. Existing database backups are not affected.
+- `/aimemory status` checks the setting and saved message count; `/aimemory show`
+  displays the current private memory. `/aimemory clear` deletes exchanges but
+  keeps the setting, and `/aimemory off` disables and clears them. Group chats
+  never read or store this memory. Clear/off or expiry cannot retract context
+  already sent to a provider in an in-flight request. Provider retention is
+  outside the bot's control. Separate bot processes do not share conversation
+  text and each has its own bounded cache.
 
 ### NVIDIA-hosted chatbot
 

@@ -31,10 +31,58 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             await m.ai_memory_command(None, user)
             await m._memory_append(7, new_version, 'old question', 'old answer')
             self.assertIsNone(await m._memory_snapshot(7))
-            self.assertEqual(db['chatbot_memory'].documents[7]['turns'], [])
+            self.assertNotIn('turns', db['chatbot_memory'].documents[7])
             group = _FakeMessage(command=['/aimemory', 'on'], user_id=8, chat_id=-123, chat_type='supergroup')
             await m.ai_memory_command(None, group)
             self.assertNotIn(8, db['chatbot_memory'].documents)
+
+    async def test_memory_expires_each_exchange_and_timer_actually_deletes_it(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, db):
+            m._MEMORY_TTL_SECONDS = 0.20
+            user = _FakeMessage(command=['/aimemory', 'on'], user_id=7, chat_id=7, chat_type='private')
+            await m.ai_memory_command(None, user)
+            version, _ = await m._memory_snapshot(7)
+            await m._memory_append(7, version, 'first', 'answer1')
+            await asyncio.sleep(0.12)
+            await m._memory_append(7, version, 'second', 'answer2')
+            await asyncio.sleep(0.12)
+            self.assertEqual([t['content'] for t in (await m._memory_snapshot(7))[1]], ['second', 'answer2'])
+            await asyncio.sleep(0.12)
+            self.assertNotIn(7, m._MEMORY_HISTORY)
+            self.assertNotIn(7, m._MEMORY_TIMERS)
+            self.assertEqual((await m._memory_snapshot(7))[1], [])
+            self.assertNotIn('turns', db['chatbot_memory'].documents[7])
+
+    async def test_legacy_persisted_text_is_removed_on_startup(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, db):
+            db['chatbot_memory'].documents[7] = {'_id': 7, 'enabled': True, 'version': 3,
+                                                  'turns': [{'role': 'user', 'content': 'old secret'}]}
+            await m.startup()
+            self.assertNotIn('turns', db['chatbot_memory'].documents[7])
+            self.assertTrue(db['chatbot_memory'].documents[7]['enabled'])
+            self.assertEqual(db['chatbot_memory'].documents[7]['version'], 3)
+            self.assertEqual((await m._memory_snapshot(7))[1], [])
+            await m.shutdown()
+
+    async def test_startup_fails_closed_if_legacy_cleanup_fails(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, db):
+            db['chatbot_memory'].update_many = AsyncMock(side_effect=RuntimeError('database unavailable'))
+            with self.assertRaises(RuntimeError):
+                await m.startup()
+
+    async def test_memory_stays_isolated_and_is_cleared_by_shutdown(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, db):
+            for uid in (7, 8):
+                user = _FakeMessage(command=['/aimemory', 'on'], user_id=uid, chat_id=uid, chat_type='private')
+                await m.ai_memory_command(None, user)
+                version, _ = await m._memory_snapshot(uid)
+                await m._memory_append(uid, version, f'private-{uid}', 'answer')
+            db['chatbot_memory'].documents[7]['version'] += 1
+            self.assertEqual((await m._memory_snapshot(7))[1], [])
+            self.assertEqual((await m._memory_snapshot(8))[1][0]['content'], 'private-8')
+            await m.shutdown()
+            self.assertFalse(m._MEMORY_HISTORY)
+            self.assertFalse(m._MEMORY_TIMERS)
 
     async def test_show_memory_is_private_escaped_and_bounded(self):
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, db):
@@ -81,7 +129,8 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             group = _FakeMessage(command=['/ask', 'group'], user_id=7, chat_id=-123, chat_type='supergroup')
             await m._answer(group, 'group')
             self.assertNotIn('history', m._reply_to_api.await_args.kwargs)
-            self.assertEqual(len(db['chatbot_memory'].documents[7]['turns']), 4)
+            self.assertNotIn('turns', db['chatbot_memory'].documents[7])
+            self.assertEqual(len((await m._memory_snapshot(7))[1]), 4)
 
     async def test_agent_research_explicit_group_opt_in_and_source_handling(self):
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):

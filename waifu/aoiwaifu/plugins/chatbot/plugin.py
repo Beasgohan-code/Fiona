@@ -10,6 +10,7 @@ import re
 import secrets
 import time
 from contextlib import asynccontextmanager
+from collections import OrderedDict
 from urllib.parse import urlsplit
 
 import httpx
@@ -32,6 +33,11 @@ _SEARCH_COOLDOWN: TTLCache[str, bool] = TTLCache(maxsize=1, ttl=8)
 _search_busy = False
 _MEMORY_MESSAGES = 6
 _MEMORY_CHAR_LIMIT = 800
+_MEMORY_TTL_SECONDS = 600
+_MEMORY_MAX_USERS = 5000
+_MEMORY_HISTORY: OrderedDict[int, dict] = OrderedDict()
+_MEMORY_TIMERS: dict[int, asyncio.TimerHandle] = {}
+_MEMORY_GUARDS: dict[int, dict] = {}
 # Avoid a Mongo round-trip for every group message; writes update this cache immediately.
 _GROUP_ENABLED: TTLCache[int, bool] = TTLCache(maxsize=4096, ttl=30)
 _API_URL = os.environ.get("CHATBOT_API_URL", "").strip()
@@ -484,29 +490,88 @@ def _private_user_id(message) -> int | None:
     return None
 
 
+@asynccontextmanager
+async def _memory_guard(user_id: int):
+    # Serialize a single user's clear/off and append without holding a global
+    # lock during MongoDB I/O. Waiters keep the entry alive until they finish.
+    entry = _MEMORY_GUARDS.setdefault(user_id, {"lock": asyncio.Lock(), "users": 0})
+    entry["users"] += 1
+    try:
+        async with entry["lock"]:
+            yield
+    finally:
+        entry["users"] -= 1
+        if not entry["users"]:
+            _MEMORY_GUARDS.pop(user_id, None)
+
+
+def _drop_memory(user_id: int) -> None:
+    _MEMORY_HISTORY.pop(user_id, None)
+    handle = _MEMORY_TIMERS.pop(user_id, None)
+    if handle:
+        handle.cancel()
+
+
+def _expire_memory(user_id: int) -> None:
+    """Discard each exchange after ten minutes, even if no one chats again."""
+    _MEMORY_TIMERS.pop(user_id, None)
+    state = _MEMORY_HISTORY.get(user_id)
+    if not state:
+        return
+    now = time.monotonic()
+    state["exchanges"] = [entry for entry in state["exchanges"] if entry[0] > now]
+    if not state["exchanges"]:
+        _MEMORY_HISTORY.pop(user_id, None)
+        return
+    delay = max(0.001, state["exchanges"][0][0] - now)
+    _MEMORY_TIMERS[user_id] = asyncio.get_running_loop().call_later(delay, _expire_memory, user_id)
+
+
+def _schedule_memory(user_id: int) -> None:
+    handle = _MEMORY_TIMERS.pop(user_id, None)
+    if handle:
+        handle.cancel()
+    _expire_memory(user_id)
+
+
 async def _memory_snapshot(user_id: int):
-    doc = await asyncio.wait_for(_MEMORY.find_one({"_id": user_id}), timeout=3)
-    if not doc or doc.get("enabled") is not True or not isinstance(doc.get("version"), int):
-        return None
-    history = []
-    turns = doc.get("turns")
-    if isinstance(turns, list):
-        for turn in turns[-_MEMORY_MESSAGES:]:
-            if (isinstance(turn, dict) and turn.get("role") in {"user", "assistant"}
-                    and isinstance(turn.get("content"), str)):
-                history.append({"role": turn["role"], "content": turn["content"][:_MEMORY_CHAR_LIMIT]})
-    return doc["version"], history
+    async with _memory_guard(user_id):
+        doc = await asyncio.wait_for(_MEMORY.find_one({"_id": user_id}), timeout=3)
+        if not doc or doc.get("enabled") is not True or not isinstance(doc.get("version"), int):
+            _drop_memory(user_id)
+            return None
+        _schedule_memory(user_id)
+        state = _MEMORY_HISTORY.get(user_id)
+        if state and state["version"] != doc["version"]:
+            _drop_memory(user_id)
+            state = None
+        history = []
+        if state:
+            _MEMORY_HISTORY.move_to_end(user_id)
+            for _, prompt, answer in state["exchanges"]:
+                history.extend([{"role": "user", "content": prompt}, {"role": "assistant", "content": answer}])
+        return doc["version"], history
 
 
 async def _memory_append(user_id: int, version: int, prompt: str, answer: str) -> None:
-    # Atomic conditional write: off/clear changes the version, so an in-flight
-    # request cannot resurrect memory after the user revokes or clears it.
-    await asyncio.wait_for(_MEMORY.update_one(
-        {"_id": user_id, "enabled": True, "version": version},
-        {"$push": {"turns": {"$each": [
-            {"role": "user", "content": prompt[:_MEMORY_CHAR_LIMIT]},
-            {"role": "assistant", "content": answer[:_MEMORY_CHAR_LIMIT]},
-        ], "$slice": -_MEMORY_MESSAGES}}}, upsert=False), timeout=3)
+    async with _memory_guard(user_id):
+        doc = await asyncio.wait_for(_MEMORY.find_one({"_id": user_id}), timeout=3)
+        if not doc or doc.get("enabled") is not True or doc.get("version") != version:
+            _drop_memory(user_id)
+            return
+        _schedule_memory(user_id)
+        state = _MEMORY_HISTORY.get(user_id)
+        if not state or state["version"] != version:
+            _drop_memory(user_id)
+            state = {"version": version, "exchanges": []}
+            _MEMORY_HISTORY[user_id] = state
+        state["exchanges"].append((time.monotonic() + _MEMORY_TTL_SECONDS,
+                                   prompt[:_MEMORY_CHAR_LIMIT], answer[:_MEMORY_CHAR_LIMIT]))
+        state["exchanges"] = state["exchanges"][-(_MEMORY_MESSAGES // 2):]
+        _MEMORY_HISTORY.move_to_end(user_id)
+        while len(_MEMORY_HISTORY) > _MEMORY_MAX_USERS:
+            _drop_memory(next(iter(_MEMORY_HISTORY)))
+        _schedule_memory(user_id)
 
 
 async def _search_web(query: str) -> list[dict]:
@@ -933,6 +998,16 @@ async def aiapi_callback(client, query) -> None:
         session["busy"] = False
 
 
+async def _memory_control(user_id: int, action: str) -> None:
+    updates = {"$inc": {"version": 1}, "$unset": {"turns": ""}}
+    if action in {"on", "off"}:
+        updates["$set"] = {"enabled": action == "on"}
+    async with _memory_guard(user_id):
+        await asyncio.wait_for(_MEMORY.update_one({"_id": user_id}, updates,
+                                                  upsert=action in {"on", "off"}), timeout=3)
+        _drop_memory(user_id)
+
+
 @Client.on_message(filters.command("aimemory") & filters.private)
 async def ai_memory_command(client, message: Message) -> None:
     user_id = _private_user_id(message)
@@ -944,15 +1019,13 @@ async def ai_memory_command(client, message: Message) -> None:
         return await reply_panel(message, rich_card("AI memory", "Use <code>/aimemory on</code>, <code>off</code>, <code>show</code>, <code>clear</code>, or <code>status</code>.", "🧠"))
     try:
         if action == "on":
-            await asyncio.wait_for(_MEMORY.update_one({"_id": user_id}, {"$set": {"enabled": True},
-                "$setOnInsert": {"turns": []}, "$inc": {"version": 1}}, upsert=True), timeout=3)
-            text = "Memory is on. Up to the last three private exchanges are stored and sent to the AI provider with future private prompts. Use /aimemory show, clear, or off."
+            await _memory_control(user_id, "on")
+            text = "Memory is on. Up to three private exchanges stay in bot memory for 10 minutes each and may be sent to the AI provider with future prompts. Use /aimemory show, clear, or off."
         elif action == "off":
-            await asyncio.wait_for(_MEMORY.update_one({"_id": user_id}, {"$set": {"enabled": False, "turns": []},
-                "$inc": {"version": 1}}, upsert=True), timeout=3)
+            await _memory_control(user_id, "off")
             text = "Memory is off and saved exchanges were cleared. In-flight requests may already have sent earlier context to the provider."
         elif action == "clear":
-            await asyncio.wait_for(_MEMORY.update_one({"_id": user_id}, {"$set": {"turns": []}, "$inc": {"version": 1}}, upsert=False), timeout=3)
+            await _memory_control(user_id, "clear")
             text = "Saved exchanges cleared. Your on/off setting is unchanged; in-flight requests may already have sent earlier context."
         elif action == "show":
             snapshot = await _memory_snapshot(user_id)
@@ -961,7 +1034,7 @@ async def ai_memory_command(client, message: Message) -> None:
             elif not snapshot[1]:
                 text = "Memory is on, but there are no saved exchanges yet."
             else:
-                lines = ["Saved private AI memory (up to three exchanges):"]
+                lines = ["Private AI memory (up to three exchanges; each expires after 10 minutes):"]
                 for turn in snapshot[1]:
                     label = "You" if turn["role"] == "user" else "Nyxa"
                     lines.append(f"{label}: {turn['content']}")
@@ -973,7 +1046,7 @@ async def ai_memory_command(client, message: Message) -> None:
             snapshot = await _memory_snapshot(user_id)
             state = "on" if snapshot else "off"
             count = len(snapshot[1]) if snapshot else 0
-            text = f"Memory is {state}; {count} of 6 messages saved. Use /aimemory on, show, clear, or off. It applies only to private AI chats."
+            text = f"Memory is {state}; {count} of 6 messages saved. Use /aimemory on, show, clear, or off. It applies only to private AI chats and expires after 10 minutes."
     except Exception as exc:
         logger.warning("AI memory control failed (%s)", type(exc).__name__)
         return await reply_panel(message, rich_card("AI memory", "The setting could not be saved or checked. Please try again.", "⚠️"))
@@ -1080,6 +1153,10 @@ async def chatbot_mention_handler(client, message: Message) -> None:
 async def startup(_client=None) -> None:
     """Reopen the plugin after an owner restarts it through the plugin manager."""
     global _SHUTTING_DOWN
+    # Older releases persisted conversation turns. Remove only those texts,
+    # preserving each user's opt-in and revision. Do not start with old
+    # indefinite retention if the database cleanup fails.
+    await asyncio.wait_for(_MEMORY.update_many({"turns": {"$exists": True}}, {"$unset": {"turns": ""}}), timeout=10)
     _SHUTTING_DOWN = False
 
 
@@ -1101,6 +1178,8 @@ async def shutdown(_client=None) -> None:
     _HTTP = None
     _SEMAPHORE = None
     _BUSY.clear()
+    for user_id in list(_MEMORY_HISTORY):
+        _drop_memory(user_id)
     _ACTIVE_REQUESTS.clear()
     _COOLDOWNS.clear()
     _GROUP_ENABLED.clear()
