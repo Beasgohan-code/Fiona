@@ -965,10 +965,40 @@ async def _show_telegram_identity(client, message: Message, target: str | None =
         result = await asyncio.wait_for(client.get_chat(target_id), timeout=8)
         if result is None:
             raise ValueError("No chat returned")
-        body = identity_card(result, rich_card, rich_table)
     except Exception as exc:
         logger.warning("Telegram identity lookup failed (%s)", type(exc).__name__)
         return await reply_panel(message, rich_card("ɪᴅᴇɴᴛɪᴛʏ", "I couldn't access that account or chat. Check the username or ID, or reply to a message I can see.", "⚠️"))
+    category = str(getattr(getattr(result, "type", None), "value", getattr(result, "type", ""))).rsplit(".", 1)[-1].casefold()
+    identity_user = None
+    photo_count = None
+    if category in {"private", "bot", "bot_private"}:
+        # Chat does not expose all user fields in cbgram. These optional calls
+        # must never stop the full-chat bio or the rest of the card working.
+        try:
+            identity_user = await asyncio.wait_for(client.get_users(target_id), timeout=5)
+        except Exception as exc:
+            logger.debug("Identity user details unavailable (%s)", type(exc).__name__)
+        try:
+            photo_count = await asyncio.wait_for(client.get_chat_photos_count(target_id), timeout=5)
+        except Exception as exc:
+            logger.debug("Identity photo count unavailable (%s)", type(exc).__name__)
+    body = identity_card(result, rich_card, rich_table, user=identity_user, photo_count=photo_count)
+
+    # ChatPhoto file IDs are download-only. Upload the in-memory bytes instead
+    # of passing the ID to send_photo; keep the full rich card as a separate
+    # message so captions never truncate bios or flatten rich tables.
+    photo = getattr(result, "photo", None) or getattr(identity_user, "photo", None)
+    file_id = getattr(photo, "big_file_id", None) or getattr(photo, "small_file_id", None)
+    if isinstance(file_id, str) and file_id:
+        try:
+            downloaded = await asyncio.wait_for(client.download_media(file_id, in_memory=True), timeout=8)
+            data = downloaded.getvalue() if hasattr(downloaded, "getvalue") else downloaded
+            if isinstance(data, bytes) and 0 < len(data) <= 5 * 1024 * 1024:
+                image = io.BytesIO(data)
+                image.name = "profile.jpg"
+                await asyncio.wait_for(message.reply_photo(photo=image, quote=True), timeout=8)
+        except Exception as exc:
+            logger.debug("Identity photo unavailable (%s)", type(exc).__name__)
     await reply_panel(message, body)
 
 

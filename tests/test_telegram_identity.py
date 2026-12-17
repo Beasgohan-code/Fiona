@@ -1,5 +1,6 @@
 """Telegram identity skill: read-only, bounded, honest and escaped."""
 import types
+import io
 import unittest
 from unittest.mock import AsyncMock
 
@@ -43,6 +44,20 @@ class IdentityCardTests(unittest.TestCase):
         self.assertIn('Bot', self.render(bot))
         self.assertIn('Unknown', self.render(bot))
 
+    def test_cbgram_nested_flags_and_raw_bio(self):
+        chat = types.SimpleNamespace(id=1, type=types.SimpleNamespace(value='bot'),
+            first_name='Test', verification_status=types.SimpleNamespace(is_verified=True, is_scam=False),
+            raw=types.SimpleNamespace(about='Actual <bio>'))
+        user = types.SimpleNamespace(is_premium=True)
+        card = identity_card(chat, lambda title, body, emoji: body,
+            lambda headers, rows: '\n'.join(f'{key}: {value}' for key, value in rows),
+            user=user, photo_count=3)
+        self.assertIn('Actual &lt;bio&gt;', card)
+        self.assertIn('ᴠᴇʀɪғɪᴇᴅ: Yes', card)
+        self.assertIn('sᴄᴀᴍ: No', card)
+        self.assertIn('ᴘʀᴇᴍɪᴜᴍ: Yes', card)
+        self.assertIn('ᴠɪsɪʙʟᴇ ᴘʜᴏᴛᴏs: 3', card)
+
     def test_target_validation(self):
         for value, expected in [('self', 'self'), ('chat', 'chat'), ('@user_name', '@user_name'),
                                 ('https://t.me/publicname', '@publicname'), ('-100123', -100123)]:
@@ -73,6 +88,37 @@ class IdentitySkillTests(unittest.IsolatedAsyncioTestCase):
             msg.command = ['/tginfo', 'chat']
             await m.telegram_identity_command(client, msg)
             client.get_chat.assert_awaited_with(7)
+
+    async def test_photo_download_upload_and_bio_card(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            chat = types.SimpleNamespace(id=7, type=types.SimpleNamespace(value='private'),
+                first_name='Someone', bio='Hello <world>', photo=types.SimpleNamespace(big_file_id='download-only'))
+            client = types.SimpleNamespace(get_chat=AsyncMock(return_value=chat),
+                get_users=AsyncMock(return_value=types.SimpleNamespace(is_premium=True)),
+                get_chat_photos_count=AsyncMock(return_value=4),
+                download_media=AsyncMock(return_value=io.BytesIO(b'photo bytes')))
+            msg = _FakeMessage(command=['/tginfo'], user_id=7, chat_id=7, chat_type='private')
+            msg.reply_photo = AsyncMock()
+            await m.telegram_identity_command(client, msg)
+            client.download_media.assert_awaited_once_with('download-only', in_memory=True)
+            uploaded = msg.reply_photo.await_args.kwargs['photo']
+            self.assertEqual(uploaded.getvalue(), b'photo bytes')
+            self.assertIn('Hello &lt;world&gt;', msg.replies[-1][0])
+            self.assertIn('4', msg.replies[-1][0])
+
+    async def test_photo_and_optional_details_failure_still_shows_bio(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            chat = types.SimpleNamespace(id=7, type='private', first_name='Someone', bio='Accessible bio',
+                photo=types.SimpleNamespace(big_file_id='photo'))
+            client = types.SimpleNamespace(get_chat=AsyncMock(return_value=chat),
+                get_users=AsyncMock(side_effect=RuntimeError()),
+                get_chat_photos_count=AsyncMock(side_effect=RuntimeError()),
+                download_media=AsyncMock(side_effect=RuntimeError()))
+            msg = _FakeMessage(command=['/tginfo'], user_id=7, chat_id=7, chat_type='private')
+            msg.reply_photo = AsyncMock()
+            await m.telegram_identity_command(client, msg)
+            msg.reply_photo.assert_not_awaited()
+            self.assertIn('Accessible bio', msg.replies[-1][0])
 
     async def test_natural_skill_works_without_ai_key_and_cooldown(self):
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):

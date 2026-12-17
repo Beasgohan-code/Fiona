@@ -66,11 +66,15 @@ not send identity data to the AI provider. In groups, natural AI requests
 still require `/chatbot on`; the explicit `/tginfo` command is available while
 the plugin is enabled. Telegram must let the bot resolve the target.
 
-The rich card shows available profile, bio or description and Telegram-returned
-flags. Missing flags are **Unknown**, not assumed false. A returned DC number is
+When accessible, the bot sends the current profile photo as a separate image
+and a rich card with the bio or description and Telegram-returned flags. It
+also requests the visible profile-photo count for users and bots; a failed or
+restricted count is omitted. The separate image keeps long bios and rich tables
+from being truncated by Telegram's caption limit. Only photos visible to the bot
+are used; photo download or sending failure leaves the identity card available. Missing flags are **Unknown**, not assumed false. A returned DC number is
 not interpreted as a location. The bot does not infer account creation dates,
-region, phone numbers, lookup counts or a safety verdict; profile photo presence
-is not a photo count. A five-second per-user/chat cooldown limits lookups.
+region, phone numbers, lookup counts or a safety verdict; the visible photo count
+is not necessarily the total number of photos in an account. A five-second per-user/chat cooldown limits lookups.
 
 ### Generated files
 

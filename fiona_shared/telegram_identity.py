@@ -30,12 +30,18 @@ def _text(value, limit=400):
     return html.escape(value, quote=True)
 
 
-def _known_flag(obj, attribute):
-    value = getattr(obj, attribute, None)
-    return "Yes" if value is True else "No" if value is False else "Unknown"
+def _known_flag(obj, attribute, user=None):
+    # cbgram 3 nests verification flags under verification_status; premium
+    # is on User rather than Chat. None means the value was not supplied.
+    for source in (obj, getattr(obj, "verification_status", None),
+                   user, getattr(user, "verification_status", None)):
+        value = getattr(source, attribute, None)
+        if isinstance(value, bool):
+            return "Yes" if value else "No"
+    return "Unknown"
 
 
-def identity_card(chat, rich_card, rich_table):
+def identity_card(chat, rich_card, rich_table, *, user=None, photo_count=None):
     """Render fields returned by Telegram; omitted booleans remain unknown."""
     raw_type = getattr(getattr(chat, "type", None), "value", getattr(chat, "type", None))
     category = str(raw_type or "").rsplit(".", 1)[-1].casefold()
@@ -63,21 +69,24 @@ def identity_card(chat, rich_card, rich_table):
         ("👤 ɴᴀᴍᴇ", _text(name, 160)),
         ("🔗 ᴜsᴇʀɴᴀᴍᴇ", _text("@" + username if username else None)),
         ("📝 ᴛʏᴘᴇ", _text(kind)),
-        ("💰 ᴘʀᴏғɪʟᴇ ᴘʜᴏᴛᴏ", "Available" if getattr(chat, "photo", None) else "Not available"),
+        ("🖼 ᴘʀᴏғɪʟᴇ ᴘʜᴏᴛᴏ", "Available" if (getattr(chat, "photo", None) or getattr(user, "photo", None)) else "Not available"),
     ]
+    if isinstance(photo_count, int) and not isinstance(photo_count, bool) and photo_count >= 0:
+        rows.append(("🖼 ᴠɪsɪʙʟᴇ ᴘʜᴏᴛᴏs", _text(photo_count)))
     members = getattr(chat, "members_count", None)
     if kind in {"Group", "Supergroup", "Channel"} and isinstance(members, int) and not isinstance(members, bool) and members >= 0:
         rows.append(("👥 ᴍᴇᴍʙᴇʀs", _text(members)))
     dc = getattr(chat, "dc_id", None)
     dc_text = f"<code>{dc}</code>" if isinstance(dc, int) and not isinstance(dc, bool) and 1 <= dc <= 100 else "Not available"
     rows.append(("🌐 ᴅᴀᴛᴀᴄᴇɴᴛᴇʀ", dc_text))
-    status = [("✅ ᴠᴇʀɪғɪᴇᴅ", _known_flag(chat, "is_verified")),
-              ("⚠️ sᴄᴀᴍ", _known_flag(chat, "is_scam")),
-              ("⚠️ ғᴀᴋᴇ", _known_flag(chat, "is_fake")),
-              ("⚡ ʀᴇsᴛʀɪᴄᴛᴇᴅ", _known_flag(chat, "is_restricted"))]
+    status = [("✅ ᴠᴇʀɪғɪᴇᴅ", _known_flag(chat, "is_verified", user)),
+              ("⚠️ sᴄᴀᴍ", _known_flag(chat, "is_scam", user)),
+              ("⚠️ ғᴀᴋᴇ", _known_flag(chat, "is_fake", user)),
+              ("⚡ ʀᴇsᴛʀɪᴄᴛᴇᴅ", _known_flag(chat, "is_restricted", user))]
     if kind in {"Bot", "User account"}:
-        status.append(("✨ ᴘʀᴇᴍɪᴜᴍ", _known_flag(chat, "is_premium")))
-    bio = getattr(chat, "bio", None) if kind in {"Bot", "User account"} else getattr(chat, "description", None)
+        status.append(("✨ ᴘʀᴇᴍɪᴜᴍ", _known_flag(chat, "is_premium", user)))
+    bio = (getattr(chat, "bio", None) or getattr(chat, "description", None)
+           or getattr(getattr(chat, "raw", None), "about", None))
     body = ("<b>ᴘʀᴏғɪʟᴇ</b>\n" + rich_table(("ғɪᴇʟᴅ", "ᴅᴇᴛᴀɪʟ"), rows)
             + "\n<b>sᴛᴀᴛᴜs</b>\n" + rich_table(("ғɪᴇʟᴅ", "sᴛᴀᴛᴜs"), status)
             + "\n<b>📝 ʙɪᴏ / ᴅᴇsᴄʀɪᴘᴛɪᴏɴ</b>\n" + _text(bio, 600)
