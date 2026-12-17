@@ -39,3 +39,7 @@ music/cookies/*.txt
 .DS_Store
 .idea/
 .vscode/
+
+# Owner-imported emoji packs are local runtime data, not source code.
+runtime_data/emoji_packs.json
+runtime_data/.emoji-packs-*

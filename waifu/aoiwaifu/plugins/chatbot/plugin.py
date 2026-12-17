@@ -30,6 +30,7 @@ from fiona_shared.plain_commands import is_plain_command, is_registered_command
 from fiona_shared.ai_formatting import plain_ai_reply, render_ai_markdown, split_telegram_text, premiumize_ai_html
 from fiona_shared.telegram_identity import identity_card, parse_identity_target
 from fiona_shared.post_composer import parse_buttons
+from fiona_shared.emoji_pack_store import extract_pack, pack_name, save_pack, glyph_mapping
 
 logger = logging.getLogger(__name__)
 _SETTINGS = db["chatbot_settings"]
@@ -1055,6 +1056,76 @@ async def telegram_identity_command(client, message: Message) -> None:
     await _show_telegram_identity(client, message, str(args[1]) if len(args) == 2 else None)
 
 
+# Owner-only imports use the bot's Telegram session, never arbitrary HTTP URLs.
+# JSON is local runtime data; no MongoDB collection or extra service is needed.
+_EMOJI_PACK_LOCK = asyncio.Lock()
+_EMOJI_LINK = re.compile(r"(?i)^https://t\.me/addemoji/[a-z0-9_]{1,64}/?$")
+
+
+def _owner_private(message):
+    user = getattr(message, "from_user", None)
+    chat = getattr(message, "chat", None)
+    kind = str(getattr(getattr(chat, "type", None), "value", getattr(chat, "type", ""))).casefold()
+    return (bool(user) and not getattr(user, "is_bot", False) and kind == "private"
+            and int(OWNER_ID or 0) > 0 and getattr(user, "id", None) == int(OWNER_ID))
+
+
+def _install_runtime_emoji(data):
+    # Mutate the shared mapping so all existing imports see newly saved glyphs.
+    from AoiMusic.utils.custom_emoji_pack import RUNTIME_EMOJI_IDS
+    from AoiMusic.utils.rich_msg import refresh_runtime_emoji_patterns
+    mapping = glyph_mapping(data)
+    RUNTIME_EMOJI_IDS.clear()
+    RUNTIME_EMOJI_IDS.update(mapping)
+    refresh_runtime_emoji_patterns()
+
+
+async def _read_emoji_packs(client, message, inputs, *, save):
+    if not _owner_private(message):
+        return
+    if not 1 <= len(inputs) <= 5 or any(not pack_name(value) for value in inputs):
+        return await reply_panel(message, rich_card("Emoji packs", "Send 1–5 valid <code>https://t.me/addemoji/PackName</code> links, or use <code>/emojipack PackName</code>.", "ℹ️"))
+    for value in inputs:
+        name = pack_name(value)
+        try:
+            result = await asyncio.wait_for(client.get_sticker_set(name), timeout=15)
+            entries = extract_pack(result)
+        except Exception as exc:
+            logger.info("Emoji pack lookup failed (%s)", type(exc).__name__)
+            await reply_panel(message, rich_card("Emoji packs", f"Couldn't read <code>{html.escape(name)}</code> as a custom emoji pack. Check the link and bot access.", "⚠️"))
+            continue
+        if save:
+            try:
+                async with _EMOJI_PACK_LOCK:
+                    data = await asyncio.to_thread(save_pack, name, entries)
+                    try:
+                        _install_runtime_emoji(data)
+                        loaded = True
+                    except Exception as exc:
+                        logger.warning("Emoji pack live reload failed (%s)", type(exc).__name__)
+                        loaded = False
+            except Exception as exc:
+                logger.warning("Emoji pack save failed (%s)", type(exc).__name__)
+                await reply_panel(message, rich_card("Emoji packs", "Couldn't save the pack locally. Existing packs were left unchanged; check storage permissions and space.", "⚠️"))
+                continue
+            label = "Saved and loaded" if loaded else "Saved; restart to load it"
+            await reply_panel(message, rich_card("Emoji packs", f"{label}: <code>{html.escape(name)}</code> · {len(entries)} IDs. Existing preferred emoji remain unchanged. Local files may not survive a host redeploy.", "✅"))
+        else:
+            lines = [f"{item['emoji'] or 'No fallback'} · {item['id']}" for item in entries]
+            await reply_panel(message, rich_card("Emoji IDs", f"<code>{html.escape(name)}</code> · {len(entries)} IDs (not saved).", "🔎"))
+            for part in split_telegram_text("\n".join(lines), limit=3500):
+                await message.reply_text(html.escape(part), parse_mode="html", quote=True)
+
+
+@Client.on_message(filters.command(["emojipack", "emojiids"]) & filters.private)
+async def emoji_pack_command(client, message):
+    if not _owner_private(message):
+        return
+    args = getattr(message, "command", None) or []
+    name = str(args[0]).lstrip("/").split("@", 1)[0].casefold() if args else ""
+    await _read_emoji_packs(client, message, list(args[1:]), save=name == "emojipack")
+
+
 # Drafts are private, process-local and expire after 20 minutes. Neither text
 # nor images are sent to an AI provider, and only an explicit confirmation
 # sends a post outside the requester's DM.
@@ -1846,7 +1917,11 @@ async def _is_private_chat_text(_filter, _client, message) -> bool:
 @Client.on_message(filters.private & filters.text & filters.create(_is_private_chat_text))
 async def chatbot_private_message(client, message: Message) -> None:
     """Answer private text; history is used only when the user opts in."""
-    await _answer(message, str(message.text).strip()[:_MAX_PROMPT_CHARS], client=client)
+    text = str(message.text).strip()
+    links = text.split()
+    if _owner_private(message) and links and all(_EMOJI_LINK.fullmatch(link) for link in links):
+        return await _read_emoji_packs(client, message, links, save=True)
+    await _answer(message, text[:_MAX_PROMPT_CHARS], client=client)
 
 
 @Client.on_message(filters.group & filters.text, group=40)

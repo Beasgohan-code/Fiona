@@ -193,3 +193,13 @@ for _emoji, _emoji_id in CUSTOM_EMOJI_LATEST_ENTRIES:
     CUSTOM_EMOJI_IDS.setdefault(_emoji, _emoji_id)
 for _emoji, _emoji_id in CUSTOM_EMOJI_ENTRIES:
     CUSTOM_EMOJI_IDS.setdefault(_emoji, _emoji_id)
+
+
+# Optional owner-imported packs use local JSON, not MongoDB. They are kept
+# separate so existing explicitly selected glyphs and IDs always win.
+try:
+    from fiona_shared.emoji_pack_store import glyph_mapping, load_packs
+    RUNTIME_EMOJI_IDS = glyph_mapping(load_packs())
+except Exception:
+    # A corrupt or unavailable runtime file must not prevent Nyxa starting.
+    RUNTIME_EMOJI_IDS = {}

@@ -22,6 +22,7 @@ from pyrogram.types import InlineKeyboardButton
 from AoiMusic.utils.custom_emoji_pack import (
     CUSTOM_EMOJI_ENTRIES,
     CUSTOM_EMOJI_IDS,
+    RUNTIME_EMOJI_IDS,
     normalize_emoji,
 )
 
@@ -268,11 +269,19 @@ def _detect_ikb_capabilities() -> None:
         _IKB_ICON_PARAM = None
 
 
-def eid(key: str) -> str:
-    """Return the raw custom emoji ID string for a registry key (or pass-through numeric ID)."""
+def _lookup_emoji(key):
     entry = PREMIUM_EMOJIS.get(key)
     if entry is None and isinstance(key, str):
-        entry = PREMIUM_EMOJIS.get(normalize_emoji(key))
+        normalized = normalize_emoji(key)
+        entry = PREMIUM_EMOJIS.get(normalized)
+        if entry is None and normalized in RUNTIME_EMOJI_IDS:
+            entry = (RUNTIME_EMOJI_IDS[normalized], key)
+    return entry
+
+
+def eid(key: str) -> str:
+    """Return the raw custom emoji ID string for a registry key (or pass-through numeric ID)."""
+    entry = _lookup_emoji(key)
     if entry:
         return entry[0]
     if isinstance(key, int) or (isinstance(key, str) and key.isdigit()):
@@ -282,17 +291,13 @@ def eid(key: str) -> str:
 
 def fallback(key: str) -> str:
     """Return the fallback standard emoji for a registry key."""
-    entry = PREMIUM_EMOJIS.get(key)
-    if entry is None and isinstance(key, str):
-        entry = PREMIUM_EMOJIS.get(normalize_emoji(key))
+    entry = _lookup_emoji(key)
     return entry[1] if entry else ""
 
 
 def tg_emoji(key: str, custom_fallback: Optional[str] = None) -> str:
     """Return an HTML <tg-emoji emoji-id="...">fallback</tg-emoji> tag for text/captions."""
-    entry = PREMIUM_EMOJIS.get(key)
-    if entry is None and isinstance(key, str):
-        entry = PREMIUM_EMOJIS.get(normalize_emoji(key))
+    entry = _lookup_emoji(key)
     if entry:
         emoji_id, fb = entry
         return f'<tg-emoji emoji-id="{emoji_id}">{custom_fallback or fb}</tg-emoji>'

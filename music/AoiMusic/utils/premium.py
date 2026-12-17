@@ -16,9 +16,9 @@ from pyrogram.raw import types as raw_types
 from pyrogram.types import InlineKeyboardButton
 
 try:
-    from AoiMusic.utils.custom_emoji_pack import CUSTOM_EMOJI_IDS, normalize_emoji
+    from AoiMusic.utils.custom_emoji_pack import CUSTOM_EMOJI_IDS, RUNTIME_EMOJI_IDS, normalize_emoji
 except Exception:  # pragma: no cover - packs are optional at runtime
-    CUSTOM_EMOJI_IDS, normalize_emoji = {}, (lambda value: str(value).replace("\ufe0f", ""))
+    CUSTOM_EMOJI_IDS, RUNTIME_EMOJI_IDS, normalize_emoji = {}, {}, (lambda value: str(value).replace("\ufe0f", ""))
 
 EMOJI_DB_PATH = os.environ.get(
     "PREMIUM_EMOJI_DB",
@@ -255,6 +255,8 @@ def premium_entities(text):
             elif CUSTOM_EMOJI_IDS.get(norm):
                 # Pack-supplied glyph with no DB curation — still premiumize it.
                 custom_id = CUSTOM_EMOJI_IDS[norm]
+            elif RUNTIME_EMOJI_IDS.get(norm):
+                custom_id = RUNTIME_EMOJI_IDS[norm]
             if custom_id:
                 entities.append(
                     raw_types.MessageEntityCustomEmoji(
