@@ -16,6 +16,37 @@ class PublicGithubTests(unittest.IsolatedAsyncioTestCase):
                           'https://user:pass@github.com/a/b', 'a/%2e%2e'):
                 self.assertIsNone(m._parse_public_repo(value), value)
 
+    def test_natural_request_requires_clear_read_intent_and_exact_url(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            self.assertEqual(m._natural_github_repo('Please review this repo https://github.com/owner/repo'), ('owner', 'repo'))
+            self.assertEqual(m._natural_github_repo('Inspect https://github.com/owner/repo file:src/main.py explain it'), ('owner', 'repo', 'src/main.py'))
+            for text in ('do not inspect https://github.com/owner/repo',
+                         'what is https://github.com/owner/repo',
+                         'review https://github.com.evil.test/owner/repo',
+                         'inspect https://github.com/owner/repo/issues',
+                         'inspect https://github.com/owner/repo file:../secret'):
+                self.assertIsNone(m._natural_github_repo(text), text)
+
+    async def test_natural_public_repo_request_fetches_once_and_cites(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            m._fetch_public_repo = AsyncMock(return_value={'excerpt': 'example', 'file_path': 'src/main.py'})
+            m._reply_to_api = AsyncMock(return_value='summary')
+            m._send_ai_reply = AsyncMock()
+            msg = _FakeMessage(command=['hello'], user_id=7, chat_id=7, chat_type='private')
+            await m._answer(msg, 'Inspect https://github.com/owner/repo file:src/main.py', client=None)
+            m._fetch_public_repo.assert_awaited_once_with('owner', 'repo', 'src/main.py')
+            self.assertIn('example', m._reply_to_api.await_args.kwargs['tool_context'])
+            self.assertIn('File: src/main.py', m._send_ai_reply.await_args.args[1])
+
+    async def test_natural_plain_link_does_not_fetch(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            m._fetch_public_repo = AsyncMock()
+            m._reply_to_api = AsyncMock(return_value='answer')
+            m._send_ai_reply = AsyncMock()
+            msg = _FakeMessage(command=['hi'], user_id=7, chat_id=7, chat_type='private')
+            await m._answer(msg, 'Here is https://github.com/owner/repo')
+            m._fetch_public_repo.assert_not_awaited()
+
     async def test_only_fixed_github_endpoints_no_credentials_and_bounded_content(self):
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
             calls = []

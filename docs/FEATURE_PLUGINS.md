@@ -94,7 +94,9 @@ alone do not provide this. Review generated files before running them.
   explicitly performs a single bounded Tavily search, then sends
   the search snippets and the question to the configured AI provider and appends
   a list of returned source URLs. Configure `TAVILY_API_KEY` and restart to enable
-  it. Search is explicit, can consume credits, has a process-wide eight-second
+  it. A natural request like “search the web for Python tutorials” also triggers
+  research without a command; the search phrase is sent to Tavily. Search is
+  explicit, can consume credits, has a process-wide eight-second
   cooldown with at most one search in flight, and sends the question (not saved
   chat history) to Tavily. The AI provider receives the question, search results
   and any private history the user enabled. Group research requires `/chatbot on`.
@@ -102,7 +104,10 @@ alone do not provide this. Review generated files before running them.
 - `/agent github owner/repo [question]` reads public GitHub repository metadata
   and up to 4,000 characters of its default README, then sends that excerpt to
   the AI provider to answer the question. An HTTPS GitHub repository URL also
-  works. Only explicitly requested public repositories are accessed; no GitHub
+  works. A natural request like “review https://github.com/owner/repo” also
+  triggers this read; append `file:src/main.py` immediately after the link to
+  inspect a file. Plain links and requests without clear read intent do not
+  trigger the fetch. Only explicitly requested public repositories are accessed; no GitHub
   account, token, arbitrary URLs or private repositories are used. To inspect one
   public UTF-8 text file on the default branch, use `/agent github owner/repo
   file:src/main.py [question]`. The path must be relative and contain no spaces

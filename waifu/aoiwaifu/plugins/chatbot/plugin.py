@@ -597,6 +597,18 @@ async def _memory_append(user_id: int, version: int, prompt: str, answer: str) -
         _schedule_memory(user_id)
 
 
+_NATURAL_WEB_REQUEST = re.compile(r"(?is)^\s*(?:please\s+)?(?:search|look up)\s+(?:the\s+)?(?:web|internet)\s+(?:for|about)\s+(.+?)\s*$")
+
+
+def _natural_web_query(prompt: str) -> str | None:
+    """Require an explicit search request before sending a query to Tavily."""
+    match = _NATURAL_WEB_REQUEST.fullmatch(str(prompt or ""))
+    if not match:
+        return None
+    query = match.group(1).strip()
+    return query[:300] if query else None
+
+
 async def _search_web(query: str) -> list[dict]:
     """Use one fixed search endpoint; never fetch result URLs or leak AI keys."""
     if not _SEARCH_API_KEY:
@@ -668,6 +680,30 @@ def _valid_github_file_path(path: str) -> bool:
         part not in {".", ".."} and re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}", part)
         for part in parts
     )
+
+
+_NATURAL_GITHUB_REQUEST = re.compile(
+    r"(?i)^\s*(?:please\s+)?(?:inspect|review|summari[sz]e|analy[sz]e|read|explain|check)\s+"
+    r"(?:(?:this|the)\s+)?(?:(?:public\s+)?(?:github\s+)?(?:repository|repo)\s+)?"
+    r"(https://github\.com/[^\s<>]+)(?:\s+file:([^\s]+))?(?:\s+.*)?$"
+)
+
+
+def _natural_github_repo(prompt: str) -> tuple[str, ...] | None:
+    """Only explicit, unambiguous requests can trigger a public GitHub read."""
+    match = _NATURAL_GITHUB_REQUEST.fullmatch(str(prompt or ""))
+    if not match:
+        return None
+    url, path = match.groups()
+    repo = _parse_public_repo(url.rstrip(".,!?"))
+    if not repo:
+        return None
+    if path:
+        path = path.rstrip(".,!?")
+        if not _valid_github_file_path(path):
+            return None
+        return (*repo, path)
+    return repo
 
 
 async def _fetch_public_repo(owner: str, repo: str, file_path: str | None = None) -> dict:
@@ -907,6 +943,15 @@ async def _answer(message: Message, prompt: str, client=None, *, research: bool 
                 "⚙️",
             ),
         )
+    web_query = None
+    if repo is None and not research and not plan:
+        repo = _natural_github_repo(prompt)
+        if repo is None:
+            web_query = _natural_web_query(prompt)
+            if web_query:
+                if not _SEARCH_API_KEY:
+                    return await reply_panel(message, rich_card("Research unavailable", "The bot owner must configure <code>TAVILY_API_KEY</code> and restart Nyxa.", "⚙️"))
+                research = True
     key = (int(chat.id), int(user.id))
     if key in _BUSY:
         return await reply_panel(message, rich_card("Thinking 💭", "I'm still working on your previous question.", "💭"))
@@ -981,7 +1026,7 @@ async def _answer(message: Message, prompt: str, client=None, *, research: bool 
             _search_busy = True
             _SEARCH_COOLDOWN["global"] = True
             try:
-                sources = await asyncio.wait_for(_search_web(prompt), timeout=12)
+                sources = await asyncio.wait_for(_search_web(web_query or prompt), timeout=12)
             except Exception as exc:
                 logger.warning("AI search failed (%s)", type(exc).__name__)
                 await _stop_indicator(indicator)

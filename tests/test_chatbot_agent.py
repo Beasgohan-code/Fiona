@@ -207,6 +207,30 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
             m._search_web.assert_awaited_once_with('latest news')
             self.assertIn('https://example.com', m._send_ai_reply.await_args.args[1])
 
+    async def test_natural_web_search_is_explicit_bounded_and_cited(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            m._SEARCH_API_KEY = 'key'
+            m._search_web = AsyncMock(return_value=[{'title': 'Example', 'url': 'https://example.com', 'snippet': 'data'}])
+            m._reply_to_api = AsyncMock(return_value='Result')
+            m._send_ai_reply = AsyncMock()
+            msg = _FakeMessage(command=['hi'], user_id=7, chat_id=7, chat_type='private')
+            await m._answer(msg, 'Please search the web for Python tutorials')
+            m._search_web.assert_awaited_once_with('Python tutorials')
+            self.assertIn('https://example.com', m._send_ai_reply.await_args.args[1])
+            self.assertIn('data', m._reply_to_api.await_args.kwargs['tool_context'])
+
+    async def test_natural_web_search_requires_explicit_request(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            for prompt in ('do not search the web for secrets', 'tell me about the web', 'search for secrets', 'search the web for '):
+                self.assertIsNone(m._natural_web_query(prompt), prompt)
+            self.assertEqual(m._natural_web_query('look up the internet about examples'), 'examples')
+            m._SEARCH_API_KEY = ''
+            m._reply_to_api = AsyncMock()
+            msg = _FakeMessage(command=['hi'], user_id=7, chat_id=7, chat_type='private')
+            await m._answer(msg, 'search the web for example')
+            self.assertIn('TAVILY_API_KEY', msg.replies[-1][0])
+            m._reply_to_api.assert_not_awaited()
+
     async def test_search_global_cooldown_avoids_repeat_cost(self):
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
             m._SEARCH_API_KEY = 'key'
