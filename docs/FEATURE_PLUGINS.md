@@ -67,6 +67,20 @@ names, truncated answers and large files are skipped. The file is built in
 memory and never executed or saved on the bot host. Review code before running
 it. This is not general filesystem access or GitHub integration.
 
+To request a ZIP, ask for a named archive, for example “create project.zip with
+a Python script and README”. Nyxa asks the model for a structured list of file
+names and contents, validates it, and builds a ZIP entirely in memory. It accepts
+at most 10 supported text/code files, 32 KiB per file and 64 KiB total, with at
+most five path components. Absolute paths, parent traversal, duplicate names,
+unsupported file types and incomplete output are rejected. The AI response is
+also capped by its model token/output limits, so large projects may need to be
+requested in smaller parts.
+
+**No execution sandbox is included.** Generated code is never run by this
+feature. Real execution isolation requires a separately provisioned, hardened
+runtime with resource, network and filesystem restrictions; temporary folders
+alone do not provide this. Review generated files before running them.
+
 ### AI tools and optional memory
 
 - `/agent plan <task>` asks the AI to select one read-only tool: a web search,
