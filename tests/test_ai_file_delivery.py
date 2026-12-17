@@ -67,6 +67,47 @@ class AIFileDeliveryTests(unittest.IsolatedAsyncioTestCase):
             client.send_document.assert_not_awaited()
             self.assertIn("couldn't safely create", msg.replies[-1][0])
 
+    async def test_code_checks_warn_without_running_generated_python(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            client = types.SimpleNamespace(send_document=AsyncMock())
+            msg = _FakeMessage(command=['/ask'], user_id=7, chat_id=7, chat_type='private')
+            # If run, this would throw: a syntax-only check must never execute it.
+            await m._send_requested_file(msg, 'build test.py', '```python\nraise RuntimeError("executed")\n```', client)
+            caption = client.send_document.await_args.kwargs['caption']
+            self.assertIn('syntax parsed', caption)
+            self.assertIn('not executed', caption)
+            await m._send_requested_file(msg, 'create bad.py', '```python\ndef broken(:\n```', client)
+            caption = client.send_document.await_args.kwargs['caption']
+            self.assertIn('Syntax warning', caption)
+            self.assertIn('bad.py', caption)
+            self.assertNotIn('def broken', caption)
+            await m._send_requested_file(msg, 'create settings.json', '```json\n{"bad": }\n```', client)
+            self.assertIn('Syntax warning', client.send_document.await_args.kwargs['caption'])
+
+    async def test_archive_syntax_summary_is_per_file_and_not_a_safety_guarantee(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            payload = {'files': [{'path': 'src/good.py', 'content': 'x = 1\n'},
+                                 {'path': 'src/bad.py', 'content': 'if :\n'},
+                                 {'path': 'config.json', 'content': '{"a": 1}'},
+                                 {'path': 'web.js', 'content': 'not checked'}]}
+            data = m._archive_content(json.dumps(payload))
+            summary = m._file_check_summary('project.zip', data)
+            self.assertIn('src/bad.py', summary)
+            self.assertNotIn('src/good.py', summary)
+            self.assertIn('Not executed', summary)
+            payload['files'][1]['content'] = 'x = 2\n'
+            summary = m._file_check_summary('project.zip', m._archive_content(json.dumps(payload)))
+            self.assertIn('3 files', summary)
+            self.assertIn('not executed or security-tested', summary)
+            self.assertIn('not checked', m._file_check_summary('web.js', b'bad js'))
+
+    async def test_archive_rejects_file_directory_name_collisions(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            for files in ([{'path': 'test.py', 'content': ''}, {'path': 'test.py/x.txt', 'content': ''}],
+                          [{'path': 'test.py/x.txt', 'content': ''}, {'path': 'TEST.py', 'content': ''}]):
+                with self.assertRaises(ValueError):
+                    m._archive_content(json.dumps({'files': files}))
+
     async def test_delivery_failure_does_not_hide_answer(self):
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
             client = types.SimpleNamespace(send_document=AsyncMock(side_effect=RuntimeError('private error')))

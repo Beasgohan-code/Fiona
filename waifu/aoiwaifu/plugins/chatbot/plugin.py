@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import ast
 import base64
 import binascii
 import html
@@ -730,7 +731,7 @@ def _agent_decision(text: str) -> str | None:
 
 
 _FILE_REQUEST_RE = re.compile(
-    r"(?i)\b(?:create|make|write|generate|save|export)\b[^\n]{0,100}?"
+    r"(?i)\b(?:create|make|write|generate|save|export|build|develop)\b[^\n]{0,100}?"
     r"(?<![A-Za-z0-9_./\\-])([A-Za-z0-9_][A-Za-z0-9_.-]{0,63}\.(?:py|js|ts|jsx|tsx|html|css|json|md|txt|yaml|yml|csv|sql|sh|zip))\b"
 )
 _FENCED_FILE_RE = re.compile(r"(?ms)^```[A-Za-z0-9_+.-]*[ \t]*\n(.*?)^```[ \t]*$")
@@ -771,8 +772,8 @@ def _archive_content(block: str) -> bytes:
                 or "." not in parts[-1] or parts[-1].rsplit(".", 1)[-1].lower() not in _ARCHIVE_EXTENSIONS):
             raise ValueError("Unsafe or unsupported path")
         normalized = path.casefold()
-        if normalized in seen:
-            raise ValueError("Duplicate file")
+        if normalized in seen or any(normalized.startswith(other + "/") or other.startswith(normalized + "/") for other in seen):
+            raise ValueError("Duplicate or conflicting file path")
         seen.add(normalized)
         data = content.encode("utf-8", errors="strict")
         total += len(data)
@@ -784,6 +785,50 @@ def _archive_content(block: str) -> bytes:
         for path, data in entries:
             archive.writestr(path, data)
     return stream.getvalue()
+
+
+def _syntax_check(filename: str, content: bytes) -> str | None:
+    """Check Python/JSON syntax without evaluating or executing generated code."""
+    suffix = filename.rsplit(".", 1)[-1].lower()
+    if suffix not in {"py", "json"}:
+        return None
+    try:
+        text = content.decode("utf-8", errors="strict")
+        if suffix == "py":
+            ast.parse(text, mode="exec")
+        else:
+            def reject_constant(_value):
+                raise ValueError("Nonstandard JSON value")
+            json.loads(text, parse_constant=reject_constant)
+    except (SyntaxError, ValueError, UnicodeError, RecursionError, MemoryError):
+        return f"{filename}: {suffix.upper()} syntax may be invalid"
+    return None
+
+
+def _file_check_summary(filename: str, content: bytes) -> str:
+    """Return a short honest advisory, never a guarantee of safety or quality."""
+    checks, warnings = 0, []
+    if filename.lower().endswith(".zip"):
+        with zipfile.ZipFile(io.BytesIO(content)) as archive:
+            for name in archive.namelist():
+                if name.rsplit(".", 1)[-1].lower() in {"py", "json"}:
+                    checks += 1
+                    warning = _syntax_check(name, archive.read(name))
+                    if warning:
+                        warnings.append(warning)
+    elif filename.rsplit(".", 1)[-1].lower() in {"py", "json"}:
+        checks = 1
+        warning = _syntax_check(filename, content)
+        if warning:
+            warnings.append(warning)
+    if warnings:
+        detail = "; ".join(warnings[:3])
+        if len(warnings) > 3:
+            detail += f"; and {len(warnings) - 3} more"
+        return f"Syntax warning: {detail}. Not executed; review before running."
+    if checks:
+        return f"Python/JSON syntax parsed ({checks} file{'s' if checks != 1 else ''}); not executed or security-tested. Review before running."
+    return "AI-generated file. Syntax not checked; not executed. Review before running."
 
 
 async def _send_requested_file(message, prompt: str, answer: str, client=None) -> None:
@@ -809,9 +854,10 @@ async def _send_requested_file(message, prompt: str, answer: str, client=None) -
         return await reply_panel(message, rich_card("File", "File delivery isn't available right now. The answer above is still available.", "⚠️"))
     data = io.BytesIO(content)
     data.name = filename
+    caption = _file_check_summary(filename, content)
     try:
         await sender(chat_id=message.chat.id, document=data, reply_to_message_id=message.id,
-                     caption="AI-generated file. Review before running.")
+                     caption=caption)
     except Exception as exc:
         logger.warning("AI file delivery failed (%s)", type(exc).__name__)
         await reply_panel(message, rich_card("File", "I couldn't send the generated file. The answer above is still available.", "⚠️"))
