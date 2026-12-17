@@ -56,30 +56,6 @@ The games reuse Fiona's existing word-game logic, karma/game stores, wallet data
 
 Set `CHATBOT_API_URL` in the bot environment to an OpenAI-compatible chat-completions endpoint. `CHATBOT_API_KEY` is optional; `CHATBOT_MODEL` applies to non-NVIDIA providers. The provider URL is configured by the bot operator; no provider is enabled by default in code. While the chatbot plugin is enabled, ordinary private text messages are automatically sent to the configured AI provider (no `/ask` required). Commands and active bot flows take priority; disable the chatbot plugin to stop automatic private AI replies. Group admins must opt in with `/chatbot on`, then can turn it off with `/chatbot off`. The group setting defaults to off and is cached briefly with fail-closed behavior to reduce repeated database reads. `/ask <question>` is explicit; in an opted-in group, Nyxa also answers a reply or mention. Replying to text with `/ask` uses only that one replied-to message as the prompt. Groups never use saved conversation history; private history is off by default and used only when explicitly enabled. Responses are rate-limited; at most 20 answer requests can be active or queued per process, and a model slot waits at most 10 seconds before reporting the queue is busy. Provider bodies are streamed with a 64 KiB cap, and long fallback replies are split to fit Telegram's UTF-16 message limit. Requests use short network timeouts.
 
-### Owner emoji-pack imports (no new database)
-
-In a private chat with Nyxa, the owner can send up to five bare Telegram emoji
-pack links (one or more links separated by whitespace), such as
-`https://t.me/addemoji/PackName`. Nyxa reads the packs using Telegram and saves
-the returned custom emoji IDs and available fallback glyphs automatically.
-`/emojipack <link-or-name>` imports them explicitly; `/emojiids <link-or-name>`
-fetches and lists IDs without saving. Regular sticker sets are rejected. The
-chatbot plugin must be enabled. Non-owners cannot import packs.
-
-The owner-imported IDs are saved as local JSON at
-`runtime_data/emoji_packs.json`, not in MongoDB; set `PREMIUM_EMOJI_PACKS_FILE`
-to use another writable location. This survives ordinary restarts **only if**
-the hosting filesystem persists. Many hosts erase local files on redeploy or
-restart; use a persistent mounted directory and back up the file if needed.
-No new database or service is required. A corrupt or unwritable file is not
-overwritten. Limit: 50 packs, 200 IDs per pack, five links per request.
-Existing selected IDs and pinned icons take precedence; imported IDs whose
-fallback is new can be used in supported auto-decorated replies and buttons.
-Multiple IDs for the same fallback are saved and can be listed, but only one
-is chosen for automatic rendering. Entries without a usable fallback are saved
-and listed by ID, not automatically mapped. Telegram/client access controls
-whether a saved custom emoji actually displays.
-
 ### Telegram post composer
 
 Use `/post` in private chat, or say `make a Telegram post`. In groups the bot

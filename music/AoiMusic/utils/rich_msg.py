@@ -19,7 +19,7 @@ import httpx
 from pyrogram import ContinuePropagation
 
 from AoiMusic.utils.premium import _DB_EMOJI_FALLBACK
-from AoiMusic.utils.custom_emoji_pack import CUSTOM_EMOJI_IDS, RUNTIME_EMOJI_IDS, normalize_emoji
+from AoiMusic.utils.custom_emoji_pack import CUSTOM_EMOJI_IDS, normalize_emoji
 
 import logging
 
@@ -63,8 +63,10 @@ def pick_id(em: str) -> str | None:
         _CHOSEN[key] = custom_id
         return custom_id
     ids = (_EMOJI_DB.get(key) or {}).get("ids") or []
-    cid = ids[0] if ids else RUNTIME_EMOJI_IDS.get(key)
-    if not cid:
+    cid = None
+    if ids:
+        cid = ids[0]
+    else:
         fb = _RICH_EMOJI_FALLBACK.get(key)
         if fb:
             ids = (_EMOJI_DB.get(fb) or {}).get("ids") or []
@@ -421,7 +423,7 @@ def rich_md(text: str) -> str:
 # Scan both the curated DB and the supplied custom-emoji packs so panels
 # auto-upgrade every pack-backed glyph, not just the DB-curated ones. Keys
 # allow an optional trailing variation selector so ❄️-style spellings match.
-_EMOJI_KEYS = set(_EMOJI_DB.keys()) | set(CUSTOM_EMOJI_IDS.keys()) | set(RUNTIME_EMOJI_IDS.keys())
+_EMOJI_KEYS = set(_EMOJI_DB.keys()) | set(CUSTOM_EMOJI_IDS.keys())
 _EMOJI_SORTED = sorted(_EMOJI_KEYS, key=len, reverse=True)
 _EMOJI_RE = re.compile(
     "(" + "|".join(re.escape(k) + r"\uFE0F?" for k in _EMOJI_SORTED if len(k) >= 2) + ")"
@@ -429,16 +431,6 @@ _EMOJI_RE = re.compile(
 _EMOJI_SINGLE_RE = re.compile(
     "(" + "|".join(re.escape(k) + r"\uFE0F?" for k in _EMOJI_SORTED if len(k) == 1) + ")"
 )
-
-
-def refresh_runtime_emoji_patterns():
-    """Refresh new glyphs and cached choices after an owner imports a pack."""
-    global _EMOJI_RE, _EMOJI_SINGLE_RE
-    _EMOJI_KEYS.update(RUNTIME_EMOJI_IDS)
-    _EMOJI_SORTED[:] = sorted(_EMOJI_KEYS, key=len, reverse=True)
-    _EMOJI_RE = re.compile("(" + "|".join(re.escape(k) + r"\uFE0F?" for k in _EMOJI_SORTED if len(k) >= 2) + ")")
-    _EMOJI_SINGLE_RE = re.compile("(" + "|".join(re.escape(k) + r"\uFE0F?" for k in _EMOJI_SORTED if len(k) == 1) + ")")
-    _CHOSEN.clear()
 
 
 _CODE_SEG_RE = re.compile(r"(<pre\b.*?</pre>|<code\b.*?</code>)", re.DOTALL)

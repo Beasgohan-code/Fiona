@@ -30,9 +30,3 @@ commands:
     description: Show available Telegram identity information
   - name: post
     description: Create and preview a Telegram post in a private wizard
-  - name: emojipack
-    description: Import a Telegram custom emoji pack (owner, private)
-    access: owner
-  - name: emojiids
-    description: List IDs in a Telegram custom emoji pack (owner, private)
-    access: owner

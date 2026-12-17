@@ -85,7 +85,6 @@ HELP_DATA = {
             "• Reply to a text message with `/ask` to use just that message as the prompt; no other chat context is added\n"
             "• `/aimemory on`, `off`, `show`, `clear`, or `status` controls optional private memory (off by default; exchanges expire after 10 minutes)\n"
             "• `/post` opens a private post wizard with photos, link/copy buttons, preview and confirmed publishing\n"
-            "• Owner: send emoji-pack links privately to save IDs; `/emojiids <link>` lists them\n"
             "• `/tginfo [@username | ID | chat | self]` or a reply shows available Telegram identity details\n"
             "• Ask `review https://github.com/owner/repo` to read public metadata and a README; append `file:src/main.py` for a file excerpt\n"
             "• Say `search the web for <question>` for explicit web research when configured\n"
