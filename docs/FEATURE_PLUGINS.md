@@ -56,6 +56,17 @@ The games reuse Fiona's existing word-game logic, karma/game stores, wallet data
 
 Set `CHATBOT_API_URL` in the bot environment to an OpenAI-compatible chat-completions endpoint. `CHATBOT_API_KEY` is optional; `CHATBOT_MODEL` applies to non-NVIDIA providers. The provider URL is configured by the bot operator; no provider is enabled by default in code. While the chatbot plugin is enabled, ordinary private text messages are automatically sent to the configured AI provider (no `/ask` required). Commands and active bot flows take priority; disable the chatbot plugin to stop automatic private AI replies. Group admins must opt in with `/chatbot on`, then can turn it off with `/chatbot off`. The group setting defaults to off and is cached briefly with fail-closed behavior to reduce repeated database reads. `/ask <question>` is explicit; in an opted-in group, Nyxa also answers a reply or mention. Replying to text with `/ask` uses only that one replied-to message as the prompt. Groups never use saved conversation history; private history is off by default and used only when explicitly enabled. Responses are rate-limited; at most 20 answer requests can be active or queued per process, and a model slot waits at most 10 seconds before reporting the queue is busy. Provider bodies are streamed with a 64 KiB cap, and long fallback replies are split to fit Telegram's UTF-16 message limit. Requests use short network timeouts.
 
+### Generated files
+
+When a user explicitly asks to create a named supported text or code file (for
+example, “create hello.py”), Nyxa can attach the content of one complete fenced
+code block as a Telegram document after the answer. Supported extensions are
+`.py`, `.js`, `.ts`, `.jsx`, `.tsx`, `.html`, `.css`, `.json`, `.md`, `.txt`,
+`.yaml`, `.yml`, `.csv`, `.sql`, and `.sh`. Ambiguous multiple blocks, unsafe
+names, truncated answers and large files are skipped. The file is built in
+memory and never executed or saved on the bot host. Review code before running
+it. This is not general filesystem access or GitHub integration.
+
 ### AI tools and optional memory
 
 - `/agent plan <task>` asks the AI to select one read-only tool: a web search,
