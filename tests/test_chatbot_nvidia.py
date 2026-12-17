@@ -300,7 +300,7 @@ class NvidiaChatbotTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn('Nyxa · AI reply', combined)
             self.assertNotIn('|---|', combined)
             self.assertEqual(combined.count('😀'), 4000)
-            self.assertTrue(all(len(part.encode('utf-16-le')) // 2 <= 3500 for part, _ in msg.replies))
+            self.assertTrue(all(len(part.encode('utf-16-le')) // 2 <= 4000 for part, _ in msg.replies))
 
     async def test_short_plain_reply_stays_simple_and_markdown_short_is_rendered(self):
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
@@ -310,9 +310,70 @@ class NvidiaChatbotTests(unittest.IsolatedAsyncioTestCase):
             await m._send_ai_reply(msg, '**Bold**')
             self.assertEqual(msg.replies[-1][0], 'Bold')
 
+    async def test_plain_premium_emoji_and_explicit_rejection_fallback(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            msg = _FakeMessage(command=['/ask', 'hi'], user_id=4, chat_type='private', chat_id=4)
+            m._premium_ai_html = lambda text: text.replace('✅', '<tg-emoji emoji-id="123">✅</tg-emoji>')
+            await m._send_ai_reply(msg, 'Done ✅')
+            self.assertIn('<tg-emoji emoji-id="123">✅</tg-emoji>', msg.replies[0][0])
+            attempts = []
+            async def rejected_once(text, **kwargs):
+                attempts.append(text)
+                if len(attempts) == 1:
+                    raise ValueError('cannot parse entities')
+            msg.reply_text = rejected_once
+            await m._send_ai_reply(msg, 'Done ✅')
+            self.assertEqual(attempts[-1], 'Done ✅')
+
+    async def test_rich_emoji_syntax_keeps_table_and_code(self):
+        import sys
+        from unittest.mock import patch
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            m._premium_ai_html = lambda html: html.replace('✅', '<tg-emoji emoji-id="123">✅</tg-emoji>', 1)
+            enums = types.ModuleType('pyrogram.enums')
+            enums.ParseMode = types.SimpleNamespace(HTML='html')
+            types_mod = sys.modules['pyrogram.types']
+            client = types.SimpleNamespace(send_rich_message=AsyncMock())
+            msg = _FakeMessage(command=['/ask'], user_id=4, chat_id=4, chat_type='private')
+            with patch.dict(sys.modules, {'pyrogram.enums': enums}), \
+                 patch.object(types_mod, 'ReplyParameters', lambda **kw: kw, create=True):
+                await m._send_ai_reply(msg, '## Result ✅\n\n| A | B |\n|---|---|\n| 1 | 2 |', client)
+            rendered = client.send_rich_message.await_args.kwargs['rich_text']
+            self.assertIn('<emoji id="123">✅</emoji>', rendered)
+            self.assertIn('<table>', rendered)
+            self.assertNotIn('Nyxa · AI reply', rendered)
+
+    async def test_rich_emoji_rejection_retries_without_losing_structure(self):
+        import sys
+        from unittest.mock import patch
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            m._premium_ai_html = lambda html: html.replace('✅', '<tg-emoji emoji-id="123">✅</tg-emoji>')
+            enums = types.ModuleType('pyrogram.enums')
+            enums.ParseMode = types.SimpleNamespace(HTML='html')
+            types_mod = sys.modules['pyrogram.types']
+            client = types.SimpleNamespace(send_rich_message=AsyncMock(side_effect=[ValueError('invalid emoji entity'), None]))
+            msg = _FakeMessage(command=['/ask'], user_id=4, chat_id=4, chat_type='private')
+            with patch.dict(sys.modules, {'pyrogram.enums': enums}), \
+                 patch.object(types_mod, 'ReplyParameters', lambda **kw: kw, create=True):
+                await m._send_ai_reply(msg, '## ✅ Result\n\n| A | B |\n|---|---|\n| 1 | 2 |', client)
+            self.assertEqual(client.send_rich_message.await_count, 2)
+            retried = client.send_rich_message.await_args.kwargs['rich_text']
+            self.assertIn('<table>', retried)
+            self.assertNotIn('<emoji', retried)
+            self.assertFalse(msg.replies)
+
+    async def test_long_plain_fallback_not_truncated(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            m._premium_ai_html = lambda html: html
+            msg = _FakeMessage(command=['/ask'], user_id=4, chat_id=4, chat_type='private')
+            answer = 'x' * 9000
+            await m._send_ai_reply(msg, answer)
+            self.assertEqual(''.join(part for part, _ in msg.replies), answer)
+            self.assertEqual([len(part) for part, _ in msg.replies], [4000, 4000, 1000])
+
     async def test_model_response_cap_signals_truncation(self):
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
-            output = m._completion_text({'choices': [{'message': {'content': 'x' * 7000}}]})
+            output = m._completion_text({'choices': [{'message': {'content': 'x' * (m._MAX_REPLY_CHARS + 500)}}]})
             self.assertEqual(len(output), m._MAX_REPLY_CHARS)
             self.assertTrue(output.endswith('…'))
             limited = m._completion_text({'choices': [{'finish_reason': 'length', 'message': {'content': 'incomplete'}}]})

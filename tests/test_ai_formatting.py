@@ -1,6 +1,6 @@
 """Safe structured AI replies and graceful readable fallback."""
 import unittest
-from fiona_shared.ai_formatting import render_ai_markdown, plain_ai_reply, split_telegram_text
+from fiona_shared.ai_formatting import render_ai_markdown, plain_ai_reply, split_telegram_text, premiumize_ai_html
 
 
 class AIFormattingTests(unittest.TestCase):
@@ -35,7 +35,26 @@ print("<b>&")
         text = 'a' * 3499 + '😀' * 4000 + '<&'
         chunks = split_telegram_text(text)
         self.assertEqual(''.join(chunks), text)
-        self.assertTrue(all(len(c.encode('utf-16-le')) // 2 <= 3500 for c in chunks))
+        self.assertTrue(all(len(c.encode('utf-16-le')) // 2 <= 4000 for c in chunks))
+
+    def test_split_near_message_limit_preserves_text(self):
+        text = 'a' * 3997 + '😀' + 'b' * 4001
+        chunks = split_telegram_text(text)
+        self.assertEqual(''.join(chunks), text)
+        self.assertEqual(len(chunks[0].encode('utf-16-le')) // 2, 4000)
+        self.assertTrue(all(len(c.encode('utf-16-le')) // 2 <= 4000 for c in chunks))
+        with self.assertRaises(ValueError):
+            split_telegram_text('😀', 1)
+
+    def test_premium_preserves_html_and_code(self):
+        html = '<p>✅ <a href="https://example.com/✅">✅</a></p><pre><code>✅</code></pre><p>👨‍💻</p>'
+        result = premiumize_ai_html(html, ['✅', '👨'], lambda _: '123456')
+        self.assertEqual(result.count('<tg-emoji'), 2)
+        self.assertIn('href="https://example.com/✅"', result)
+        self.assertIn('<pre><code>✅</code></pre>', result)
+        self.assertIn('👨‍💻', result)
+        self.assertNotIn('<tg-emoji emoji-id="123456">👨</tg-emoji>', result)
+        self.assertEqual(premiumize_ai_html('✅', ['✅'], lambda _: 'not an id'), '✅')
 
     def test_unsafe_links_are_not_html_injection(self):
         text = '[click](javascript:alert(1)) <img src="x">'

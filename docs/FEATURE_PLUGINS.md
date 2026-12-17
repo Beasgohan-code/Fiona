@@ -225,8 +225,14 @@ pause, not as active thinking. Structured or longer AI answers render Markdown
 headings, lists, code, and tables as Telegram rich messages, without an added
 heading. If rich messages are unavailable, a readable text fallback preserves
 line breaks and table rows. Raw provider HTML is escaped and model-provided
-images are not loaded. Short plain answers remain normal replies. Output and
-token budgets are bounded; a truncated answer ends with an ellipsis.
+images are not loaded. Short plain answers remain normal replies. Normal-text
+fallbacks split at up to 4,000 UTF-16 units per message. The bot requests up
+to 3,072 output tokens and caps provider text at 16,000 characters; a provider
+may stop earlier, and truncated answers end with an ellipsis. Supported emoji
+in AI replies use the bot's premium-emoji registry when available; unsupported
+emoji stay ordinary, and code is not decorated. Telegram permissions and client
+support affect custom-emoji display; an explicit entity rejection falls back to
+ordinary emoji. Longer answers can take more time or provider quota.
 
 ## Adding a plugin
 
