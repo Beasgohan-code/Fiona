@@ -84,6 +84,7 @@ HELP_DATA = {
             "• In enabled groups, the assistant responds to a reply or `@mention`; `/ask <question>` is a one-shot prompt\n"
             "• Reply to a text message with `/ask` to use just that message as the prompt; no other chat context is added\n"
             "• `/aimemory on`, `off`, `show`, `clear`, or `status` controls optional private memory (off by default; exchanges expire after 10 minutes)\n"
+            "• `/tginfo [@username | ID | chat | self]` or a reply shows available Telegram identity details\n"
             "• Ask `review https://github.com/owner/repo` to read public metadata and a README; append `file:src/main.py` for a file excerpt\n"
             "• Say `search the web for <question>` for explicit web research when configured\n"
             "• `/agent plan <task>` selects a read-only tool; `/agent research <question>` searches via Tavily, and `/agent features` lists plugins, and `/agent status` checks configuration\n"

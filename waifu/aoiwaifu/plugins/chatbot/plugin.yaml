@@ -26,3 +26,5 @@ commands:
     description: Control optional private AI conversation memory
   - name: agent
     description: Use read-only AI research and feature tools
+  - name: tginfo
+    description: Show available Telegram identity information

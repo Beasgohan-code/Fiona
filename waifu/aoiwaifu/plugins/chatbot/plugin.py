@@ -28,6 +28,7 @@ from aoiwaifu.unit.rich_ui import edit_panel, premium_button, reply_panel, rich_
 from fiona_shared.replies import fetch_replied_message
 from fiona_shared.plain_commands import is_plain_command, is_registered_command
 from fiona_shared.ai_formatting import plain_ai_reply, render_ai_markdown, split_telegram_text
+from fiona_shared.telegram_identity import identity_card, parse_identity_target
 
 logger = logging.getLogger(__name__)
 _SETTINGS = db["chatbot_settings"]
@@ -926,6 +927,59 @@ async def _send_ai_reply(message: Message, answer: str, client=None) -> None:
                                  disable_web_page_preview=True)
 
 
+_IDENTITY_COOLDOWN: TTLCache[tuple[int, int], bool] = TTLCache(maxsize=10000, ttl=5)
+_IDENTITY_REQUEST = re.compile(r"(?i)^\s*(?:please\s+)?telegram\s+(?:info|identity)(?:\s+(\S+))?\s*$")
+
+
+async def _show_telegram_identity(client, message: Message, target: str | None = None) -> None:
+    user = getattr(message, "from_user", None)
+    chat = getattr(message, "chat", None)
+    if not user or not chat or getattr(user, "is_bot", False):
+        return
+    key = (int(chat.id), int(user.id))
+    if key in _IDENTITY_COOLDOWN:
+        return await reply_panel(message, rich_card("ɪᴅᴇɴᴛɪᴛʏ", "Please wait a few seconds before another lookup.", "⏳"))
+    parsed = parse_identity_target(target) if target else None
+    if target and parsed is None:
+        return await reply_panel(message, rich_card("ɪᴅᴇɴᴛɪᴛʏ", "Use <code>/tginfo</code>, reply to a message, or provide <code>@username</code>, a numeric ID, <code>chat</code>, or <code>self</code>.", "ℹ️"))
+    _IDENTITY_COOLDOWN[key] = True
+    if parsed in {None, "reply"}:
+        replied = await fetch_replied_message(client, message)
+        if replied:
+            subject = getattr(replied, "from_user", None) or getattr(replied, "sender_chat", None)
+            target_id = getattr(subject, "id", None)
+            if not target_id:
+                return await reply_panel(message, rich_card("ɪᴅᴇɴᴛɪᴛʏ", "That reply has no accessible sender.", "ℹ️"))
+        elif (parsed == "reply" or getattr(message, "reply_to_message_id", None)
+              or getattr(message, "reply_to", None) or getattr(message, "_fiona_reply_header", None)):
+            return await reply_panel(message, rich_card("ɪᴅᴇɴᴛɪᴛʏ", "I couldn't read that reply. Please reply to the message again.", "ℹ️"))
+        else:
+            target_id = user.id
+    elif parsed in {"self", "me"}:
+        target_id = user.id
+    elif parsed == "chat":
+        target_id = chat.id
+    else:
+        target_id = parsed
+    try:
+        result = await asyncio.wait_for(client.get_chat(target_id), timeout=8)
+        if result is None:
+            raise ValueError("No chat returned")
+        body = identity_card(result, rich_card, rich_table)
+    except Exception as exc:
+        logger.warning("Telegram identity lookup failed (%s)", type(exc).__name__)
+        return await reply_panel(message, rich_card("ɪᴅᴇɴᴛɪᴛʏ", "I couldn't access that account or chat. Check the username or ID, or reply to a message I can see.", "⚠️"))
+    await reply_panel(message, body)
+
+
+@Client.on_message(filters.command("tginfo") & (filters.group | filters.private))
+async def telegram_identity_command(client, message: Message) -> None:
+    args = getattr(message, "command", None) or []
+    if len(args) > 2:
+        return await reply_panel(message, rich_card("ɪᴅᴇɴᴛɪᴛʏ", "Use <code>/tginfo [@username | ID | chat | self]</code>, or reply to a message.", "ℹ️"))
+    await _show_telegram_identity(client, message, str(args[1]) if len(args) == 2 else None)
+
+
 async def _answer(message: Message, prompt: str, client=None, *, research: bool = False, plan: bool = False, repo: tuple[str, ...] | None = None) -> None:
     global _search_busy, _github_busy
     if _SHUTTING_DOWN:
@@ -934,6 +988,9 @@ async def _answer(message: Message, prompt: str, client=None, *, research: bool 
     chat = getattr(message, "chat", None)
     if user is None or chat is None:
         return
+    identity_match = _IDENTITY_REQUEST.fullmatch(str(prompt or "")) if not (research or plan or repo) else None
+    if identity_match:
+        return await _show_telegram_identity(client or getattr(message, "_client", None), message, identity_match.group(1))
     if not _configured():
         return await reply_panel(
             message,
@@ -1498,6 +1555,7 @@ async def shutdown(_client=None) -> None:
     _ACTIVE_REQUESTS.clear()
     _COOLDOWNS.clear()
     _GROUP_ENABLED.clear()
+    _IDENTITY_COOLDOWN.clear()
     _PROBE_COOLDOWN.clear()
     _SEARCH_COOLDOWN.clear()
     _GITHUB_COOLDOWN.clear()

@@ -56,6 +56,22 @@ The games reuse Fiona's existing word-game logic, karma/game stores, wallet data
 
 Set `CHATBOT_API_URL` in the bot environment to an OpenAI-compatible chat-completions endpoint. `CHATBOT_API_KEY` is optional; `CHATBOT_MODEL` applies to non-NVIDIA providers. The provider URL is configured by the bot operator; no provider is enabled by default in code. While the chatbot plugin is enabled, ordinary private text messages are automatically sent to the configured AI provider (no `/ask` required). Commands and active bot flows take priority; disable the chatbot plugin to stop automatic private AI replies. Group admins must opt in with `/chatbot on`, then can turn it off with `/chatbot off`. The group setting defaults to off and is cached briefly with fail-closed behavior to reduce repeated database reads. `/ask <question>` is explicit; in an opted-in group, Nyxa also answers a reply or mention. Replying to text with `/ask` uses only that one replied-to message as the prompt. Groups never use saved conversation history; private history is off by default and used only when explicitly enabled. Responses are rate-limited; at most 20 answer requests can be active or queued per process, and a model slot waits at most 10 seconds before reporting the queue is busy. Provider bodies are streamed with a 64 KiB cap, and long fallback replies are split to fit Telegram's UTF-16 message limit. Requests use short network timeouts.
 
+### Telegram identity skill
+
+`/tginfo` looks up the replied-to sender or, without a reply, the requester.
+Use `/tginfo @username`, `/tginfo https://t.me/username`, `/tginfo <numeric ID>`,
+`/tginfo chat`, or `/tginfo self` for a specific target. In AI chat, a direct
+request such as `telegram info @username` uses the same read-only skill and does
+not send identity data to the AI provider. In groups, natural AI requests
+still require `/chatbot on`; the explicit `/tginfo` command is available while
+the plugin is enabled. Telegram must let the bot resolve the target.
+
+The rich card shows available profile, bio or description and Telegram-returned
+flags. Missing flags are **Unknown**, not assumed false. A returned DC number is
+not interpreted as a location. The bot does not infer account creation dates,
+region, phone numbers, lookup counts or a safety verdict; profile photo presence
+is not a photo count. A five-second per-user/chat cooldown limits lookups.
+
 ### Generated files
 
 When a user explicitly asks to create a named supported text or code file (for
