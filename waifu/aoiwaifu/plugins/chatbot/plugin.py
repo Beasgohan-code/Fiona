@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import html
 import io
 import json
@@ -50,6 +52,17 @@ _NVIDIA_MODELS = (
     "moonshotai/kimi-k2-instruct",
     "meta/llama-3.3-70b-instruct",
     "meta/llama-3.1-8b-instruct",
+    "deepseek-ai/deepseek-v4-flash-0731",
+    "deepseek-ai/deepseek-v4-pro",
+    "moonshotai/kimi-k2-thinking",
+    "moonshotai/kimi-k3",
+    "qwen/qwen2.5-coder-32b-instruct",
+    "qwen/qwen3-next-80b-a3b-instruct",
+    "qwen/qwen3-next-80b-a3b-thinking",
+    "qwen/qwq-32b",
+    "nvidia/llama-3.3-nemotron-super-49b-v1",
+    "nvidia/llama-3.3-nemotron-super-49b-v1.5",
+    "nvidia/llama-3.1-nemotron-ultra-253b-v1",
 )
 _NVIDIA_CATALOG_URL = "https://integrate.api.nvidia.com/v1/models"
 _CATALOG_LIMIT = 200
@@ -247,7 +260,7 @@ def _catalog_chat_models(payload) -> tuple[str, ...]:
         if typ and typ not in {"chat", "llm", "text-generation", "text_generation", "model"} and not endpoint_chat:
             continue
         if not (endpoint_chat or typ in {"chat", "llm", "text-generation", "text_generation"}
-                or any(token in name for token in ("instruct", "chat", "deepseek", "kimi", "nemotron", "mistral", "llama"))):
+                or any(token in name for token in ("instruct", "chat", "deepseek", "kimi", "nemotron", "mistral", "llama", "qwen", "qwq"))):
             continue
         if model not in models:
             models.append(model)
@@ -627,6 +640,58 @@ async def _search_web(query: str) -> list[dict]:
     return results
 
 
+_GITHUB_REPO = re.compile(r"(?i)^(?:https://github\.com/)?([a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?)/([a-z0-9_.-]{1,100})(?:\.git)?/?$")
+_GITHUB_COOLDOWN: TTLCache[str, bool] = TTLCache(maxsize=1, ttl=5)
+_github_busy = False
+
+
+def _parse_public_repo(value: str) -> tuple[str, str] | None:
+    """Accept only a GitHub repo identifier, not a URL or arbitrary path."""
+    match = _GITHUB_REPO.fullmatch(str(value or "").strip())
+    if not match:
+        return None
+    owner, repo = match.groups()
+    if repo.lower().endswith(".git"):
+        repo = repo[:-4]
+    if not repo or repo in {".", ".."} or repo.startswith(".") or ".." in repo:
+        return None
+    return owner, repo
+
+
+async def _fetch_public_repo(owner: str, repo: str) -> dict:
+    """Fetch only public metadata and the default README from fixed GitHub URLs."""
+    if _parse_public_repo(f"{owner}/{repo}") != (owner, repo):
+        raise ValueError("Invalid repository")
+    async with httpx.AsyncClient(timeout=httpx.Timeout(8, connect=4), follow_redirects=False,
+                                 headers={"Accept": "application/vnd.github+json", "User-Agent": "Nyxa-public-repo-reader"}) as client:
+        async def read_json(path: str):
+            async with client.stream("GET", "https://api.github.com/repos/" + owner + "/" + repo + path) as response:
+                if response.status_code == 404 and path:
+                    return None
+                response.raise_for_status()
+                parts, total = [], 0
+                async for part in response.aiter_bytes(chunk_size=8192):
+                    total += len(part)
+                    if total > 128 * 1024:
+                        raise ValueError("GitHub response too large")
+                    parts.append(part)
+                return json.loads(b"".join(parts))
+        metadata = await read_json("")
+        if not isinstance(metadata, dict) or metadata.get("private") is not False:
+            raise ValueError("Repository not confirmed public")
+        readme = await read_json("/readme")
+        content = ""
+        if isinstance(readme, dict) and readme.get("encoding") == "base64" and isinstance(readme.get("content"), str):
+            try:
+                content = base64.b64decode(readme["content"], validate=False).decode("utf-8", errors="replace")[:4000]
+            except (ValueError, binascii.Error):
+                content = ""
+        return {"repository": f"{owner}/{repo}", "url": f"https://github.com/{owner}/{repo}",
+                "description": str(metadata.get("description") or "")[:500],
+                "language": str(metadata.get("language") or "")[:80],
+                "readme_excerpt": content}
+
+
 def _loaded_feature_names() -> list[str]:
     from aoiwaifu.unit.plugin_manager import plugin_manager
     return sorted(str(row["name"]) for row in plugin_manager.summary()
@@ -755,8 +820,8 @@ async def _send_ai_reply(message: Message, answer: str, client=None) -> None:
                                  disable_web_page_preview=True)
 
 
-async def _answer(message: Message, prompt: str, client=None, *, research: bool = False, plan: bool = False) -> None:
-    global _search_busy
+async def _answer(message: Message, prompt: str, client=None, *, research: bool = False, plan: bool = False, repo: tuple[str, str] | None = None) -> None:
+    global _search_busy, _github_busy
     if _SHUTTING_DOWN:
         return
     user = getattr(message, "from_user", None)
@@ -797,6 +862,23 @@ async def _answer(message: Message, prompt: str, client=None, *, research: bool 
         if snapshot and snapshot[1]:
             kwargs["history"] = snapshot[1]
         sources = []
+        if repo:
+            if _github_busy or "global" in _GITHUB_COOLDOWN:
+                await _stop_indicator(indicator)
+                indicator = None
+                return await reply_panel(message, rich_card("GitHub", "Repository reading is busy. Please try again shortly.", "⏳"))
+            _github_busy = True
+            _GITHUB_COOLDOWN["global"] = True
+            try:
+                repo_data = await asyncio.wait_for(_fetch_public_repo(*repo), timeout=12)
+            except Exception as exc:
+                logger.warning("GitHub public repository fetch failed (%s)", type(exc).__name__)
+                await _stop_indicator(indicator)
+                indicator = None
+                return await reply_panel(message, rich_card("GitHub", "I couldn't read that public repository. Check the name or try again later.", "⚠️"))
+            finally:
+                _github_busy = False
+            kwargs["tool_context"] = json.dumps(repo_data, ensure_ascii=False)
         if plan:
             # The model can only choose an allowlisted, read-only tool. It
             # cannot supply URLs, code, tool arguments or mutate bot state.
@@ -844,6 +926,8 @@ async def _answer(message: Message, prompt: str, client=None, *, research: bool 
             kwargs["tool_context"] = json.dumps(sources, ensure_ascii=False)
         answer = await _reply_to_api(prompt, **kwargs)
         file_answer = answer
+        if repo:
+            answer += f"\n\nRepository: https://github.com/{repo[0]}/{repo[1]}"
         if sources:
             answer += "\n\nSources:\n" + "\n".join(f"{index}. {item['url']}" for index, item in enumerate(sources, 1))
         await _stop_indicator(indicator)
@@ -1172,6 +1256,15 @@ async def ai_agent_command(client, message: Message) -> None:
             return await reply_panel(message, rich_card("Nyxa features", "Feature status is unavailable right now.", "ℹ️"))
         body = ", ".join(html.escape(name) for name in names) or "No loaded feature plugins reported."
         return await reply_panel(message, rich_card("Nyxa features", "Loaded feature plugins: " + body + "\nUse /help to explore bot commands.", "🔎"))
+    if action == "github" and len(args) > 2:
+        repo = _parse_public_repo(str(args[2]))
+        if not repo:
+            return await reply_panel(message, rich_card("GitHub", "Use <code>/agent github owner/repository</code> with an optional question. Only public GitHub repositories are supported.", "ℹ️"))
+        chat_type = getattr(getattr(message.chat, "type", None), "value", getattr(message.chat, "type", None))
+        if str(chat_type).casefold() not in {"private", "bot_private"} and not await _enabled(message.chat.id):
+            return await reply_panel(message, rich_card("Chatbot", "An admin must turn on <code>/chatbot on</code> first.", "🔒"))
+        prompt = " ".join(str(arg) for arg in args[3:])[:_MAX_PROMPT_CHARS] or "Summarize this repository using only the provided public metadata and README excerpt."
+        return await _answer(message, prompt, client=client, repo=repo)
     if action in {"research", "plan"} and len(args) > 2:
         if action == "research" and not _SEARCH_API_KEY:
             return await reply_panel(message, rich_card("Research unavailable", "The bot owner must configure <code>TAVILY_API_KEY</code> and restart Nyxa.", "⚙️"))
@@ -1180,7 +1273,7 @@ async def ai_agent_command(client, message: Message) -> None:
             return await reply_panel(message, rich_card("Chatbot", "An admin must turn on <code>/chatbot on</code> first.", "🔒"))
         return await _answer(message, " ".join(str(arg) for arg in args[2:])[:300], client=client,
                              research=action == "research", plan=action == "plan")
-    await reply_panel(message, rich_card("AI tools", "<code>/agent plan &lt;task&gt;</code> lets AI choose web research, feature listing or no tool. <code>/agent research &lt;question&gt;</code> searches the web; <code>/agent features</code> lists plugins and <code>/agent status</code> checks configuration. Planning may send your task to Tavily. Search needs owner configuration; requests may consume credits.", "🔎"))
+    await reply_panel(message, rich_card("AI tools", "<code>/agent plan &lt;task&gt;</code> lets AI choose web research, feature listing or no tool. <code>/agent research &lt;question&gt;</code> searches the web; <code>/agent github owner/repo</code> reads a public README; <code>/agent features</code> lists plugins and <code>/agent status</code> checks configuration. Planning may send your task to Tavily. Search needs owner configuration; requests may consume credits.", "🔎"))
 
 
 @Client.on_message(filters.command(["ask", "chat"]) & (filters.group | filters.private))
@@ -1261,7 +1354,7 @@ async def startup(_client=None) -> None:
 
 async def shutdown(_client=None) -> None:
     """Cancel in-flight requests before releasing outbound connections."""
-    global _HTTP, _SEMAPHORE, _SHUTTING_DOWN, _catalog_models, _catalog_listed, _catalog_until, _catalog_is_live, _catalog_lock, _last_good_model, _probe_busy, _selection_loaded, _selected_model, _selection_lock, _search_busy
+    global _HTTP, _SEMAPHORE, _SHUTTING_DOWN, _catalog_models, _catalog_listed, _catalog_until, _catalog_is_live, _catalog_lock, _last_good_model, _probe_busy, _selection_loaded, _selected_model, _selection_lock, _search_busy, _github_busy
     _SHUTTING_DOWN = True
     current = asyncio.current_task()
     requests = [
@@ -1284,7 +1377,9 @@ async def shutdown(_client=None) -> None:
     _GROUP_ENABLED.clear()
     _PROBE_COOLDOWN.clear()
     _SEARCH_COOLDOWN.clear()
+    _GITHUB_COOLDOWN.clear()
     _search_busy = False
+    _github_busy = False
     _API_SESSIONS.clear()
     _selection_loaded, _selected_model, _selection_lock = False, None, None
     _catalog_models, _catalog_listed, _catalog_until, _catalog_is_live, _catalog_lock = (), frozenset(), 0.0, False, None

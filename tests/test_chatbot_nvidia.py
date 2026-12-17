@@ -28,6 +28,16 @@ class NvidiaChatbotTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(m._initial_model('https://integrate.api.nvidia.com/v1/chat/completions', 'old/model'), '')
             self.assertEqual(m._initial_model('https://api.example/v1', 'my/model'), 'my/model')
 
+    async def test_curated_models_include_documented_families_without_availability_claim(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            models = m._merge_nvidia_candidates(('vendor/listed-chat',))
+            for model in ('deepseek-ai/deepseek-v4-pro', 'moonshotai/kimi-k2-thinking',
+                          'qwen/qwen2.5-coder-32b-instruct', 'qwen/qwen3-next-80b-a3b-instruct',
+                          'nvidia/llama-3.3-nemotron-super-49b-v1.5'):
+                self.assertIn(model, models)
+            self.assertEqual(m._catalog_chat_models({'data': [{'id': 'qwen/qwq-32b'}]}), ('qwen/qwq-32b',))
+            self.assertEqual(len(models), len(set(models)))
+
     async def test_catalog_get_cached_and_bounded(self):
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
             calls = []

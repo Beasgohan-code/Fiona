@@ -96,6 +96,14 @@ alone do not provide this. Review generated files before running them.
   chat history) to Tavily. The AI provider receives the question, search results
   and any private history the user enabled. Group research requires `/chatbot on`.
   Results are untrusted and may be inaccurate; Nyxa never fetches the result URLs.
+- `/agent github owner/repo [question]` reads public GitHub repository metadata
+  and up to 4,000 characters of its default README, then sends that excerpt to
+  the AI provider to answer the question. An HTTPS GitHub repository URL also
+  works. Only explicitly requested public repositories are accessed; no GitHub
+  account, token, arbitrary URLs, code files or private repositories are used.
+  GitHub content is untrusted and can contain misleading instructions. The
+  reader is rate-limited, does not follow redirects and may fail due to GitHub
+  API rate limits. Group use requires `/chatbot on`.
 - `/agent features` reads and lists loaded Nyxa feature-plugin names; it doesn't
   expose configuration, user records or execute commands. `/agent status` reports
   whether the AI provider and search are configured, without exposing keys or
@@ -125,8 +133,8 @@ Set `CHATBOT_API_URL=https://integrate.api.nvidia.com/v1/chat/completions` and
 `CHATBOT_API_KEY` in the hosting panel. NVIDIA models are selected automatically;
 `CHATBOT_MODEL` is ignored for NVIDIA but remains available for other providers.
 Nyxa fetches NVIDIA's model catalog, conservatively selects likely text-chat
-models, and includes documented DeepSeek and Kimi choices even if the catalog
-does not list them. Unlisted choices may not be accessible to your account.
+models, and includes documented DeepSeek, Kimi, Qwen, Nemotron and Llama choices
+even if the catalog does not list them. Unlisted choices may not be accessible to your account.
 The combined list is capped at 200 and cached for 15 minutes. If the catalog
 is unavailable it uses cached or built-in candidates. It tries at most three
 models per question, prioritizes listed models over unverified choices in
@@ -140,7 +148,9 @@ The current model is checked on opening or navigation when the five-second
 probe cooldown allows; otherwise tap Check health after the cooldown. A check
 also times out while waiting for request capacity. Each check sends at most one live request and may consume credits. Health is a point-in-time
 result, and a short test may not produce usable text even for a working model.
-The panel distinguishes catalog entries from unlisted, unverified choices.
+The panel distinguishes catalog entries from unlisted, unverified choices. Being
+listed or documented does not mean a model is free, accessible or working for
+your account; check NVIDIA's current terms, quota and pricing.
 
 The owner can use Set default to persist the current model in MongoDB, or Auto
 mode to clear that preference. The selected model is tried first for NVIDIA
