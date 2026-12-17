@@ -28,3 +28,5 @@ commands:
     description: Use read-only AI research and feature tools
   - name: tginfo
     description: Show available Telegram identity information
+  - name: post
+    description: Create and preview a Telegram post in a private wizard

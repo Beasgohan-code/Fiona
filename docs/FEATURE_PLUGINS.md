@@ -56,6 +56,30 @@ The games reuse Fiona's existing word-game logic, karma/game stores, wallet data
 
 Set `CHATBOT_API_URL` in the bot environment to an OpenAI-compatible chat-completions endpoint. `CHATBOT_API_KEY` is optional; `CHATBOT_MODEL` applies to non-NVIDIA providers. The provider URL is configured by the bot operator; no provider is enabled by default in code. While the chatbot plugin is enabled, ordinary private text messages are automatically sent to the configured AI provider (no `/ask` required). Commands and active bot flows take priority; disable the chatbot plugin to stop automatic private AI replies. Group admins must opt in with `/chatbot on`, then can turn it off with `/chatbot off`. The group setting defaults to off and is cached briefly with fail-closed behavior to reduce repeated database reads. `/ask <question>` is explicit; in an opted-in group, Nyxa also answers a reply or mention. Replying to text with `/ask` uses only that one replied-to message as the prompt. Groups never use saved conversation history; private history is off by default and used only when explicitly enabled. Responses are rate-limited; at most 20 answer requests can be active or queued per process, and a model slot waits at most 10 seconds before reporting the queue is busy. Provider bodies are streamed with a 64 KiB cap, and long fallback replies are split to fit Telegram's UTF-16 message limit. Requests use short network timeouts.
 
+### Telegram post composer
+
+Use `/post` in private chat, or say `make a Telegram post`. In groups the bot
+asks you to open a private chat; no draft is created in the group. Reply to each
+prompt to add text (including Telegram's native formatting), an optional photo,
+and buttons. Optional **AI write** sends only your brief to the configured AI
+provider and replaces the draft text with its response; review it before use. One button per line uses `row | label | url/copy | value | color`,
+for example `1 | Updates | url | https://t.me/Nyxa_official | blue`. Rows are
+1–5, up to four buttons per row and twelve total. Colors are `default`, `blue`,
+`green` and `red` where Telegram supports them. Telegram links use `https://t.me/`;
+copy buttons copy the supplied text. Text is limited to 1,024 UTF-16 units to fit
+both photo captions and text posts.
+
+Preview sends a usable draft to your private chat, without publishing it. To
+publish, select a group/channel by username or negative ID; both the requester
+and bot must be admins and both need channel posting rights. A fresh preview
+and confirmation are required and permissions are checked again before sending.
+The bot cannot guarantee delivery if Telegram rejects a post, and a network
+failure can leave delivery uncertain, so check the destination before retrying.
+Drafts expire after 20 minutes and are lost on restart; draft content is not
+sent to the AI provider unless you explicitly include it in an AI write brief. `/post` starts over and Cancel discards the draft. Telegram
+client support affects button colors and copying. No scheduling or media albums
+are included.
+
 ### Telegram identity skill
 
 `/tginfo` looks up the replied-to sender or, without a reply, the requester.

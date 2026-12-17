@@ -25,10 +25,11 @@ from pyrogram.types import InlineKeyboardMarkup, Message
 
 from aoiwaifu import OWNER_ID, db
 from aoiwaifu.unit.rich_ui import edit_panel, premium_button, reply_panel, rich_card, rich_table
-from fiona_shared.replies import fetch_replied_message
+from fiona_shared.replies import fetch_replied_message, same_chat_reply_id
 from fiona_shared.plain_commands import is_plain_command, is_registered_command
 from fiona_shared.ai_formatting import plain_ai_reply, render_ai_markdown, split_telegram_text
 from fiona_shared.telegram_identity import identity_card, parse_identity_target
+from fiona_shared.post_composer import parse_buttons
 
 logger = logging.getLogger(__name__)
 _SETTINGS = db["chatbot_settings"]
@@ -1010,6 +1011,278 @@ async def telegram_identity_command(client, message: Message) -> None:
     await _show_telegram_identity(client, message, str(args[1]) if len(args) == 2 else None)
 
 
+# Drafts are private, process-local and expire after 20 minutes. Neither text
+# nor images are sent to an AI provider, and only an explicit confirmation
+# sends a post outside the requester's DM.
+_POSTS: TTLCache[str, dict] = TTLCache(maxsize=500, ttl=1200)
+_POST_OPEN = re.compile(r"(?i)^\s*(?:please\s+)?(?:make|create|compose) (?:a )?telegram post\s*$")
+
+
+def _post_controls(token):
+    def btn(text, action, style="PRIMARY"):
+        return premium_button(text, style=style, callback_data=f"post:{token}:{action}")
+    return InlineKeyboardMarkup([
+        [btn("Edit text", "text"), btn("AI write", "ai"), btn("Image", "image")],
+        [btn("Buttons", "buttons")],
+        [btn("Preview", "preview", "SUCCESS"), btn("Destination", "target")],
+        [btn("Publish", "publish", "SUCCESS"), btn("Cancel", "cancel", "DANGER")],
+    ])
+
+
+def _post_keyboard(rows):
+    from pyrogram.types import InlineKeyboardButton, CopyTextButton
+    from pyrogram.enums import ButtonStyle
+    styles = {"blue": ButtonStyle.PRIMARY, "green": ButtonStyle.SUCCESS, "red": ButtonStyle.DANGER}
+    result = []
+    for row in rows:
+        built = []
+        for label, kind, value, color in row:
+            options = {"url": value} if kind == "url" else {"copy_text": CopyTextButton(text=value)}
+            if color in styles:
+                options["style"] = styles[color]
+            built.append(InlineKeyboardButton(text=label, **options))
+        result.append(built)
+    return InlineKeyboardMarkup(result) if result else None
+
+
+def _post_session_for_reply(message):
+    reply = same_chat_reply_id(message)
+    user_id = getattr(getattr(message, "from_user", None), "id", None)
+    chat_id = getattr(getattr(message, "chat", None), "id", None)
+    for token, session in list(_POSTS.items()):
+        if reply and session.get("prompt") == reply and session["user"] == user_id and session["chat"] == chat_id and session.get("step"):
+            return token, session
+    return None, None
+
+
+async def _post_prompt(message, token, session, step):
+    from pyrogram.types import ForceReply
+    instructions = {
+        "text": "Reply with the post text (plain text, up to 1024 characters).",
+        "ai": "Reply with a brief for the AI to write a post. Your brief is sent to the configured AI provider; review the result before publishing.",
+        "image": "Reply with a Telegram photo, or type <code>remove</code> to remove the image.",
+        "buttons": "Reply with one button per line: <code>row | label | url/copy | value | color</code>\nExample: <code>1 | Open | url | https://t.me/Nyxa_official | blue</code>\nColors: default, blue, green, red. Use <code>none</code> to clear buttons.",
+        "target": "Reply with the @username or numeric ID of a group/channel where you and the bot are admins. Publishing always requires a separate confirmation.",
+    }
+    # ForceReply is a native keyboard, not a Rich Message inline keyboard.
+    prompt = await message.reply_text("<b>✍️ Post composer</b>\n" + instructions[step], parse_mode="html", reply_markup=ForceReply(selective=True), quote=True)
+    prompt_id = getattr(prompt, "id", None)
+    if not prompt_id:
+        raise RuntimeError("Post prompt has no message ID")
+    session["prompt"], session["step"] = prompt_id, step
+
+
+async def _start_post(message):
+    user = getattr(message, "from_user", None)
+    chat = getattr(message, "chat", None)
+    kind = str(getattr(getattr(chat, "type", None), "value", getattr(chat, "type", ""))).casefold()
+    if not user or getattr(user, "is_bot", False):
+        return
+    if kind != "private":
+        return await reply_panel(message, rich_card("Post composer", "Open a private chat with me and send /post to create a post.", "✍️"))
+    for key, item in list(_POSTS.items()):
+        if item["user"] == user.id:
+            if item.get("busy"):
+                return await reply_panel(message, rich_card("Post composer", "Your draft is being processed. Please wait.", "⏳"))
+            _POSTS.pop(key, None)
+    token = secrets.token_hex(6)
+    session = {"user": user.id, "chat": chat.id, "text": "", "entities": None, "photo": None, "buttons": [], "target": None, "step": None, "busy": False}
+    _POSTS[token] = session
+    await reply_panel(message, rich_card("Post composer", "Your private draft is ready. Add text, an optional image and buttons. Preview sends a draft here; choose a destination and confirm before publishing.", "✍️"), reply_markup=_post_controls(token))
+    await _post_prompt(message, token, session, "text")
+
+
+@Client.on_message(filters.command("post") & (filters.group | filters.private))
+async def post_command(client, message):
+    await _start_post(message)
+
+
+async def _post_input_filter(_filter, _client, message):
+    text = str(getattr(message, "text", "") or "").strip()
+    return not text.startswith("/") and _post_session_for_reply(message)[1] is not None
+
+
+@Client.on_message(filters.private & filters.create(_post_input_filter))
+async def post_input(client, message):
+    token, session = _post_session_for_reply(message)
+    if not session or session.get("busy"):
+        return
+    session["busy"] = True
+    session["confirm"] = None
+    step = session["step"]
+    text = str(getattr(message, "text", "") or "").strip()
+    try:
+        if step == "text":
+            if not text or len(str(getattr(message, "text", "") or "").encode("utf-16-le")) // 2 > 1024:
+                raise ValueError("Please provide 1–1024 UTF-16 units of text.")
+            # Keep Telegram's native formatting entities and their offsets.
+            # Do not strip text when retaining entities.
+            raw_text = str(getattr(message, "text", "") or "")
+            session["text"] = raw_text
+            session["entities"] = getattr(message, "entities", None)
+        elif step == "ai":
+            if not text or len(text) > 1000:
+                raise ValueError("Provide a brief of 1–1000 characters.")
+            key = (session["chat"], session["user"])
+            if key in _BUSY or key in _COOLDOWNS or len(_BUSY) >= _MAX_PENDING_ANSWERS:
+                raise ValueError("AI is busy or cooling down; please try again shortly.")
+            _BUSY.add(key)
+            _COOLDOWNS[key] = True
+            try:
+                answer = await _reply_to_api("Write a ready-to-post Telegram message from this brief. Return only the post, as plain text, at most 1000 characters. Do not claim to publish it. Brief: " + text)
+            finally:
+                _BUSY.discard(key)
+            answer = str(answer or "").strip()
+            if not answer:
+                raise ValueError("The AI returned an empty post. Try another brief.")
+            if len(answer.encode("utf-16-le")) // 2 > 1024:
+                raise ValueError("The AI response was too long; try asking for a shorter post.")
+            session["text"] = answer
+            session["entities"] = None
+        elif step == "image":
+            photo = getattr(message, "photo", None)
+            if photo and getattr(photo, "file_id", None):
+                session["photo"] = photo.file_id
+            elif text.casefold() == "remove":
+                session["photo"] = None
+            else:
+                raise ValueError("Send a photo, or type remove.")
+        elif step == "buttons":
+            session["buttons"] = parse_buttons(text)
+        elif step == "target":
+            parsed = parse_identity_target(text)
+            if not (isinstance(parsed, int) and parsed < 0 or isinstance(parsed, str) and parsed.startswith("@")):
+                raise ValueError("Use a group/channel @username or negative numeric ID.")
+            destination = await asyncio.wait_for(client.get_chat(parsed), timeout=8)
+            dest_id = getattr(destination, "id", None)
+            dest_type = str(getattr(getattr(destination, "type", None), "value", getattr(destination, "type", ""))).casefold()
+            if not isinstance(dest_id, int) or dest_id >= 0 or dest_type not in {"channel", "group", "supergroup"}:
+                raise ValueError("That is not an accessible group or channel.")
+            await _post_authorize(client, dest_id, session["user"], dest_type)
+            session["target"] = (dest_id, dest_type, str(getattr(destination, "title", "") or dest_id)[:120])
+        session["prompt"] = None
+        session["step"] = None
+        await reply_panel(message, rich_card("Post composer", "Saved. Preview the draft or use the controls to make more changes.", "✅"), reply_markup=_post_controls(token))
+    except Exception as exc:
+        detail = str(exc) if isinstance(exc, ValueError) else "Could not verify or save that. Check access and try again."
+        await reply_panel(message, rich_card("Post composer", html.escape(detail), "⚠️"))
+        await _post_prompt(message, token, session, step)
+    finally:
+        session["busy"] = False
+
+
+async def _post_authorize(client, chat_id, user_id, kind):
+    # No owner bypass: an admin of the destination must be making the request.
+    for member_id in (user_id, "me"):
+        member = await asyncio.wait_for(client.get_chat_member(chat_id, member_id), timeout=8)
+        status = str(getattr(getattr(member, "status", None), "value", getattr(member, "status", ""))).casefold()
+        if status not in {"owner", "creator", "administrator"}:
+            raise ValueError("You and the bot must both be admins of the destination.")
+        privileges = getattr(member, "privileges", None)
+        if kind == "channel" and status == "administrator" and getattr(privileges, "can_post_messages", None) is not True:
+            raise ValueError("Both you and the bot need permission to post in that channel.")
+
+
+async def _deliver_post(client, chat_id, session):
+    from pyrogram.enums import ParseMode
+    markup = _post_keyboard(session["buttons"])
+    kwargs = {"reply_markup": markup, "parse_mode": ParseMode.DISABLED}
+    if session["photo"]:
+        return await client.send_photo(chat_id, photo=session["photo"], caption=session["text"], caption_entities=session.get("entities"), **kwargs)
+    return await client.send_message(chat_id, text=session["text"], entities=session.get("entities"), **kwargs)
+
+
+@Client.on_callback_query(filters.regex(r"^post:([0-9a-f]{12}):(text|ai|image|buttons|target|preview|publish|cancel)$"))
+async def post_callback(client, query):
+    parts = str(getattr(query, "data", "")).split(":")
+    if len(parts) != 3:
+        return await query.answer("Invalid control.", show_alert=True)
+    _, token, action = parts
+    session = _POSTS.get(token)
+    actor = getattr(getattr(query, "from_user", None), "id", None)
+    chat_id = getattr(getattr(getattr(query, "message", None), "chat", None), "id", None)
+    if not session or actor != session["user"] or chat_id != session["chat"]:
+        return await query.answer("This draft expired or belongs to someone else.", show_alert=True)
+    if session["busy"]:
+        return await query.answer("Please wait.", show_alert=True)
+    session["busy"] = True
+    try:
+        await query.answer()
+    finally:
+        session["busy"] = False
+    if action == "cancel":
+        _POSTS.pop(token, None)
+        return await reply_panel(query.message, rich_card("Post composer", "Draft discarded.", "🗑️"))
+    if action in {"text", "ai", "image", "buttons", "target"}:
+        session["confirm"] = None
+        session["busy"] = True
+        try:
+            return await _post_prompt(query.message, token, session, action)
+        finally:
+            session["busy"] = False
+    if not session["text"]:
+        return await reply_panel(query.message, rich_card("Post composer", "Add text before previewing or publishing.", "ℹ️"), reply_markup=_post_controls(token))
+    if session.get("step"):
+        return await reply_panel(query.message, rich_card("Post composer", "Finish the current reply first.", "ℹ️"))
+    if action == "preview":
+        session["busy"] = True
+        try:
+            await _deliver_post(client, session["chat"], session)
+            return await reply_panel(query.message, rich_card("Post composer", "Preview sent above. Nothing was published; you may keep it as a draft.", "👀"), reply_markup=_post_controls(token))
+        except Exception:
+            return await reply_panel(query.message, rich_card("Post composer", "Preview failed. Check the photo and button settings, then try again.", "⚠️"), reply_markup=_post_controls(token))
+        finally:
+            session["busy"] = False
+    if not session["target"]:
+        return await reply_panel(query.message, rich_card("Post composer", "Choose and verify a destination first.", "ℹ️"), reply_markup=_post_controls(token))
+    if action == "publish":
+        session["busy"] = True
+        # Fresh nonce invalidates previous confirmation buttons on every review.
+        nonce = secrets.token_hex(6)
+        session["confirm"] = nonce
+        # Reuse a separate token tied to the current draft revision.
+        session["confirm_message"] = None
+        target = html.escape(session["target"][2])
+        # Require an actual preview immediately before confirmation.
+        try:
+            await _deliver_post(client, session["chat"], session)
+            confirmation = await reply_panel(query.message, rich_card("Confirm publish", f"Send the preview above to <b>{target}</b> (<code>{session['target'][0]}</code>)?", "⚠️"), reply_markup=InlineKeyboardMarkup([[premium_button("Confirm publish", style="DANGER", callback_data=f"postconfirm:{token}:{nonce}"), premium_button("Cancel", style="PRIMARY", callback_data=f"post:{token}:cancel")]]))
+            session["confirm_message"] = getattr(confirmation, "id", None)
+        except Exception:
+            session["confirm"] = None
+            return await reply_panel(query.message, rich_card("Post composer", "Preview failed; nothing was published.", "⚠️"), reply_markup=_post_controls(token))
+        finally:
+            session["busy"] = False
+        return
+
+
+@Client.on_callback_query(filters.regex(r"^postconfirm:([0-9a-f]{12}):([0-9a-f]{12})$"))
+async def post_confirm(client, query):
+    parts = str(getattr(query, "data", "")).split(":")
+    if len(parts) != 3:
+        return await query.answer("Invalid confirmation.", show_alert=True)
+    _, token, nonce = parts
+    session = _POSTS.get(token)
+    actor = getattr(getattr(query, "from_user", None), "id", None)
+    msg = getattr(query, "message", None)
+    if (not session or actor != session["user"] or getattr(getattr(msg, "chat", None), "id", None) != session["chat"]
+            or session.get("confirm") != nonce or session.get("confirm_message") != getattr(msg, "id", None)
+            or session.get("busy") or session.get("step") or not session.get("target")):
+        return await query.answer("This confirmation expired or the draft changed.", show_alert=True)
+    session["busy"] = True
+    session["confirm"] = None
+    await query.answer()
+    try:
+        target, kind, _ = session["target"]
+        await _post_authorize(client, target, actor, kind)
+        await _deliver_post(client, target, session)
+    except Exception:
+        session["busy"] = False
+        return await reply_panel(msg, rich_card("Post composer", "Publishing failed or access changed. No automatic retry was made; check the destination before trying again.", "⚠️"), reply_markup=_post_controls(token))
+    _POSTS.pop(token, None)
+    await reply_panel(msg, rich_card("Post composer", "Post sent to the selected destination.", "✅"))
+
+
 async def _answer(message: Message, prompt: str, client=None, *, research: bool = False, plan: bool = False, repo: tuple[str, ...] | None = None) -> None:
     global _search_busy, _github_busy
     if _SHUTTING_DOWN:
@@ -1018,6 +1291,8 @@ async def _answer(message: Message, prompt: str, client=None, *, research: bool 
     chat = getattr(message, "chat", None)
     if user is None or chat is None:
         return
+    if not (research or plan or repo) and _POST_OPEN.fullmatch(str(prompt or "")):
+        return await _start_post(message)
     identity_match = _IDENTITY_REQUEST.fullmatch(str(prompt or "")) if not (research or plan or repo) else None
     if identity_match:
         return await _show_telegram_identity(client or getattr(message, "_client", None), message, identity_match.group(1))
@@ -1507,6 +1782,8 @@ async def _is_private_chat_text(_filter, _client, message) -> bool:
     chat_type = getattr(getattr(chat, "type", None), "value", getattr(chat, "type", None))
     if not user or getattr(user, "is_bot", False) or str(chat_type).casefold() not in {"private", "bot_private"}:
         return False
+    if _post_session_for_reply(message)[1] is not None:
+        return False
     text = str(getattr(message, "text", "") or "").strip()
     if not text or text.startswith("/"):
         return False
@@ -1586,6 +1863,7 @@ async def shutdown(_client=None) -> None:
     _COOLDOWNS.clear()
     _GROUP_ENABLED.clear()
     _IDENTITY_COOLDOWN.clear()
+    _POSTS.clear()
     _PROBE_COOLDOWN.clear()
     _SEARCH_COOLDOWN.clear()
     _GITHUB_COOLDOWN.clear()
