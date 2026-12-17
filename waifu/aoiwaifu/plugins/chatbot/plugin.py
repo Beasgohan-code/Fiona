@@ -658,8 +658,21 @@ def _parse_public_repo(value: str) -> tuple[str, str] | None:
     return owner, repo
 
 
-async def _fetch_public_repo(owner: str, repo: str) -> dict:
-    """Fetch only public metadata and the default README from fixed GitHub URLs."""
+def _valid_github_file_path(path: str) -> bool:
+    """Restrict to an explicit relative text path; no URLs or traversal."""
+    if not isinstance(path, str) or not 1 <= len(path) <= 200:
+        return False
+    parts = path.split("/")
+    return len(parts) <= 10 and all(
+        part not in {".", ".."} and re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}", part)
+        for part in parts
+    )
+
+
+async def _fetch_public_repo(owner: str, repo: str, file_path: str | None = None) -> dict:
+    """Fetch public metadata and one explicit text file from fixed GitHub URLs."""
+    if file_path is not None and not _valid_github_file_path(file_path):
+        raise ValueError("Invalid file path")
     if _parse_public_repo(f"{owner}/{repo}") != (owner, repo):
         raise ValueError("Invalid repository")
     async with httpx.AsyncClient(timeout=httpx.Timeout(8, connect=4), follow_redirects=False,
@@ -679,17 +692,28 @@ async def _fetch_public_repo(owner: str, repo: str) -> dict:
         metadata = await read_json("")
         if not isinstance(metadata, dict) or metadata.get("private") is not False:
             raise ValueError("Repository not confirmed public")
-        readme = await read_json("/readme")
+        item = await read_json("/contents/" + file_path if file_path else "/readme")
+        if file_path and (not isinstance(item, dict) or item.get("type") != "file" or item.get("target") is not None):
+            raise ValueError("Requested file unavailable or not a regular file")
         content = ""
-        if isinstance(readme, dict) and readme.get("encoding") == "base64" and isinstance(readme.get("content"), str):
+        if isinstance(item, dict) and item.get("encoding") == "base64" and isinstance(item.get("content"), str):
             try:
-                content = base64.b64decode(readme["content"], validate=False).decode("utf-8", errors="replace")[:4000]
-            except (ValueError, binascii.Error):
+                decoded = base64.b64decode(item["content"], validate=False)
+                if b"\0" in decoded:
+                    raise ValueError("Binary file")
+                content = decoded.decode("utf-8", errors="strict")
+            except (ValueError, binascii.Error, UnicodeError) as exc:
+                if file_path:
+                    raise ValueError("File is not UTF-8 text") from exc
                 content = ""
+        elif file_path:
+            raise ValueError("File content unavailable")
         return {"repository": f"{owner}/{repo}", "url": f"https://github.com/{owner}/{repo}",
                 "description": str(metadata.get("description") or "")[:500],
                 "language": str(metadata.get("language") or "")[:80],
-                "readme_excerpt": content}
+                "file_path": file_path or "default README",
+                "excerpt": content[:4000], "excerpt_truncated": len(content) > 4000}
+
 
 
 def _loaded_feature_names() -> list[str]:
@@ -820,7 +844,7 @@ async def _send_ai_reply(message: Message, answer: str, client=None) -> None:
                                  disable_web_page_preview=True)
 
 
-async def _answer(message: Message, prompt: str, client=None, *, research: bool = False, plan: bool = False, repo: tuple[str, str] | None = None) -> None:
+async def _answer(message: Message, prompt: str, client=None, *, research: bool = False, plan: bool = False, repo: tuple[str, ...] | None = None) -> None:
     global _search_busy, _github_busy
     if _SHUTTING_DOWN:
         return
@@ -928,6 +952,8 @@ async def _answer(message: Message, prompt: str, client=None, *, research: bool 
         file_answer = answer
         if repo:
             answer += f"\n\nRepository: https://github.com/{repo[0]}/{repo[1]}"
+            if len(repo) > 2:
+                answer += f"\nFile: {repo[2]} (default branch; excerpt only)"
         if sources:
             answer += "\n\nSources:\n" + "\n".join(f"{index}. {item['url']}" for index, item in enumerate(sources, 1))
         await _stop_indicator(indicator)
@@ -1263,7 +1289,13 @@ async def ai_agent_command(client, message: Message) -> None:
         chat_type = getattr(getattr(message.chat, "type", None), "value", getattr(message.chat, "type", None))
         if str(chat_type).casefold() not in {"private", "bot_private"} and not await _enabled(message.chat.id):
             return await reply_panel(message, rich_card("Chatbot", "An admin must turn on <code>/chatbot on</code> first.", "🔒"))
-        prompt = " ".join(str(arg) for arg in args[3:])[:_MAX_PROMPT_CHARS] or "Summarize this repository using only the provided public metadata and README excerpt."
+        remaining = list(args[3:])
+        if remaining and str(remaining[0]).casefold().startswith("file:"):
+            file_path = str(remaining.pop(0))[5:]
+            if not _valid_github_file_path(file_path):
+                return await reply_panel(message, rich_card("GitHub", "Use a relative file path such as <code>file:src/main.py</code>; URLs and parent paths aren't allowed.", "ℹ️"))
+            repo = (*repo, file_path)
+        prompt = " ".join(str(arg) for arg in remaining)[:_MAX_PROMPT_CHARS] or "Summarize this repository using only the provided public metadata and file excerpt."
         return await _answer(message, prompt, client=client, repo=repo)
     if action in {"research", "plan"} and len(args) > 2:
         if action == "research" and not _SEARCH_API_KEY:
@@ -1273,7 +1305,7 @@ async def ai_agent_command(client, message: Message) -> None:
             return await reply_panel(message, rich_card("Chatbot", "An admin must turn on <code>/chatbot on</code> first.", "🔒"))
         return await _answer(message, " ".join(str(arg) for arg in args[2:])[:300], client=client,
                              research=action == "research", plan=action == "plan")
-    await reply_panel(message, rich_card("AI tools", "<code>/agent plan &lt;task&gt;</code> lets AI choose web research, feature listing or no tool. <code>/agent research &lt;question&gt;</code> searches the web; <code>/agent github owner/repo</code> reads a public README; <code>/agent features</code> lists plugins and <code>/agent status</code> checks configuration. Planning may send your task to Tavily. Search needs owner configuration; requests may consume credits.", "🔎"))
+    await reply_panel(message, rich_card("AI tools", "<code>/agent plan &lt;task&gt;</code> lets AI choose web research, feature listing or no tool. <code>/agent research &lt;question&gt;</code> searches the web; <code>/agent github owner/repo file:src/main.py</code> reads a public file; <code>/agent features</code> lists plugins and <code>/agent status</code> checks configuration. Planning may send your task to Tavily. Search needs owner configuration; requests may consume credits.", "🔎"))
 
 
 @Client.on_message(filters.command(["ask", "chat"]) & (filters.group | filters.private))

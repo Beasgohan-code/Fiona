@@ -100,7 +100,11 @@ alone do not provide this. Review generated files before running them.
   and up to 4,000 characters of its default README, then sends that excerpt to
   the AI provider to answer the question. An HTTPS GitHub repository URL also
   works. Only explicitly requested public repositories are accessed; no GitHub
-  account, token, arbitrary URLs, code files or private repositories are used.
+  account, token, arbitrary URLs or private repositories are used. To inspect one
+  public UTF-8 text file on the default branch, use `/agent github owner/repo
+  file:src/main.py [question]`. The path must be relative and contain no spaces
+  or parent components; binary files, directories and symlinks are rejected.
+  Only the first 4,000 characters are provided to the AI, not the full repository.
   GitHub content is untrusted and can contain misleading instructions. The
   reader is rate-limited, does not follow redirects and may fail due to GitHub
   API rate limits. Group use requires `/chatbot on`.
