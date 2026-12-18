@@ -25,6 +25,8 @@ commands:
     description: Ask a one-shot question (group opt-in required)
   - name: chat
     description: Alias for /ask
+  - name: secretary
+    description: Opt in to clearly labeled AI secretary replies
   - name: aimemory
     description: Control optional private AI conversation memory
   - name: agent

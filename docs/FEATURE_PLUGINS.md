@@ -358,3 +358,24 @@ Photo changes still require an explicit request. No replies, group history,
 model-generated code or arbitrary commands are executed. AI interpretation
 may fail or consume additional provider requests; ordinary conversation can
 also pass through the interpreter when automation is on.
+
+
+### Opt-in AI secretary
+
+Each user can send `/secretary on`, `/secretary off`, or `/secretary status` to
+Nyxa in a private chat. Off is the default. While on, Nyxa may reply when a
+person mentions the user in text or directly replies in text to the user's message in a group
+with `/chatbot on`; it must be able to see the message and verify the target is
+still a group member. In Nyxa's private chat, another user can explicitly send
+`/secretary ask @username <message>` (a numeric user ID also works). Nyxa
+answers there only if the target has opted in. Telegram privacy settings or
+username resolution can prevent a response.
+
+Responses are automatic and visibly marked as Nyxa's AI secretary, not as the
+user's own message. Nyxa does not log in as the user, read their personal inbox,
+use their conversation history, or relay the sender's message to them. The
+incoming message is sent to the configured AI provider; model output can be
+wrong and should not be treated as the user's statement. Cooldowns limit spam.
+Turning secretary mode off invalidates in-flight responses, including if it is
+turned back on before those responses finish. Group admins can disable group
+responses with `/chatbot off`.
