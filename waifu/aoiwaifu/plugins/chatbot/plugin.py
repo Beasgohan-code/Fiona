@@ -1017,33 +1017,44 @@ async def _show_telegram_identity(client, message: Message, target: str | None =
     identity_user = None
     photo_count = None
     if category in {"private", "bot", "bot_private"}:
-        # Chat does not expose all user fields in cbgram. These optional calls
-        # must never stop the full-chat bio or the rest of the card working.
-        try:
-            identity_user = await asyncio.wait_for(client.get_users(target_id), timeout=5)
-        except Exception as exc:
-            logger.debug("Identity user details unavailable (%s)", type(exc).__name__)
-        try:
-            photo_count = await asyncio.wait_for(client.get_chat_photos_count(target_id), timeout=5)
-        except Exception as exc:
-            logger.debug("Identity photo count unavailable (%s)", type(exc).__name__)
+        async def optional_details(method):
+            try:
+                return await asyncio.wait_for(getattr(client, method)(target_id), timeout=5)
+            except Exception as exc:
+                logger.debug("Identity %s unavailable (%s)", method, type(exc).__name__)
+                return None
+        identity_user, photo_count = await asyncio.gather(
+            optional_details("get_users"), optional_details("get_chat_photos_count"))
     body = identity_card(result, rich_card, rich_table, user=identity_user, photo_count=photo_count)
 
-    # ChatPhoto file IDs are download-only. Upload the in-memory bytes instead
-    # of passing the ID to send_photo; keep the full rich card as a separate
-    # message so captions never truncate bios or flatten rich tables.
-    photo = getattr(result, "photo", None) or getattr(identity_user, "photo", None)
-    file_id = getattr(photo, "big_file_id", None) or getattr(photo, "small_file_id", None)
-    if isinstance(file_id, str) and file_id:
+    # ChatPhoto IDs can only be downloaded, not reused as send_photo IDs.
+    # Try both thumbnail sizes and the separately returned user photo; an
+    # inaccessible large thumbnail should not stop the card or small portrait.
+    photos = (getattr(result, "photo", None), getattr(identity_user, "photo", None),
+              getattr(result, "public_photo", None))
+    file_ids = []
+    for photo in photos:
+        for name in ("big_file_id", "small_file_id"):
+            file_id = getattr(photo, name, None)
+            if isinstance(file_id, str) and file_id and file_id not in file_ids:
+                file_ids.append(file_id)
+    for file_id in file_ids[:3]:
         try:
             downloaded = await asyncio.wait_for(client.download_media(file_id, in_memory=True), timeout=8)
             data = downloaded.getvalue() if hasattr(downloaded, "getvalue") else downloaded
-            if isinstance(data, bytes) and 0 < len(data) <= 5 * 1024 * 1024:
-                image = io.BytesIO(data)
-                image.name = "profile.jpg"
-                await asyncio.wait_for(message.reply_photo(photo=image, quote=True), timeout=8)
+            if not isinstance(data, bytes) or not 0 < len(data) <= 5 * 1024 * 1024:
+                continue
         except Exception as exc:
-            logger.debug("Identity photo unavailable (%s)", type(exc).__name__)
+            logger.debug("Identity photo download unavailable (%s)", type(exc).__name__)
+            continue
+        try:
+            image = io.BytesIO(data)
+            image.name = "profile.jpg"
+            await asyncio.wait_for(message.reply_photo(photo=image, quote=True), timeout=8)
+        except Exception as exc:
+            # The send may have succeeded before a timeout; don't retry it.
+            logger.debug("Identity photo send unavailable (%s)", type(exc).__name__)
+        break
     await reply_panel(message, body)
 
 
@@ -1059,7 +1070,7 @@ async def telegram_identity_command(client, message: Message) -> None:
 # nor images are sent to an AI provider, and only an explicit confirmation
 # sends a post outside the requester's DM.
 _POSTS: TTLCache[str, dict] = TTLCache(maxsize=500, ttl=1200)
-_POST_OPEN = re.compile(r"(?i)^\s*(?:please\s+)?(?:make|create|compose) (?:a )?telegram post\s*$")
+_POST_OPEN = re.compile(r"(?i)^\s*(?:please\s+)?(?:make|create|compose|draft) (?:a )?(?:telegram post|post for telegram)[.!]?\s*$")
 
 
 def _post_controls(token):
@@ -1067,7 +1078,7 @@ def _post_controls(token):
         return premium_button(text, style=style, callback_data=f"post:{token}:{action}")
     return InlineKeyboardMarkup([
         [btn("Edit text", "text"), btn("AI write", "ai"), btn("Image", "image")],
-        [btn("Buttons", "buttons")],
+        [btn("Buttons", "buttons"), btn("Draft status", "status"), btn("Back", "back")],
         [btn("Preview", "preview", "SUCCESS"), btn("Destination", "target")],
         [btn("Publish", "publish", "SUCCESS"), btn("Cancel", "cancel", "DANGER")],
     ])
@@ -1102,14 +1113,14 @@ def _post_session_for_reply(message):
 async def _post_prompt(message, token, session, step):
     from pyrogram.types import ForceReply
     instructions = {
-        "text": "Reply with the post text (plain text, up to 1024 characters).",
+        "text": "Reply with the post text. Telegram formatting is kept. Limit: 4,000 UTF-16 units for text posts, 1,024 for photo captions.",
         "ai": "Reply with a brief for the AI to write a post. Your brief is sent to the configured AI provider; review the result before publishing.",
         "image": "Reply with a Telegram photo, or type <code>remove</code> to remove the image.",
         "buttons": "Reply with one button per line: <code>row | label | url/copy | value | color</code>\nExample: <code>1 | Open | url | https://t.me/Nyxa_official | blue</code>\nColors: default, blue, green, red. Use <code>none</code> to clear buttons.",
         "target": "Reply with the @username or numeric ID of a group/channel where you and the bot are admins. Publishing always requires a separate confirmation.",
     }
     # ForceReply is a native keyboard, not a Rich Message inline keyboard.
-    prompt = await message.reply_text("<b>✍️ Post composer</b>\n" + instructions[step], parse_mode="html", reply_markup=ForceReply(selective=True), quote=True)
+    prompt = await message.reply_text("<b>✍️ Post composer</b>\n" + instructions[step], parse_mode="html", reply_markup=ForceReply(selective=False), quote=True)
     prompt_id = getattr(prompt, "id", None)
     if not prompt_id:
         raise RuntimeError("Post prompt has no message ID")
@@ -1157,8 +1168,9 @@ async def post_input(client, message):
     text = str(getattr(message, "text", "") or "").strip()
     try:
         if step == "text":
-            if not text or len(str(getattr(message, "text", "") or "").encode("utf-16-le")) // 2 > 1024:
-                raise ValueError("Please provide 1–1024 UTF-16 units of text.")
+            limit = 1024 if session["photo"] else 4000
+            if not text or len(str(getattr(message, "text", "") or "").encode("utf-16-le")) // 2 > limit:
+                raise ValueError(f"Please provide 1–{limit:,} UTF-16 units for this {'photo caption' if session['photo'] else 'text post'}.")
             # Keep Telegram's native formatting entities and their offsets.
             # Do not strip text when retaining entities.
             raw_text = str(getattr(message, "text", "") or "")
@@ -1179,13 +1191,16 @@ async def post_input(client, message):
             answer = str(answer or "").strip()
             if not answer:
                 raise ValueError("The AI returned an empty post. Try another brief.")
-            if len(answer.encode("utf-16-le")) // 2 > 1024:
-                raise ValueError("The AI response was too long; try asking for a shorter post.")
+            limit = 1024 if session["photo"] else 4000
+            if len(answer.encode("utf-16-le")) // 2 > limit:
+                raise ValueError("The AI response was too long for this post; try asking for a shorter one.")
             session["text"] = answer
             session["entities"] = None
         elif step == "image":
             photo = getattr(message, "photo", None)
             if photo and getattr(photo, "file_id", None):
+                if len(session["text"].encode("utf-16-le")) // 2 > 1024:
+                    raise ValueError("Photo captions are limited to 1,024 UTF-16 units. Shorten the text before adding a photo.")
                 session["photo"] = photo.file_id
             elif text.casefold() == "remove":
                 session["photo"] = None
@@ -1236,7 +1251,7 @@ async def _deliver_post(client, chat_id, session):
     return await client.send_message(chat_id, text=session["text"], entities=session.get("entities"), **kwargs)
 
 
-@Client.on_callback_query(filters.regex(r"^post:([0-9a-f]{12}):(text|ai|image|buttons|target|preview|publish|cancel)$"))
+@Client.on_callback_query(filters.regex(r"^post:([0-9a-f]{12}):(text|ai|image|buttons|target|status|back|preview|publish|cancel)$"))
 async def post_callback(client, query):
     parts = str(getattr(query, "data", "")).split(":")
     if len(parts) != 3:
@@ -1257,6 +1272,24 @@ async def post_callback(client, query):
     if action == "cancel":
         _POSTS.pop(token, None)
         return await reply_panel(query.message, rich_card("Post composer", "Draft discarded.", "🗑️"))
+    if action == "back":
+        session["confirm"] = None
+        session["step"] = None
+        session["prompt"] = None
+        return await reply_panel(query.message, rich_card("Post composer", "Current prompt closed; your draft is unchanged.", "↩️"), reply_markup=_post_controls(token))
+    if action == "status":
+        target = session.get("target")
+        destination = f"{html.escape(target[2])} (<code>{target[0]}</code>)" if target else "Not selected"
+        rows = session.get("buttons") or []
+        labels = [f"{row_index}. {html.escape(str(label)[:64])} · {html.escape(kind)} · {html.escape(color)}"
+                  for row_index, row in enumerate(rows, 1) for label, kind, _value, color in row]
+        detail = "\n".join(labels) if labels else "None"
+        units = len(session["text"].encode("utf-16-le")) // 2
+        info = (f"<b>Text:</b> {units:,} / {1024 if session['photo'] else 4000:,} UTF-16 units\n"
+                f"<b>Photo:</b> {'Added' if session['photo'] else 'None'}\n"
+                f"<b>Destination:</b> {destination}\n<b>Buttons:</b> {sum(map(len, rows))}\n{detail}"
+                "\n\nUse Preview to see the actual post and buttons.")
+        return await reply_panel(query.message, rich_card("Draft status", info, "📝"), reply_markup=_post_controls(token))
     if action in {"text", "ai", "image", "buttons", "target"}:
         session["confirm"] = None
         session["busy"] = True

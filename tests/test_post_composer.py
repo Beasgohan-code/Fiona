@@ -78,6 +78,59 @@ class WizardTests(unittest.IsolatedAsyncioTestCase):
             msg.text = '/help'
             self.assertFalse(await m._post_input_filter(None, None, msg))
 
+    async def test_text_only_allows_4000_and_preserves_entities(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            _, session = self.make_session(m)
+            session.update(step='text', prompt=500, photo=None)
+            msg = _FakeMessage(command=['unused'], user_id=7, chat_id=7, chat_type='private', reply_id=500)
+            msg.text = 'a' * 3998 + '😀'
+            msg.entities = [object()]
+            await m.post_input(types.SimpleNamespace(), msg)
+            self.assertEqual(session['text'], msg.text)
+            self.assertEqual(session['entities'], msg.entities)
+            self.assertIsNone(session['step'])
+
+    async def test_photo_cannot_be_added_to_overlong_text(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            _, session = self.make_session(m)
+            session.update(step='image', prompt=500, text='😀' * 513, photo=None)
+            msg = _FakeMessage(command=[], user_id=7, chat_id=7, chat_type='private', reply_id=500)
+            msg.photo = types.SimpleNamespace(file_id='photo')
+            m._post_prompt = AsyncMock()
+            await m.post_input(types.SimpleNamespace(), msg)
+            self.assertIsNone(session['photo'])
+            self.assertIn('1,024', msg.replies[-1][0])
+            m._post_prompt.assert_awaited_once()
+
+    async def test_status_escapes_names_and_back_invalidates_prompt(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            token, session = self.make_session(m)
+            session.update(step='buttons', prompt=500, target=(-100123, 'channel', '<evil>'),
+                           buttons=[[('<label>', 'url', 'https://x.test', 'red')]])
+            q = self.query(f'post:{token}:status')
+            await m.post_callback(types.SimpleNamespace(), q)
+            self.assertIn('&lt;evil&gt;', q.message.replies[-1][0])
+            self.assertIn('&lt;label&gt;', q.message.replies[-1][0])
+            self.assertEqual(session['prompt'], 500)
+            q = self.query(f'post:{token}:back')
+            await m.post_callback(types.SimpleNamespace(), q)
+            self.assertIsNone(session['prompt'])
+            self.assertIsNone(session['step'])
+            self.assertIsNone(session['confirm'])
+            self.assertEqual(session['text'], 'A post')
+
+    async def test_private_force_reply_is_not_selective(self):
+        import sys
+        from unittest.mock import patch
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            token, session = self.make_session(m)
+            msg = _FakeMessage(command=[], user_id=7, chat_id=7, chat_type='private')
+            types_mod = sys.modules['pyrogram.types']
+            with patch.object(types_mod, 'ForceReply', lambda **kw: kw, create=True):
+                await m._post_prompt(msg, token, session, 'text')
+            self.assertEqual(msg.replies[-1][1]['reply_markup'], {'selective': False})
+            self.assertEqual(session['prompt'], msg.id)
+
     async def test_ai_writes_only_after_explicit_brief(self):
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
             token, s = self.make_session(m)

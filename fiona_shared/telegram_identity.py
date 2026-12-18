@@ -69,7 +69,7 @@ def identity_card(chat, rich_card, rich_table, *, user=None, photo_count=None):
         ("👤 ɴᴀᴍᴇ", _text(name, 160)),
         ("🔗 ᴜsᴇʀɴᴀᴍᴇ", _text("@" + username if username else None)),
         ("📝 ᴛʏᴘᴇ", _text(kind)),
-        ("🖼 ᴘʀᴏғɪʟᴇ ᴘʜᴏᴛᴏ", "Available" if (getattr(chat, "photo", None) or getattr(user, "photo", None)) else "Not available"),
+        ("🖼 ᴘʀᴏғɪʟᴇ ᴘʜᴏᴛᴏ", "Available" if (getattr(chat, "photo", None) or getattr(user, "photo", None) or getattr(chat, "public_photo", None)) else "Not available"),
     ]
     if isinstance(photo_count, int) and not isinstance(photo_count, bool) and photo_count >= 0:
         rows.append(("🖼 ᴠɪsɪʙʟᴇ ᴘʜᴏᴛᴏs", _text(photo_count)))

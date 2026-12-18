@@ -66,8 +66,10 @@ provider and replaces the draft text with its response; review it before use. On
 for example `1 | Updates | url | https://t.me/Nyxa_official | blue`. Rows are
 1–5, up to four buttons per row and twelve total. Colors are `default`, `blue`,
 `green` and `red` where Telegram supports them. Telegram links use `https://t.me/`;
-copy buttons copy the supplied text. Text is limited to 1,024 UTF-16 units to fit
-both photo captions and text posts.
+copy buttons copy the supplied text. Text-only posts allow up to 4,000 UTF-16
+units; photo captions allow 1,024. Shorten a longer text before adding a photo.
+The **Draft status** control summarizes the current draft, and **Back** closes
+an active prompt without deleting it.
 
 Preview sends a usable draft to your private chat, without publishing it. To
 publish, select a group/channel by username or negative ID; both the requester
@@ -95,7 +97,8 @@ and a rich card with the bio or description and Telegram-returned flags. It
 also requests the visible profile-photo count for users and bots; a failed or
 restricted count is omitted. The separate image keeps long bios and rich tables
 from being truncated by Telegram's caption limit. Only photos visible to the bot
-are used; photo download or sending failure leaves the identity card available. Missing flags are **Unknown**, not assumed false. A returned DC number is
+are used; if the large profile photo is unavailable, Nyxa tries an accessible
+smaller version. Photo download or sending failure leaves the identity card available. Missing flags are **Unknown**, not assumed false. A returned DC number is
 not interpreted as a location. The bot does not infer account creation dates,
 region, phone numbers, lookup counts or a safety verdict; the visible photo count
 is not necessarily the total number of photos in an account. A five-second per-user/chat cooldown limits lookups.

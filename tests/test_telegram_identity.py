@@ -106,6 +106,34 @@ class IdentitySkillTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn('Hello &lt;world&gt;', msg.replies[-1][0])
             self.assertIn('4', msg.replies[-1][0])
 
+    async def test_tries_small_photo_when_big_download_fails(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            chat = types.SimpleNamespace(id=7, type='private', first_name='User', bio='Bio',
+                photo=types.SimpleNamespace(big_file_id='big', small_file_id='small'))
+            client = types.SimpleNamespace(get_chat=AsyncMock(return_value=chat),
+                get_users=AsyncMock(return_value=None), get_chat_photos_count=AsyncMock(return_value=None),
+                download_media=AsyncMock(side_effect=[RuntimeError(), io.BytesIO(b'portrait')]))
+            msg = _FakeMessage(command=['/tginfo'], user_id=7, chat_id=7, chat_type='private')
+            msg.reply_photo = AsyncMock()
+            await m.telegram_identity_command(client, msg)
+            self.assertEqual(client.download_media.await_count, 2)
+            self.assertEqual(msg.reply_photo.await_args.kwargs['photo'].getvalue(), b'portrait')
+            self.assertIn('Bio', msg.replies[-1][0])
+
+    async def test_photo_send_failure_is_not_retried(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            chat = types.SimpleNamespace(id=7, type='private', first_name='User',
+                photo=types.SimpleNamespace(big_file_id='big', small_file_id='small'))
+            client = types.SimpleNamespace(get_chat=AsyncMock(return_value=chat),
+                get_users=AsyncMock(return_value=None), get_chat_photos_count=AsyncMock(return_value=None),
+                download_media=AsyncMock(return_value=io.BytesIO(b'portrait')))
+            msg = _FakeMessage(command=['/tginfo'], user_id=7, chat_id=7, chat_type='private')
+            msg.reply_photo = AsyncMock(side_effect=TimeoutError())
+            await m.telegram_identity_command(client, msg)
+            client.download_media.assert_awaited_once()
+            msg.reply_photo.assert_awaited_once()
+            self.assertTrue(msg.replies)
+
     async def test_photo_and_optional_details_failure_still_shows_bio(self):
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
             chat = types.SimpleNamespace(id=7, type='private', first_name='Someone', bio='Accessible bio',
