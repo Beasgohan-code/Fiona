@@ -22,22 +22,6 @@ HELP_DATA = {
             "• `/wordgame stop` — End the active scramble and reveal its answer."
         ),
     },
-    "wordseek": {
-        "HELP_NAME": "WordSeek",
-        "HELP": (
-            "Play a shared 4-, 5-, or 6-letter group puzzle:\n\n"
-            "• `/wordseek` — Start the default 5-letter game; use `/wordseek 4`, `/wordseek 5`, or `/wordseek 6` for a length; puzzles expire after one hour idle\n"
-            "• Send one valid dictionary word per message; 🟩 is correct, 🟨 is in the word, and 🟥 is absent\n"
-            "• Puzzles allow up to 30 guesses; difficulty advances after 3 and 7 group solves, and recently used answers are avoided\n"
-            "• `/wordseek hint` — Reveal a letter and position (−5 points; at most one hint per position)\n"
-            "• `/wordseek end` — End the current puzzle\n"
-            "• `/wordseek leaderboard [today|week|month|year|all] [global] [4|5|6]` — Browse persistent score tables\n"
-            "• `/wordseek myscore [4|5|6]` — View your all-time score in this group\n"
-            "• `/wordseek stats [4|5|6]` — View puzzles solved, total/average points, and best solve\n"
-            "• `/wordseek suggest <word>` — Send a 4–6 letter dictionary word to the owner for review; approved suggestions may appear in future puzzles\n"
-            "• Owner only: `/wordseek suggestions` in a private chat opens the pending review queue"
-        ),
-    },
     "karma": {
         "HELP_NAME": "Group Karma",
         "HELP": (
@@ -47,18 +31,6 @@ HELP_DATA = {
             "• A voter has one active vote per target in each group; a later opposite vote replaces it\n"
             "• `/karma` — View your score; reply to a member with `/karma` to check theirs\n"
             "• `/topkarma` — View this group's karma leaderboard"
-        ),
-    },
-    "arcade": {
-        "HELP_NAME": "Arcade",
-        "HELP": (
-            "Quick games use Nyxa's existing coin wallet:\n\n"
-            "• `/trivia` — Answer a 20-second multiple-choice question for 500 coins (10-minute personal cooldown)\n"
-            "• `/bet <amount|*> <heads|tails>` — Wager on a coin flip\n"
-            "• `/dart <amount|*>`, `/bowl <amount|*>`, `/basket <amount|*>`, or `/football <amount|*>` — Wager on a Telegram dice game\n"
-            "• Winning wagers return 2× the stake; losses forfeit the stake. Maximum stake: 100,000 coins per play\n"
-            "• `/gametop` — View the top ten coin balances\n"
-            "• `/daily`, `/weekly`, `/balance`, and `/pay` remain the existing Nyxa economy commands"
         ),
     },
     "fun": {
@@ -100,16 +72,6 @@ HELP_DATA = {
             "• Reply to or mention an AFK member to see how long they have been away\n"
             "• Your next group message clears your AFK status and reports your return\n"
             "• The status and optional reason are saved in MongoDB until cleared"
-        ),
-    },
-    "wordfilter": {
-        "HELP_NAME": "Word Filter",
-        "HELP": (
-            "Configure a small, group-owned list of literal words and phrases:\n\n"
-            "• Group admins use `/wordfilter add <word or phrase>`, `/wordfilter remove <word or phrase>`, `/wordfilter list`, or `/wordfilter clear`\n"
-            "• `/wordfilter on` / `/wordfilter off` toggles enforcement without deleting saved rules\n"
-            "• Matching normalizes Unicode compatibility forms, punctuation, spacing, and zero-width controls; rules match whole words or phrases\n"
-            "• Admin messages are exempt. The bot needs delete-message permission to remove a match; rules are group-scoped and capped at 100"
         ),
     },
     "stickers": {

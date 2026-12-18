@@ -138,6 +138,12 @@ class MenuCoverageTests(unittest.TestCase):
 
 
 class MenuShapeTests(unittest.TestCase):
+    def test_removed_plugins_are_not_advertised_but_wordgame_remains(self):
+        removed = {"wordseek", "wordfilter", "trivia", "bet", "dart", "bowl", "basket", "football", "gametop"}
+        for menu in (uc.PRIVATE_COMMANDS, uc.GROUP_COMMANDS, uc.ADMIN_COMMANDS):
+            self.assertTrue(removed.isdisjoint({name for name, _ in menu}))
+        self.assertIn("wordgame", {name for name, _ in uc.GROUP_COMMANDS})
+
     def test_validate_command_list_accepts_repo_menus(self):
         for chunk in (uc.PRIVATE_COMMANDS, uc.GROUP_COMMANDS, uc.ADMIN_COMMANDS):
             uc.validate_command_list(chunk)  # must not raise

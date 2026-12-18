@@ -107,7 +107,7 @@ Telegram applies `AllChatAdministrators` ahead of `AllGroupChats`. The merged bo
 ### AUD-17 — Plugin transient state growth and queue-panel collisions
 
 **Priority:** Medium · **Status:** Fixed for the audited hotspots; broader plugin review remains in progress<br>
-The arcade, wordgame, and wordseek plugins now use bounded TTL caches and fixed lock stripes; wordgame score rows are capped globally rather than hiding an unbounded per-chat user dictionary inside a bounded outer cache. Music queue refresh state is keyed by chat, track, and message (so the same video in two chats cannot cancel the other chat's panel timer) and expires. Music markup, call-presence, mute, and auto-leave schedules have explicit size/TTL limits. Regression tests cover capacity, expiry policy, panel-key isolation, and the callback paths.
+At the time of this audit, the arcade, wordgame, and wordseek plugins used bounded TTL caches and fixed lock stripes; wordgame score rows are capped globally rather than hiding an unbounded per-chat user dictionary inside a bounded outer cache. Music queue refresh state is keyed by chat, track, and message (so the same video in two chats cannot cancel the other chat's panel timer) and expires. Music markup, call-presence, mute, and auto-leave schedules have explicit size/TTL limits. Regression tests cover capacity, expiry policy, panel-key isolation, and the callback paths.
 
 ### AUD-18 — Blocking quota lookup and worker-thread progress edits
 

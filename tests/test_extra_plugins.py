@@ -1,4 +1,4 @@
-"""Regression tests for the repository-inspired WordFilter and sticker tools."""
+"""Regression tests for sticker tools."""
 from __future__ import annotations
 
 import importlib.util
@@ -9,7 +9,6 @@ from pathlib import Path
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-WORDFILTER_PATH = ROOT / "waifu/aoiwaifu/plugins/wordfilter/plugin.py"
 STICKERS_PATH = ROOT / "waifu/aoiwaifu/plugins/stickers/plugin.py"
 
 
@@ -173,93 +172,6 @@ def _rich_ui_stub():
     module.rich_card = lambda title, body, emoji=None: f"{title}\n{body}"
     module.rich_table = lambda headers, rows: repr((headers, rows))
     return module
-
-
-class WordFilterPluginTests(unittest.IsolatedAsyncioTestCase):
-    def _load(self):
-        db = _FakeDatabase()
-        aoiwaifu = types.ModuleType("aoiwaifu")
-        aoiwaifu.__path__ = []
-        aoiwaifu.OWNER_ID = 1
-        aoiwaifu.db = db
-        unit = types.ModuleType("aoiwaifu.unit")
-        unit.__path__ = []
-        pyrogram = types.ModuleType("pyrogram")
-        pyrogram.Client = _ClientDecorator
-        pyrogram.filters = types.SimpleNamespace(
-            command=lambda _commands: _Filter(),
-            group=_Filter(),
-            text=_Filter(),
-            caption=_Filter(),
-        )
-        pyrogram_types = types.ModuleType("pyrogram.types")
-        pyrogram_types.Message = object
-        stubs = {
-            "aoiwaifu": aoiwaifu,
-            "aoiwaifu.unit": unit,
-            "aoiwaifu.unit.rich_ui": _rich_ui_stub(),
-            "pyrogram": pyrogram,
-            "pyrogram.types": pyrogram_types,
-            "cachetools": types.ModuleType("cachetools"),
-        }
-        stubs["cachetools"].TTLCache = _TTLCache
-        module = types.ModuleType("wordfilter_plugin_under_test")
-        with patch.dict(sys.modules, stubs):
-            spec = importlib.util.spec_from_file_location(module.__name__, WORDFILTER_PATH)
-            spec.loader.exec_module(module)
-        return module, db
-
-    async def test_admin_rules_use_literal_unicode_normalization_and_admin_exemption(self):
-        module, database = self._load()
-        client = _FakeAdminClient(admin_ids={2})
-        self.assertEqual(module.normalize_text("BＡD\u200b-WoRd!"), "bad word")
-
-        add = _FakeMessage(command=["wordfilter", "add", "bad-word"], user_id=2)
-        await module.wordfilter_command(client, add)
-        settings = database["group_word_filters"].documents[-1007]
-        self.assertEqual(settings["terms"][0]["normalized"], "bad word")
-
-        enable = _FakeMessage(command=["wordfilter", "on"], user_id=2)
-        await module.wordfilter_command(client, enable)
-        self.assertTrue(database["group_word_filters"].documents[-1007]["enabled"])
-
-        violation = _FakeMessage(text="That was a BＡD—word!", user_id=7)
-        await module.wordfilter_watcher(client, violation)
-        self.assertEqual(client.deleted, [(-1007, 44)])
-
-        similar_but_not_same = _FakeMessage(text="That was a badword", user_id=7)
-        await module.wordfilter_watcher(client, similar_but_not_same)
-        self.assertEqual(len(client.deleted), 1)
-
-        admin_message = _FakeMessage(text="bad word", user_id=2)
-        await module.wordfilter_watcher(client, admin_message)
-        self.assertEqual(len(client.deleted), 1)
-
-        disable = _FakeMessage(command=["wordfilter", "off"], user_id=2)
-        await module.wordfilter_command(client, disable)
-        disabled_message = _FakeMessage(text="bad word", user_id=7)
-        await module.wordfilter_watcher(client, disabled_message)
-        self.assertEqual(len(client.deleted), 1)
-        self.assertEqual(len(database["group_word_filters"].documents[-1007]["terms"]), 1)
-        await module.shutdown()
-        self.assertEqual(len(module._CACHE), 0)
-
-    async def test_non_admin_cannot_change_filter_configuration(self):
-        module, database = self._load()
-        message = _FakeMessage(command=["wordfilter", "add", "spam"], user_id=8)
-        await module.wordfilter_command(_FakeAdminClient(), message)
-        self.assertNotIn(-1007, database["group_word_filters"].documents)
-        self.assertIn("Only a group admin", message.replies[-1][0])
-
-    async def test_loaded_rule_list_is_bounded_even_if_storage_is_malformed(self):
-        module, database = self._load()
-        database["group_word_filters"].documents[-1007] = {
-            "_id": -1007,
-            "enabled": True,
-            "terms": [f"term-{index}" for index in range(150)],
-        }
-        settings = await module._get_settings(-1007)
-        self.assertEqual(len(settings["terms"]), module._MAX_TERMS)
 
 
 class StickerPluginTests(unittest.IsolatedAsyncioTestCase):

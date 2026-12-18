@@ -1,6 +1,6 @@
 # Nyxa feature plugins
 
-Nyxa's group games and social add-ons run as built-in plugins. The lifecycle design follows Videl1's manifest and initialize/enable/disable/reload pattern, adapted to this repository's cbgram client, MongoDB stores, and existing Richgram helpers. Feature research also covered Eldian-Network's Master, Nobara, and Kafka repositories: Nyxa now has native WordSeek/WordFilter and sticker tools, reuses the existing AFK plugin, and builds on the group's social/game ideas. Plugin source ships with Fiona; the manager does **not** download or execute repository URLs or other remote code.
+Nyxa's group games and social add-ons run as built-in plugins. The lifecycle design follows Videl1's manifest and initialize/enable/disable/reload pattern, adapted to this repository's cbgram client, MongoDB stores, and existing Richgram helpers. Feature research also covered Eldian-Network's Master, Nobara, and Kafka repositories: Nyxa has native sticker tools, reuses the existing AFK plugin, and builds on the group's social/game ideas. Plugin source ships with Fiona; the manager does **not** download or execute repository URLs or other remote code.
 
 ## Owner controls
 
@@ -24,7 +24,7 @@ The comparison covered all four supplied projects; their bot frameworks and trus
 
 | Reference | Relevant patterns reviewed | Fiona decision |
 | --- | --- | --- |
-| [Eldian-Network/Master](https://github.com/Eldian-Network/Master) | WordFilter, WordSeek, sticker inspection/export, Instagram downloader, Guardian delayed edit/media deletion, role assignment, and group announcements | Adapted the shared WordSeek puzzle concept, added a bounded group-admin-managed literal WordFilter, sticker metadata/static-PNG tools, and previously offered a general media downloader (now removed). Guardian's scope overlaps Fiona's existing anti-edit/media-delete controls; role hierarchy and announcement workflows remain separate policy/audit decisions. The large language-specific profanity corpus and pack-writing/memify/ffmpeg features were not copied because they need language policy or heavier media/resource boundaries. |
+| [Eldian-Network/Master](https://github.com/Eldian-Network/Master) | WordFilter, WordSeek, sticker inspection/export, Instagram downloader, Guardian delayed edit/media deletion, role assignment, and group announcements | Previously adapted WordSeek and WordFilter (now removed), and added sticker metadata/static-PNG tools. The general media downloader was also removed. Guardian's scope overlaps Fiona's existing anti-edit/media-delete controls; role hierarchy and announcement workflows remain separate policy/audit decisions. The large language-specific profanity corpus and pack-writing/memify/ffmpeg features were not copied because they need language policy or heavier media/resource boundaries. |
 | [Eldian-Network/Nobara](https://github.com/Eldian-Network/Nobara) | AFK/return notices, anti-channel moderation, games, karma voting, Unicode font utilities, and a shared-folder yt-dlp downloader | Reused Fiona's existing AoiMusic AFK storage/watcher (including the `/brb` slash-command return-path fix), and adapted the useful group moderation/game/karma/font patterns to Fiona's MongoDB, Richgram, wallet, and plugin conventions. The general media downloader has been removed for now. |
 | [Eldian-Network/Kafka](https://github.com/Eldian-Network/Kafka) | A similar Pyrogram bot with AFK, anti-channel, games, karma, stickers, translation, TTS, and a shared-folder downloader | Used it as a second implementation to cross-check recurring feature and persistence patterns instead of duplicating Nobara's near-identical handlers. The general media downloader has been removed for now. Translation/TTS remain deferred because they require a provider/dependency choice and add external-service data handling. |
 | [Beasgohan-code/Videl1](https://github.com/Beasgohan-code/Videl1) | YAML plugin manifests, lifecycle hooks, isolated load errors, staged plugin review, and an installable plugin ecosystem | Adapted manifest validation, bounded lifecycle hooks, handler registration/rollback, and owner controls for reviewed **in-tree** code. Fiona deliberately does not import Videl1's remote installer: local manifests are metadata, not a sandbox, and remote Python execution is outside this task's trust boundary. |
@@ -39,22 +39,24 @@ This is a feature adaptation, not a wholesale replacement of the three upstream 
 
 | Plugin | Features |
 | --- | --- |
-| `wordseek` | Shared 4/5/6-letter dictionary puzzles, hints, group progress, score tables, and moderated answer suggestions |
 | `wordgame` | Word scramble and two-player Tic-Tac-Toe |
-| `arcade` | Timed trivia, coin-flip and Telegram-dice wagers, and coin leaderboard |
 | `karma` | Group-scoped member karma, replaceable votes, and leaderboard |
-| `wordfilter` | Up to 100 per-group literal terms/phrases, normalized safely, admin-configurable and reversible |
 | `stickers` | Sticker metadata, pack links, file IDs, original WebP/TGS/WebM files, and static-sticker PNG export |
 | `fun` | Consent-first `/hug`, `/kiss`, and `/cuddle` invitation cards with recipient-only accept/pass buttons; `/pat`, `/highfive`, `/slap`, `/bonk`, and `/couple` match cards (reply to a member for a personal pairing) |
 | `chatbot` | Automatic private text replies and optional group mention/reply assistance; per-group opt-in checks use a short fail-closed cache, and `/ask` can use one explicitly replied-to text message |
 
 `/afk [reason]` and `brb [reason]` are available through the existing AoiMusic feature loader. AFK status is global per user, replies to mentions/replies, and clears when the user next speaks in a group.
 
+Arcade, WordFilter and WordSeek have been removed for now. Their plugin handlers
+and command menus are no longer available; existing MongoDB rules, scores,
+suggestions and wallet balances are not deleted or migrated. WordGame and
+other plugins remain available.
+
 The games reuse Fiona's existing word-game logic, karma/game stores, wallet data, and leaderboard records. Stopping a plugin clears only its transient in-memory sessions and timers; it does not delete scores, balances, karma, or MongoDB documents.
 
 ## Chatbot configuration and privacy
 
-Set `CHATBOT_API_URL` in the bot environment to an OpenAI-compatible chat-completions endpoint. `CHATBOT_API_KEY` is optional; `CHATBOT_MODEL` applies to non-NVIDIA providers. The provider URL is configured by the bot operator; no provider is enabled by default in code. While the chatbot plugin is enabled, ordinary private text messages are automatically sent to the configured AI provider (no `/ask` required). Commands and active bot flows take priority; disable the chatbot plugin to stop automatic private AI replies. Group admins must opt in with `/chatbot on`, then can turn it off with `/chatbot off`. The group setting defaults to off and is cached briefly with fail-closed behavior to reduce repeated database reads. `/ask <question>` is explicit; in an opted-in group, Nyxa also answers a reply or mention. Replying to text with `/ask` uses only that one replied-to message as the prompt. Groups never use saved conversation history; private history is off by default and used only when explicitly enabled. Responses are rate-limited; at most 20 answer requests can be active or queued per process, and a model slot waits at most 10 seconds before reporting the queue is busy. Provider bodies are streamed with a 64 KiB cap, and long fallback replies are split to fit Telegram's UTF-16 message limit. Requests use short network timeouts.
+Set `CHATBOT_API_URL` in the bot environment to an OpenAI-compatible chat-completions endpoint. `CHATBOT_API_KEY` is optional; `CHATBOT_MODEL` applies to non-NVIDIA providers. The provider URL is configured by the bot operator; no provider is enabled by default in code. While the chatbot plugin is enabled, ordinary private text messages are automatically sent to the configured AI provider (no `/ask` required). Commands and active bot flows take priority; disable the chatbot plugin to stop automatic private AI replies. Group admins must opt in with `/chatbot on`, then can turn it off with `/chatbot off`. The group setting defaults to off and is cached briefly with fail-closed behavior to reduce repeated database reads. `/ask <question>` is explicit; in an opted-in group, Nyxa also answers a reply or mention. Replying to text with `/ask` uses only that one replied-to message as the prompt. Groups never use saved conversation history; private history is off by default and used only when explicitly enabled. Responses are rate-limited; at most 20 answer requests can be active or queued per process, and a model slot waits at most 10 seconds before reporting the queue is busy. Provider bodies are streamed with a 128 KiB cap, and long fallback replies are split to fit Telegram's UTF-16 message limit. Requests use short network timeouts.
 
 ### Telegram post composer
 
