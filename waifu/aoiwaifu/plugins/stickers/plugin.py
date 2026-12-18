@@ -25,6 +25,7 @@ _MAX_MEDIA_BYTES = 10 * 1024 * 1024
 _MEDIA_SLOTS = asyncio.Semaphore(2)
 _MAX_IMAGE_SIDE = 512
 _MAX_IMAGE_PIXELS = _MAX_IMAGE_SIDE * _MAX_IMAGE_SIDE
+_MAX_STICKER_BYTES = 512 * 1024
 _STICKER_SET_NAME = re.compile(r"^[A-Za-z0-9_]{1,64}$")
 
 
@@ -225,6 +226,20 @@ def _quote_lines(draw, text: str, font, width: int) -> list[str]:
     return lines
 
 
+def _save_static_sticker(image, path: Path) -> None:
+    """Write actual WebP bytes with the sticker MIME inferred from the .webp path."""
+    if path.suffix.lower() != ".webp":
+        raise ValueError("Sticker output must use a .webp extension")
+    image.save(path, format="WEBP", lossless=True, method=4)
+    if path.stat().st_size <= _MAX_STICKER_BYTES:
+        return
+    for quality in (90, 75, 60, 40):
+        image.save(path, format="WEBP", quality=quality, method=4)
+        if path.stat().st_size <= _MAX_STICKER_BYTES:
+            return
+    raise ValueError("Sticker output exceeds Telegram's 512 KiB limit")
+
+
 def _render_quote(path: Path, text: str, author: str, nested: str = "", background=None) -> None:
     """Render bounded text locally; keep contrast on light and dark backgrounds."""
     background = background or (28, 32, 43)
@@ -263,7 +278,7 @@ def _render_quote(path: Path, text: str, author: str, nested: str = "", backgrou
     # User names are not markup and should never create extra attribution lines.
     author = " ".join(str(author).split())[:40]
     draw.text((30, 466), "— " + author, font=small, fill=secondary)
-    image.save(path, format="PNG", optimize=True)
+    _save_static_sticker(image, path)
 
 
 def _fit_prefix(draw, text: str, font, width: int, suffix: str = "") -> int:
@@ -340,7 +355,7 @@ async def quote_command(client, message: Message) -> None:
     try:
         async with _MEDIA_SLOTS:
             with TemporaryDirectory(prefix="fiona-quote-") as directory:
-                path = Path(directory) / "quote.png"
+                path = Path(directory) / "quote.webp"
                 quote_text = str(text)
                 if len(quote_text) > 600:
                     quote_text = quote_text[:599] + "…"
@@ -348,7 +363,7 @@ async def quote_command(client, message: Message) -> None:
                 if background is not None:
                     render_args += (background,)
                 await asyncio.to_thread(_render_quote, *render_args)
-                await client.send_sticker(message.chat.id, str(path), reply_to_message_id=getattr(message, "id", None))
+                await client.send_sticker(message.chat.id, str(path), emoji="💬", reply_to_message_id=getattr(message, "id", None))
     except Exception as exc:
         logger.warning("Quote creation failed (%s)", type(exc).__name__)
         await reply_panel(message, rich_card("Quote", "I couldn't create that quote sticker. Please try a shorter message.", "⚠️"))
@@ -456,7 +471,10 @@ def _meme_render(source: Path, output: Path, top: str, bottom: str, background: 
             y += font.size + 6
     caption(top, False)
     caption(bottom, True)
-    canvas.save(output, format="PNG", optimize=True)
+    if output.suffix.lower() == ".webp":
+        _save_static_sticker(canvas, output)
+    else:
+        canvas.save(output, format="PNG", optimize=True)
 
 
 @Client.on_message(filters.command(["mmf"]) & (filters.group | filters.private))
@@ -486,7 +504,7 @@ async def meme_command(client, message: Message) -> None:
             with TemporaryDirectory(prefix="fiona-meme-") as directory:
                 workspace = Path(directory).resolve()
                 source = await _download_bounded(client, media, workspace, "input", _MAX_MEDIA_BYTES)
-                output = workspace / "meme.png"
+                output = workspace / ("meme.webp" if sticker else "meme.png")
                 await asyncio.to_thread(_meme_render, source, output, top, bottom, background)
                 if sticker:
                     await client.send_sticker(message.chat.id, str(output), reply_to_message_id=getattr(message, "id", None))

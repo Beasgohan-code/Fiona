@@ -224,14 +224,14 @@ class StickerPluginTests(unittest.IsolatedAsyncioTestCase):
         module = self._load()
         module.Image, module.ImageDraw, module.ImageFont = Image, ImageDraw, ImageFont
         with TemporaryDirectory() as directory:
-            output = Path(directory) / "quote.png"
+            output = Path(directory) / "quote.webp"
             module._render_quote(output, "long text " * 60, "A\nB", "Earlier message " * 30)
             with Image.open(output) as image:
                 self.assertEqual(image.size, (512, 512))
-                self.assertEqual(image.format, "PNG")
+                self.assertEqual(image.format, "WEBP")
             module._render_quote(output, "test", "Name", "nested", (255, 255, 255))
             with Image.open(output) as image:
-                self.assertEqual(image.getpixel((0, 0)), (255, 255, 255, 255))
+                self.assertEqual(image.convert("RGBA").getpixel((0, 0)), (255, 255, 255, 255))
         font = ImageFont.truetype("DejaVuSans.ttf", 18)
         image = Image.new("RGB", (512, 512))
         draw = ImageDraw.Draw(image)
@@ -252,6 +252,25 @@ class StickerPluginTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual("".join(lines), text)
         self.assertTrue(all(len(line) <= 10 for line in lines))
         self.assertLess(draw.calls, 800)
+
+    async def test_quote_upload_is_real_webp_sticker_not_png(self):
+        from PIL import Image, ImageDraw, ImageFont
+        module = self._load()
+        module.Image, module.ImageDraw, module.ImageFont = Image, ImageDraw, ImageFont
+        message = _FakeMessage(command=["q"], reply=types.SimpleNamespace(text="Hello!"))
+        class Client:
+            async def send_sticker(self, chat_id, sticker, **kwargs):
+                self.path = sticker
+                self.bytes = Path(sticker).read_bytes()
+                self.kwargs = kwargs
+        client = Client()
+        await module.quote_command(client, message)
+        self.assertTrue(client.path.endswith(".webp"))
+        self.assertEqual(client.bytes[:4], b"RIFF")
+        self.assertEqual(client.bytes[8:12], b"WEBP")
+        self.assertLessEqual(len(client.bytes), 512 * 1024)
+        self.assertEqual(client.kwargs["emoji"], "💬")
+        self.assertFalse(Path(client.path).exists())
 
     async def test_quote_color_options_and_nested_alias(self):
         from PIL import ImageColor
@@ -356,7 +375,7 @@ class StickerPluginTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(module, "_meme_render") as render:
             await module.meme_command(client, message)
         self.assertEqual(render.call_args.args[2:], ("Top", "Bottom", "red"))
-        self.assertTrue(client.sent[1].endswith("meme.png"))
+        self.assertTrue(client.sent[1].endswith("meme.webp"))
         sticker.is_video = True
         await module.meme_command(client, message)
         self.assertIn("not supported", message.replies[-1][0])
