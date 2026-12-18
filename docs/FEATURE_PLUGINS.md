@@ -401,8 +401,9 @@ re-enable the Business opt-in.
 
 For a fresh, incoming text message in a selected personal chat, Nyxa sends that
 message to the configured AI provider and may automatically reply in the same
-chat as the connected account. Replies are visibly labeled **AI secretary**;
-they are generated and may be wrong. Only the current message is used, not
+chat as the connected account. Replies are not prefixed with an AI label;
+they are generated and may be wrong. The secretary is instructed to identify
+itself truthfully if asked. Only the current message is used, not
 prior chat history. Forwarded, protected, bot-originated, outgoing, non-text,
 and over-1000-character messages are skipped. For safety, messages older than
 five minutes are skipped, replies have a 20-second per-chat cooldown and a

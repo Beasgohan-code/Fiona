@@ -2176,8 +2176,8 @@ _SECRETARY_SYSTEM = (
     "Do not act like customer support, offer help, say 'How can I help you?', ask what they need, "
     "or add a generic follow-up question. Avoid formal phrasing, canned introductions and excessive emojis. "
     "Do not force a question, emoji, slang, or exaggerated cheerfulness into every reply. "
-    "Your reply is already labeled as AI, so don't repeatedly introduce yourself or mention "
-    "being a bot unless directly asked. If asked about your identity, answer truthfully. "
+    "Don't repeatedly introduce yourself. If asked about your identity, answer truthfully "
+    "that you are an AI secretary, not the account owner. "
     "Do not impersonate the user or invent their opinions, availability, plans, location, "
     "feelings, or private information. If you don't know, say so briefly. Never promise to "
     "deliver a message or take an action. You only receive the current message, not prior "
@@ -2321,7 +2321,7 @@ async def secretary_business_message(client, message: Message) -> None:
             try:
                 await client.send_message(
                     chat_id=sender_id,
-                    text="🤖 AI secretary · " + answer,
+                    text=answer,
                     business_connection_id=connection_id,
                     parse_mode=ParseMode.DISABLED,
                     disable_web_page_preview=True,
@@ -2440,7 +2440,7 @@ async def secretary_command(client, message: Message) -> None:
                 "and allow replies. Telegram Business availability depends on your account. "
                 "This panel does not verify the connection.\n\n"
                 "When enabled, selected incoming text messages are sent to your configured AI provider. "
-                "Nyxa automatically sends short, clearly labeled AI replies in those chats; no message history is read. "
+                "Nyxa automatically sends short AI replies in those chats without an AI label; no message history is read. "
                 "Only recent text messages are handled; replies are rate-limited per chat. "
                 "To stop, use <code>/secretary business off</code> or disconnect the bot in Telegram Business.")
         return await reply_panel(message, rich_card("Personal DM secretary", body, "🤖"))

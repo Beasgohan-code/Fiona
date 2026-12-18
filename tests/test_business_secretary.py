@@ -34,7 +34,7 @@ class BusinessSecretaryTests(unittest.IsolatedAsyncioTestCase):
             msg.command=['secretary','on']; await m.secretary_command(None, msg)
             self.assertEqual((await m._business_secretary_state(17))[:2], (True, False))
 
-    async def test_incoming_text_sends_labeled_short_reply_to_same_business_chat(self):
+    async def test_incoming_text_sends_short_reply_without_prefix_to_same_business_chat(self):
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
             await m._SECRETARIES.update_one({'_id':17}, {'$set':{'enabled':False, 'business_enabled':True}, '$inc':{'revision':1}}, upsert=True)
             c = client(); msg = incoming()
@@ -43,7 +43,7 @@ class BusinessSecretaryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(c.get_business_connection.await_count, 2)
             self.assertEqual(m._reply_to_api.await_args.args[0], 'Hello there')
             self.assertEqual(m._reply_to_api.await_args.kwargs['system_prompt'], m._SECRETARY_SYSTEM)
-            c.send_message.assert_awaited_once_with(chat_id=18, text='🤖 AI secretary · Hello!',
+            c.send_message.assert_awaited_once_with(chat_id=18, text='Hello!',
                                                     business_connection_id='business-abc', parse_mode='disabled',
                                                     disable_web_page_preview=True)
             await m.secretary_business_message(c, msg)
@@ -77,7 +77,7 @@ class BusinessSecretaryTests(unittest.IsolatedAsyncioTestCase):
             c = client(); m._reply_to_api = AsyncMock(return_value='How can I help you today?')
             msg = incoming(); msg.text = 'Hii!'
             await m.secretary_business_message(c, msg)
-            self.assertEqual(c.send_message.await_args.kwargs['text'], '🤖 AI secretary · Hey!')
+            self.assertEqual(c.send_message.await_args.kwargs['text'], 'Hey!')
 
     async def test_same_message_id_in_different_chats_is_not_a_duplicate(self):
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
