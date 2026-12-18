@@ -32,7 +32,8 @@ class AutomationTests(unittest.IsolatedAsyncioTestCase):
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, db):
             msg = _FakeMessage(command=['x'], user_id=7)
             c = client()
-            self.assertFalse(await m._try_automation(c, msg, 'change group name to Cool Group'))
+            self.assertTrue(await m._try_automation(c, msg, 'change group name to Cool Group'))
+            self.assertIn('Automation is off', msg.replies[-1][0])
             await m._SETTINGS.update_one({'_id': msg.chat.id}, {'$set': {'automation': True}}, upsert=True)
             await m._try_automation(c, msg, 'change group name to Cool Group')
             c.set_chat_title.assert_not_awaited()
@@ -83,6 +84,51 @@ class AutomationTests(unittest.IsolatedAsyncioTestCase):
             msg.forward_date = None
             await m._try_automation(c, msg, 'change group title to ' + 'x'*129)
             c.set_chat_title.assert_not_awaited()
+
+    async def test_ai_interpretation_is_allowlisted_and_checks_exact_quoted_value(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            c = client()
+            msg = _FakeMessage(command=['x'], user_id=7)
+            await m._set_enabled(msg.chat.id, True)
+            await m._SETTINGS.update_one({'_id': msg.chat.id}, {'$set': {'automation': True}}, upsert=True)
+            m._reply_to_api = AsyncMock(return_value='{"action":"title","value":"Friends"}')
+            await m._try_automation(c, msg, 'rename this group to "Friends"')
+            c.set_chat_title.assert_awaited_once_with(msg.chat.id, 'Friends')
+            m._AUTOMATION_AI_COOLDOWN.clear()
+            m._reply_to_api.return_value = '{"action":"title","value":"Injected"}'
+            await m._try_automation(c, msg, 'rename this group to "Friends"')
+            self.assertEqual(c.set_chat_title.await_count, 1)
+            m._AUTOMATION_AI_COOLDOWN.clear()
+            m._reply_to_api.return_value = '{"action":"description","value":"Friends"}'
+            await m._try_automation(c, msg, 'rename this group to "Friends"')
+            self.assertEqual(c.set_chat_title.await_count, 1)
+            c.set_chat_description.assert_not_awaited()
+            self.assertIsNone(m._automation_ai_candidate('rename this group to "Friends" and ban user'))
+            self.assertIsNone(m._automation_ai_candidate('do not rename this group to "Friends"'))
+            self.assertIsNone(m._automation_ai_candidate('rename this group to "Friends" and "Other"'))
+
+    async def test_ai_interpretation_never_bypasses_switch_or_permission_changes(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            c = client()
+            msg = _FakeMessage(command=['x'], user_id=7)
+            await m._set_enabled(msg.chat.id, True)
+            await m._SETTINGS.update_one({'_id': msg.chat.id}, {'$set': {'automation': True}}, upsert=True)
+            m._reply_to_api = AsyncMock(return_value='{"action":"title","value":"Friends"}')
+            denied = client(admin=False)
+            await m._try_automation(denied, msg, 'rename this group to "Friends"')
+            m._reply_to_api.assert_not_awaited()
+            async def turn_off(_prompt):
+                await m._SETTINGS.update_one({'_id': msg.chat.id}, {'$set': {'automation': False}}, upsert=True)
+                return '{"action":"title","value":"Friends"}'
+            m._reply_to_api = AsyncMock(side_effect=turn_off)
+            await m._try_automation(c, msg, 'rename this group to "Friends"')
+            c.set_chat_title.assert_not_awaited()
+
+    async def test_additional_direct_wording_and_quoted_punctuation(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            self.assertEqual(m._automation_intent('could you change this group name to "Friends".'), ('title', 'Friends'))
+            self.assertEqual(m._automation_intent('set our group description to Welcome'), ('description', 'Welcome'))
+            self.assertEqual(m._automation_intent('please set this group photo'), ('photo', None))
 
     async def test_ask_with_only_replied_text_never_executes_that_text(self):
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):

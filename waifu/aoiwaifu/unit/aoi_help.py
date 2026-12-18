@@ -42,7 +42,7 @@ HELP_DATA = {
             "• The owner can use `/aiapi` privately to browse, check, and select an NVIDIA default; live checks may consume credits\n"
             "• In private, ordinary text is sent to the AI automatically while this plugin is on; commands and bot flows take priority\n"
             "• A group admin uses `/chatbot on` or `/chatbot off`; the default is off per group\n"
-            "• `/automation on|off|status` controls direct group-info actions; when enabled, mention me or use `/ask` to change the group name or description, or reply to a photo and mention me to set it as the group photo. Actions run immediately and require permissions.\n"
+            "• `/automation on|off|status` controls direct group-info actions; when enabled, mention me or use `/ask` to change the group name or description, or reply to a photo and mention me to set it as the group photo. Actions run immediately and require permissions; some requests are sent to the configured AI provider for interpretation.\n"
             "• In enabled groups, the assistant responds to a reply or `@mention`; `/ask <question>` is a one-shot prompt\n"
             "• Reply to a text message with `/ask` to use just that message as the prompt; no other chat context is added\n"
             "• `/aimemory on`, `off`, `show`, `clear`, or `status` controls optional private memory (off by default; exchanges expire after 10 minutes)\n"

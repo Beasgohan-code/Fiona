@@ -346,5 +346,9 @@ Mention the bot or reply to it with `change group name to Friends`, or use
 mention the bot with `set group photo`. These supported actions execute
 immediately after checking the actor's and bot's group permissions. Only the
 current group can be changed. Forwarded requests and protected photos are not
-executed. This is a limited, explicit intent matcher, not access to every bot
-command; model output and quoted messages are never executed as commands.
+executed. This is a limited set of actions, not access to every bot command.
+The bot handles common phrasings directly. For certain explicit requests such as
+`rename this group to "Friends"`, it sends the current request to the configured
+AI provider for interpretation. The response must match the permitted action and
+the exact quoted text; extra actions and invented values are rejected. Replied-to
+text and model-generated instructions are never executed as commands.
