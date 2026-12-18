@@ -294,3 +294,19 @@ accept at most 10 MiB and are limited to 15 seconds and 512-pixel dimensions.
 `/mmf top;bottom [-back color]` captions a replied photo or static sticker;
 animated/video meme captions are not supported. These tools operate on
 local temporary files, which are removed after sending.
+
+## Global mute
+
+Configured sudo users and owners can use `/gmute`, `/ungmute` (reply, user ID
+or username), and `/gmuted`. Global mutes are stored in MongoDB and the bot
+attempts to delete messages in groups where it can see them and has delete
+permission. Owners, sudo users, the bot and each group's administrators are
+protected. `/ungmuteall` is owner-only and requires a fresh confirmation.
+Database or Telegram permission failures can prevent enforcement; cache changes
+may take up to ten seconds to propagate across bot processes.
+
+The existing `/gban` and `/ungban` remain available to sudo users, and
+`/gbanned` is an alias for `/gbannedusers`. The existing global-ban mechanism
+does not record exactly which groups it banned a user in; its `/ungban`
+currently attempts an unban in all served groups. It is not equivalent to a
+recorded-group-only reversal. `/ungbanall` is not implemented.
