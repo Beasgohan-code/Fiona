@@ -51,6 +51,7 @@ class _ClientDecorator:
 
     on_message = staticmethod(lambda filters=None, group=0: _ClientDecorator._decorator(filters, group))
     on_callback_query = staticmethod(lambda filters=None, group=0: _ClientDecorator._decorator(filters, group))
+    on_business_message = staticmethod(lambda filters=None, group=0: _ClientDecorator._decorator(filters, group))
 
 
 class _InlineKeyboardButton:

@@ -23,7 +23,7 @@ class SecretaryTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(await m._secretary_enabled(18))
             self.assertIn('not your words', msg.replies[-1][0])
             self.assertIn('configured AI provider', msg.replies[-1][0])
-            self.assertIn("don't relay", msg.replies[-1][0])
+            self.assertIn("relay bot-chat requests", msg.replies[-1][0])
             msg.command=['secretary','off']
             await m.secretary_command(None, msg)
             self.assertFalse(await m._secretary_enabled(17))

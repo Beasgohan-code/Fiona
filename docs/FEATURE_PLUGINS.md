@@ -373,10 +373,40 @@ username resolution can prevent a response.
 
 Responses are automatic, conversational and kept short, and visibly marked as
 Nyxa's AI secretary rather than the user's own message. The assistant is asked
-to answer honestly if directly questioned about its identity. Nyxa does not log in as the user, read their personal inbox,
-use their conversation history, or relay the sender's message to them. The
+to answer honestly if directly questioned about its identity. In this group/bot-chat mode, Nyxa does not log in as the user, read their
+personal inbox, use their conversation history, or relay the sender's message
+to them. The
 incoming message is sent to the configured AI provider; model output can be
 wrong and should not be treated as the user's statement. Cooldowns limit spam.
 Turning secretary mode off invalidates in-flight responses, including if it is
 turned back on before those responses finish. Group admins can disable group
 responses with `/chatbot off`.
+
+
+### Personal DM auto-replies via Telegram Business
+
+Telegram Business / Secretary Mode is a separate, optional connection; a normal
+bot cannot access a personal inbox. The bot owner first enables **Secretary
+Mode** for Nyxa in BotFather. The user connects Nyxa through Telegram Business
+Chatbots (or Chat Automation), chooses the chats the bot can access, and grants
+reply permission. Account eligibility and Telegram's 24-hour reply rules apply.
+No phone number, login code, session string or music assistant is used.
+
+In Nyxa's own private chat the user runs `/secretary business on`. This is
+independent of the group/bot-chat secretary switch. `/secretary business status` shows the local opt-in,
+not whether Telegram's connection is currently active. Turning it off with
+`/secretary business off`, using `/secretary off`, or disconnecting the bot
+in Telegram stops the feature. Turning the main switch back on does not
+re-enable the Business opt-in.
+
+For a fresh, incoming text message in a selected personal chat, Nyxa sends that
+message to the configured AI provider and may automatically reply in the same
+chat as the connected account. Replies are visibly labeled **AI secretary**;
+they are generated and may be wrong. Only the current message is used, not
+prior chat history. Forwarded, protected, bot-originated, outgoing, non-text,
+and over-1000-character messages are skipped. For safety, messages older than
+five minutes are skipped, replies have a 20-second per-chat cooldown and a
+10-reply budget resetting after one hour of inactivity; extra messages are not
+queued. Deduplication and rate limits are process-local. Connection ownership,
+Telegram reply permission and the user's opt-in are checked before sending;
+a failed or ambiguous send is not retried automatically.

@@ -47,6 +47,7 @@ HELP_DATA = {
             "• Reply to a text message with `/ask` to use just that message as the prompt; no other chat context is added\n"
             "• `/aimemory on`, `off`, `show`, `clear`, or `status` controls optional private memory (off by default; exchanges expire after 10 minutes)\n"
             "• In private, `/secretary on|off|status` controls your opt-in AI secretary. In chatbot-enabled groups it can answer text replies or mentions of you; in private someone can use `/secretary ask @username <message>`. Replies are labeled as AI, sent by the bot, and are not delivered to your inbox. Incoming messages go to the AI provider.\n"
+            "• `/secretary business on|off|status` separately controls automatic replies in selected personal DMs via Telegram Business. BotFather Secretary Mode and a user-authorized connection with reply permission are required; incoming text goes to the AI provider.\n"
             "• `/post` opens a private post wizard with photos, link/copy buttons, preview and confirmed publishing\n"
             "• `/tginfo [@username | ID | chat | self]` or a reply shows available Telegram identity details\n"
             "• Ask `review https://github.com/owner/repo` to read public metadata and a README; append `file:src/main.py` for a file excerpt\n"
