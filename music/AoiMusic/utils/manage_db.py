@@ -352,11 +352,13 @@ async def save_note(
     text: str = "",
     file_id: Optional[str] = None,
     media_type: Optional[str] = None,
+    text_html: Optional[str] = None,
+    buttons: Optional[list] = None,
 ) -> None:
     key = name.lower().strip()
     await notes_col.update_one(
         {"chat_id": chat_id, "name": key},
-        {"$set": {"text": text, "file_id": file_id, "media_type": media_type}},
+        {"$set": {"text": text, "file_id": file_id, "media_type": media_type, "text_html": text_html, "buttons": buttons}},
         upsert=True,
     )
 
@@ -389,11 +391,13 @@ async def save_filter(
     text: str = "",
     file_id: Optional[str] = None,
     media_type: Optional[str] = None,
+    text_html: Optional[str] = None,
+    buttons: Optional[list] = None,
 ) -> None:
     key = keyword.lower().strip()
     await filters_col.update_one(
         {"chat_id": chat_id, "keyword": key},
-        {"$set": {"text": text, "file_id": file_id, "media_type": media_type}},
+        {"$set": {"text": text, "file_id": file_id, "media_type": media_type, "text_html": text_html, "buttons": buttons}},
         upsert=True,
     )
 

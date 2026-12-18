@@ -10,6 +10,7 @@ import logging
 import re
 import secrets
 from types import SimpleNamespace
+from urllib.parse import urlsplit
 
 from cachetools import TTLCache
 from pyrogram import filters
@@ -63,6 +64,7 @@ __HELP__ = f"""
 <b>• ғɪʟᴛᴇʀs</b>
 Reply to the response you want saved with <code>/filter &lt;keyword&gt;</code>, e.g. reply with <code>/filter hello</code>.
 Or send the response inline: <code>/filter hello Hi there!</code>
+Replies preserve supported Telegram formatting and safe URL buttons.
 <code>/filters</code> — List active filters
 <code>/stopfilter</code> / <code>/delfilter</code> &lt;keyword&gt; — Remove a filter
 <code>/removeallfilters</code> — Clear all filters after confirmation
@@ -120,47 +122,85 @@ def _command_arguments(message: Message) -> str:
     return parts[1] if len(parts) > 1 else ""
 
 
+def _saved_reply_format(reply: Message | None) -> dict:
+    """Capture Telegram-generated HTML and safe URL buttons, never callbacks."""
+    if not reply:
+        return {}
+    result = {}
+    content = getattr(reply, "text", None) or getattr(reply, "caption", None)
+    entities = getattr(reply, "entities", None) or getattr(reply, "caption_entities", None)
+    if content and entities:
+        try:
+            formatted = getattr(content, "html", None)
+            if isinstance(formatted, str) and formatted:
+                result["text_html"] = formatted
+        except Exception as exc:
+            LOGGER.warning("Could not preserve saved message formatting (%s)", type(exc).__name__)
+    keyboard = getattr(getattr(reply, "reply_markup", None), "inline_keyboard", None) or []
+    rows = []
+    for row in keyboard[:8]:
+        safe = []
+        for button in row[:8]:
+            label, url = getattr(button, "text", None), getattr(button, "url", None)
+            if not isinstance(label, str) or not label.strip() or not isinstance(url, str) or len(url) > 2048:
+                continue
+            if any(char.isspace() or ord(char) < 32 or 0x7f <= ord(char) <= 0x9f for char in url):
+                continue
+            try:
+                parsed = urlsplit(url)
+                if parsed.scheme.casefold() not in {"http", "https"} or not parsed.hostname or parsed.username is not None or parsed.password is not None:
+                    continue
+            except ValueError:
+                continue
+            safe.append({"text": label[:64], "url": url})
+        if safe:
+            rows.append(safe)
+    if rows:
+        result["buttons"] = rows
+    return result
+
+
+def _saved_keyboard(item: dict):
+    """Revalidate stored links before using them as a Telegram keyboard."""
+    rows = item.get("buttons")
+    if not isinstance(rows, list):
+        return None
+    source = SimpleNamespace(reply_markup=SimpleNamespace(inline_keyboard=[
+        [SimpleNamespace(**button) for button in row if isinstance(button, dict) and set(button) <= {"text", "url"}]
+        for row in rows[:8] if isinstance(row, list)
+    ]))
+    validated = _saved_reply_format(source).get("buttons") or []
+    if not validated:
+        return None
+    return InlineKeyboardMarkup([[InlineKeyboardButton(button["text"], url=button["url"]) for button in row] for row in validated])
+
+
 async def _send_saved_item(message: Message, item: dict):
     text = item.get("text") or ""
+    formatted = item.get("text_html")
+    display = formatted if isinstance(formatted, str) and formatted else text
+    mode = ParseMode.HTML if isinstance(formatted, str) and bool(formatted) else ParseMode.DISABLED
     fid = item.get("file_id")
     mtype = item.get("media_type")
+    markup = _saved_keyboard(item)
+    kwargs = {"reply_markup": markup} if markup else {}
     try:
-        if fid and mtype == "photo":
-            return await message.reply_photo(fid, caption=text or None, parse_mode=ParseMode.DISABLED)
-        if fid and mtype == "video":
-            return await message.reply_video(fid, caption=text or None, parse_mode=ParseMode.DISABLED)
-        if fid and mtype == "document":
-            return await message.reply_document(fid, caption=text or None, parse_mode=ParseMode.DISABLED)
-        if fid and mtype == "animation":
-            return await message.reply_animation(fid, caption=text or None, parse_mode=ParseMode.DISABLED)
+        methods = {"photo": "reply_photo", "video": "reply_video", "document": "reply_document",
+                   "animation": "reply_animation", "audio": "reply_audio", "voice": "reply_voice"}
+        if fid and mtype in methods:
+            return await getattr(message, methods[mtype])(fid, caption=display or None, parse_mode=mode, **kwargs)
         if fid and mtype == "sticker":
-            return await message.reply_sticker(fid)
-        if fid and mtype == "audio":
-            return await message.reply_audio(fid, caption=text or None, parse_mode=ParseMode.DISABLED)
-        if fid and mtype == "voice":
-            return await message.reply_voice(fid, caption=text or None, parse_mode=ParseMode.DISABLED)
+            return await message.reply_sticker(fid, **kwargs)
         if text:
-            return await message.reply_text(
-                text, parse_mode=ParseMode.DISABLED, link_preview_options=NO_PREVIEW
-            )
+            return await message.reply_text(display, parse_mode=mode, link_preview_options=NO_PREVIEW, **kwargs)
     except Exception as exc:
-        LOGGER.warning(
-            "Could not send saved note/filter (media_type=%s, has_text=%s): %s",
-            mtype,
-            bool(text),
-            type(exc).__name__,
-        )
-        # If a stored file ID has expired, still deliver the accompanying text.
-        if text and fid:
+        LOGGER.warning("Could not send saved note/filter (media_type=%s, has_text=%s): %s", mtype, bool(text), type(exc).__name__)
+        # An unsupported entity or expired media should not hide the saved text.
+        if text and (fid or formatted):
             try:
-                return await message.reply_text(
-                    text, parse_mode=ParseMode.DISABLED, link_preview_options=NO_PREVIEW
-                )
+                return await message.reply_text(text, parse_mode=ParseMode.DISABLED, link_preview_options=NO_PREVIEW)
             except Exception as fallback_exc:
-                LOGGER.warning(
-                    "Could not send saved note/filter text fallback: %s",
-                    type(fallback_exc).__name__,
-                )
+                LOGGER.warning("Could not send saved note/filter text fallback: %s", type(fallback_exc).__name__)
 
 
 async def _request_clear(message: Message, chat_id: int, kind: str):
@@ -292,7 +332,8 @@ async def save_note_cmd(client, message: Message):
             f"<blockquote>{pe('WARNING')} ɴᴏ ɴᴏᴛᴇ ᴄᴏɴᴛᴇɴᴛ ғᴏᴜɴᴅ. Reply to text/media with "
             "<code>/save &lt;name&gt;</code>, or include text after the name.</blockquote>",
         )
-    await save_note(chat_id, name, text=text, file_id=fid, media_type=mtype)
+    formatting = _saved_reply_format(reply) if reply and not _command_payload(message) else {}
+    await save_note(chat_id, name, text=text, file_id=fid, media_type=mtype, **formatting)
     await mgmt_reply(message, f"<blockquote>{pe('CHECK_CIRCLE')} <b>ɴᴏᴛᴇ sᴀᴠᴇᴅ:</b> <code>#{esc(name)}</code></blockquote>")
 
 
@@ -372,7 +413,8 @@ async def save_filter_cmd(client, message: Message):
             f"<blockquote>{pe('WARNING')} ɴᴏ ʀᴇsᴘᴏɴsᴇ ғᴏᴜɴᴅ. Reply to the message you want the filter to send "
             "with <code>/filter &lt;keyword&gt;</code>, or use <code>/filter &lt;keyword&gt; &lt;response&gt;</code>.</blockquote>",
         )
-    await save_filter(chat_id, keyword, text=text, file_id=fid, media_type=mtype)
+    formatting = _saved_reply_format(reply) if reply and not _command_payload(message) else {}
+    await save_filter(chat_id, keyword, text=text, file_id=fid, media_type=mtype, **formatting)
     await mgmt_reply(message, f"<blockquote>{pe('CHECK_CIRCLE')} <b>ғɪʟᴛᴇʀ ᴀᴅᴅᴇᴅ:</b> <code>{esc(keyword)}</code></blockquote>")
 
 

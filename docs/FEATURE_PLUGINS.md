@@ -326,3 +326,12 @@ those groups manually. Results list up to 15 group IDs per category. Telegram
 does not provide reliable attribution for a later manual re-ban, so a group
 admin's subsequent ban cannot always be distinguished from the original one.
 Tracking is process-local for command locking and assumes a single bot instance.
+
+### Formatted notes and filters
+
+Reply to a message with `/save name` or `/filter keyword` to preserve supported
+Telegram text formatting, media captions, and HTTP(S) URL buttons. Only URL
+buttons are copied: callback, login, and other interactive buttons are not.
+Existing plain-text entries still work. Inline command responses remain plain
+text; an inline response takes precedence over formatting from a replied message.
+If Telegram rejects a formatted response, the bot attempts a plain-text fallback.

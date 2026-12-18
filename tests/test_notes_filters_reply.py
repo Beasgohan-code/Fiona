@@ -12,12 +12,15 @@ NOTES_FILTERS = ROOT / "music/AoiMusic/plugins/manage/notes_filters.py"
 PURGE = ROOT / "music/AoiMusic/plugins/manage/purge.py"
 MANAGE_HELPERS = ROOT / "music/AoiMusic/utils/manage_helpers.py"
 REPLY_HELPERS = ROOT / "fiona_shared/replies.py"
+MANAGE_DB = ROOT / "music/AoiMusic/utils/manage_db.py"
 _HANDLER_NAMES = {"save_note_cmd", "save_filter_cmd"}
 _HELPER_NAMES = {
     "_extract_media",
     "_message_content",
     "_command_payload",
     "_command_arguments",
+    "_saved_reply_format",
+    "_saved_keyboard",
     "set_rules_cmd",
     "get_rules_cmd",
     "notes_and_filters_watcher",
@@ -74,7 +77,11 @@ def _load_note_filter_helpers():
 
     namespace = {
         "Message": object,
-        "ParseMode": SimpleNamespace(DISABLED="disabled"),
+        "ParseMode": SimpleNamespace(DISABLED="disabled", HTML="html"),
+        "SimpleNamespace": SimpleNamespace,
+        "urlsplit": __import__("urllib.parse", fromlist=["urlsplit"]).urlsplit,
+        "InlineKeyboardButton": lambda text, url: SimpleNamespace(text=text, url=url),
+        "InlineKeyboardMarkup": lambda rows: SimpleNamespace(inline_keyboard=rows),
         "NO_PREVIEW": object(),
         "LOGGER": SimpleNamespace(warning=lambda *args: log_warnings.append(args)),
         "resolve_chat_id": resolve_chat_id,
@@ -320,6 +327,79 @@ class ReplyCommandTests(unittest.IsolatedAsyncioTestCase):
             await namespace[handler](object(), message)
         self.assertEqual(notes[0][1]["text"], "inline response")
         self.assertEqual(saved_filters[0][1]["text"], "inline response")
+
+    async def test_overwriting_plain_notes_and_filters_clears_old_rich_fields(self):
+        tree = ast.parse(MANAGE_DB.read_text(encoding='utf-8'))
+        nodes = [node for node in tree.body if isinstance(node, ast.AsyncFunctionDef) and node.name in {'save_note', 'save_filter'}]
+        calls = []
+        async def update(*args, **kwargs): calls.append((args, kwargs))
+        collection = SimpleNamespace(update_one=update)
+        namespace = {'Optional': Optional, 'notes_col': collection, 'filters_col': collection}
+        exec(compile(ast.Module(body=nodes, type_ignores=[]), str(MANAGE_DB), 'exec'), namespace)
+        await namespace['save_note'](-1, 'hi', text='plain')
+        await namespace['save_filter'](-1, 'hi', text='plain')
+        for args, _kwargs in calls:
+            self.assertIsNone(args[1]['$set']['text_html'])
+            self.assertIsNone(args[1]['$set']['buttons'])
+
+    async def test_replied_filter_preserves_format_and_safe_url_buttons(self):
+        namespace, _notes, saved_filters, _replies, _logs = _load_note_filter_helpers()
+        class RichText(str):
+            @property
+            def html(self): return '<b>Hi</b> &amp; welcome'
+        reply = _reply_message(text=RichText('Hi & welcome'))
+        reply.entities = [object()]
+        reply.reply_markup = SimpleNamespace(inline_keyboard=[[
+            SimpleNamespace(text='Open', url='https://example.org/page'),
+            SimpleNamespace(text='Unsafe', url='javascript:alert(1)'),
+            SimpleNamespace(text='Callback', callback_data='delete'),
+            SimpleNamespace(text='Credentials', url='https://user:pass@example.org'),
+        ]])
+        message = SimpleNamespace(command=['filter', 'hi'], text='/filter hi', caption=None, reply_to_message=reply)
+        await namespace['save_filter_cmd'](object(), message)
+        data = saved_filters[0][1]
+        self.assertEqual(data['text_html'], '<b>Hi</b> &amp; welcome')
+        self.assertEqual(data['buttons'], [[{'text': 'Open', 'url': 'https://example.org/page'}]])
+        calls = []
+        async def send(text, **kwargs): calls.append((text, kwargs))
+        await namespace['_send_saved_item'](SimpleNamespace(reply_text=send), data)
+        self.assertEqual(calls[0][0], '<b>Hi</b> &amp; welcome')
+        self.assertEqual(calls[0][1]['parse_mode'], 'html')
+        self.assertEqual(calls[0][1]['reply_markup'].inline_keyboard[0][0].url, 'https://example.org/page')
+
+    async def test_inline_override_does_not_copy_reply_format_or_buttons(self):
+        namespace, _notes, saved_filters, _replies, _logs = _load_note_filter_helpers()
+        class RichText(str):
+            @property
+            def html(self): return '<b>replied</b>'
+        reply = _reply_message(text=RichText('replied'))
+        reply.entities = [object()]
+        reply.reply_markup = SimpleNamespace(inline_keyboard=[[SimpleNamespace(text='link', url='https://example.org')]])
+        message = SimpleNamespace(command=['filter', 'hi', 'override'], text='/filter hi override', caption=None, reply_to_message=reply)
+        await namespace['save_filter_cmd'](object(), message)
+        self.assertNotIn('text_html', saved_filters[0][1])
+        self.assertNotIn('buttons', saved_filters[0][1])
+
+    async def test_formatted_media_caption_and_plain_fallback(self):
+        namespace, _notes, _filters, _replies, _logs = _load_note_filter_helpers()
+        calls = []
+        async def photo(fid, **kwargs):
+            calls.append((fid, kwargs))
+            raise ValueError('unsupported markup')
+        async def text(value, **kwargs): calls.append((value, kwargs))
+        message = SimpleNamespace(reply_photo=photo, reply_text=text)
+        await namespace['_send_saved_item'](message, {'file_id': 'abc', 'media_type': 'photo', 'text':'Hello', 'text_html':'<b>Hello</b>'})
+        self.assertEqual(calls[0][1]['caption'], '<b>Hello</b>')
+        self.assertEqual(calls[0][1]['parse_mode'], 'html')
+        self.assertEqual(calls[1][0], 'Hello')
+        self.assertEqual(calls[1][1]['parse_mode'], 'disabled')
+
+    async def test_stored_buttons_are_revalidated(self):
+        namespace, *_ = _load_note_filter_helpers()
+        markup = namespace['_saved_keyboard']({'buttons': [[{'text':'x','url':'https://example.org'},
+                                                            {'text':'bad','url':'file:///etc/passwd'},
+                                                            {'text':'bad','url':'https://u:p@example.org'}]]})
+        self.assertEqual(len(markup.inline_keyboard[0]), 1)
 
     async def test_filter_prefers_explicit_payload_over_replied_content(self):
         namespace, _notes, saved_filters, _replies, _logs = _load_note_filter_helpers()
