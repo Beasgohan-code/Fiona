@@ -5,11 +5,12 @@ import asyncio
 import html
 import logging
 import re
+import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import quote
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageColor, ImageDraw, ImageFont, ImageOps
 from pyrogram import Client, filters
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
 
@@ -18,6 +19,8 @@ from fiona_shared.replies import fetch_replied_message
 
 logger = logging.getLogger(__name__)
 _MAX_DOWNLOAD_BYTES = 2 * 1024 * 1024
+_MAX_MEDIA_BYTES = 10 * 1024 * 1024
+_MEDIA_SLOTS = asyncio.Semaphore(2)
 _MAX_IMAGE_SIDE = 512
 _MAX_IMAGE_PIXELS = _MAX_IMAGE_SIDE * _MAX_IMAGE_SIDE
 _STICKER_SET_NAME = re.compile(r"^[A-Za-z0-9_]{1,64}$")
@@ -275,6 +278,149 @@ async def quote_command(client, message: Message) -> None:
     except Exception as exc:
         logger.warning("Quote creation failed (%s)", type(exc).__name__)
         await reply_panel(message, rich_card("Quote", "I couldn't create that quote sticker. Please try a shorter message.", "⚠️"))
+
+
+async def _download_bounded(client, media, workspace: Path, name: str, limit: int) -> Path:
+    if not getattr(media, "file_id", None) or int(getattr(media, "file_size", 0) or 0) > limit:
+        raise ValueError("File is too large or unavailable")
+    downloaded = await client.download_media(str(media.file_id), file_name=str(workspace / name))
+    if not downloaded:
+        raise ValueError("Download failed")
+    source = Path(downloaded).resolve(strict=True)
+    if workspace not in source.parents or not source.is_file() or source.stat().st_size > limit:
+        raise ValueError("Invalid downloaded file")
+    return source
+
+
+async def _video_to_mp4(source: Path, output: Path, input_format: str) -> None:
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise RuntimeError("FFmpeg is not installed")
+    # Explicit demuxers prevent playlist input; no external network protocols.
+    process = await asyncio.create_subprocess_exec(
+        ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-max_alloc", "67108864", "-y",
+        "-protocol_whitelist", "file,pipe", "-f", input_format, "-threads", "1", "-i", str(source),
+        "-t", "15", "-frames:v", "450", "-an", "-sn", "-dn",
+        "-vf", "scale='min(512,iw)':'min(512,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,fps=30,format=yuv420p",
+        "-c:v", "libx264", "-threads", "1", "-preset", "veryfast", "-crf", "26", "-fs", str(_MAX_MEDIA_BYTES), "-movflags", "+faststart", str(output),
+        stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+    )
+    try:
+        await asyncio.wait_for(process.wait(), timeout=35)
+    except BaseException:
+        if process.returncode is None:
+            try:
+                process.kill()
+            except ProcessLookupError:
+                pass
+            await process.wait()
+        raise
+    if process.returncode != 0 or not output.is_file() or not 0 < output.stat().st_size <= _MAX_MEDIA_BYTES:
+        raise ValueError("Video conversion failed or exceeded its output limit")
+
+
+@Client.on_message(filters.command(["getvidsticker", "getvideo"]) & (filters.group | filters.private))
+async def video_export_command(client, message: Message) -> None:
+    """Convert a video sticker or Telegram animation to a bounded MP4."""
+    reply = await fetch_replied_message(client, message)
+    command = (getattr(message, "command", []) or [""])[0].lower()
+    if command == "getvidsticker":
+        media = getattr(reply, "sticker", None)
+        if not media or not getattr(media, "is_video", False):
+            await reply_panel(message, rich_card("Video export", "Reply to a video sticker with <code>/getvidsticker</code>.", "🎬"))
+            return
+        input_format, name = "matroska", "sticker.webm"
+    else:
+        media = getattr(reply, "animation", None)
+        if not media:
+            await reply_panel(message, rich_card("Video export", "Reply to a Telegram GIF/animation with <code>/getvideo</code>.", "🎬"))
+            return
+        mime = str(getattr(media, "mime_type", "") or "").lower()
+        if mime not in {"video/mp4", "image/gif", ""}:
+            await reply_panel(message, rich_card("Video export", "Only MP4 animations and GIF files are supported.", "⚠️"))
+            return
+        input_format, name = ("gif", "animation.gif") if mime == "image/gif" else ("mov", "animation.mp4")
+    if getattr(reply, "has_protected_content", False):
+        await reply_panel(message, rich_card("Video export", "Protected media cannot be exported.", "🔒"))
+        return
+    try:
+        async with _MEDIA_SLOTS:
+            with TemporaryDirectory(prefix="fiona-video-") as directory:
+                workspace = Path(directory).resolve()
+                source = await _download_bounded(client, media, workspace, name, _MAX_MEDIA_BYTES)
+                output = workspace / "video.mp4"
+                await _video_to_mp4(source, output, input_format)
+                await client.send_document(chat_id=message.chat.id, document=str(output), file_name="video.mp4",
+                                           reply_to_message_id=getattr(message, "id", None))
+    except Exception as exc:
+        logger.warning("Sticker video export failed (%s)", type(exc).__name__)
+        await reply_panel(message, rich_card("Video export", "Couldn't convert this file. It must be at most 10 MiB, and FFmpeg with H.264 support must be installed.", "⚠️"))
+
+
+def _meme_render(source: Path, output: Path, top: str, bottom: str, background: str) -> None:
+    color = ImageColor.getrgb(background)
+    with Image.open(source) as original:
+        width, height = original.size
+        if width <= 0 or height <= 0 or width * height > 12_000_000 or max(width, height) > 4096:
+            raise ValueError("Image dimensions exceed limits")
+        if getattr(original, "n_frames", 1) != 1:
+            raise ValueError("Animated media is not supported")
+        image = ImageOps.exif_transpose(original).convert("RGBA")
+    image.thumbnail((512, 512))
+    canvas = Image.new("RGBA", image.size, color + (255,))
+    canvas.alpha_composite(image)
+    draw = ImageDraw.Draw(canvas)
+    font = _quote_font(max(16, min(32, canvas.width // 12)))
+    def caption(text, at_bottom):
+        lines = _quote_lines(draw, text, font, max(1, canvas.width - 20))[:3]
+        height = len(lines) * (font.size + 6)
+        y = max(2, canvas.height - height - 8) if at_bottom else 6
+        for line in lines:
+            bbox = draw.textbbox((0, 0), line, font=font, stroke_width=2)
+            x = max(2, (canvas.width - (bbox[2] - bbox[0])) // 2)
+            draw.text((x, y), line, font=font, fill="white", stroke_width=2, stroke_fill="black")
+            y += font.size + 6
+    caption(top, False)
+    caption(bottom, True)
+    canvas.save(output, format="PNG", optimize=True)
+
+
+@Client.on_message(filters.command(["mmf"]) & (filters.group | filters.private))
+async def meme_command(client, message: Message) -> None:
+    """Caption a static image or static sticker; animated media is not modified."""
+    raw = str(getattr(message, "text", "") or "").split(None, 1)
+    payload = raw[1] if len(raw) > 1 else ""
+    match = re.search(r"\s+-back\s+(#[0-9a-fA-F]{6}|[a-zA-Z]{1,20})\s*$", payload)
+    background = match.group(1) if match else "black"
+    if match:
+        payload = payload[:match.start()]
+    if ";" not in payload:
+        await reply_panel(message, rich_card("Memify", "Reply to a photo or static sticker with <code>/mmf top;bottom [-back color]</code>.", "🎨"))
+        return
+    top, bottom = (part.strip()[:160] for part in payload.split(";", 1))
+    reply = await fetch_replied_message(client, message)
+    sticker = getattr(reply, "sticker", None)
+    media = sticker or getattr(reply, "photo", None)
+    if not media or (sticker and (getattr(sticker, "is_video", False) or getattr(sticker, "is_animated", False))):
+        await reply_panel(message, rich_card("Memify", "Reply to a photo or static sticker. Animated stickers are not supported yet.", "⚠️"))
+        return
+    if getattr(reply, "has_protected_content", False):
+        await reply_panel(message, rich_card("Memify", "Protected media cannot be edited.", "🔒"))
+        return
+    try:
+        async with _MEDIA_SLOTS:
+            with TemporaryDirectory(prefix="fiona-meme-") as directory:
+                workspace = Path(directory).resolve()
+                source = await _download_bounded(client, media, workspace, "input", _MAX_MEDIA_BYTES)
+                output = workspace / "meme.png"
+                await asyncio.to_thread(_meme_render, source, output, top, bottom, background)
+                if sticker:
+                    await client.send_sticker(message.chat.id, str(output), reply_to_message_id=getattr(message, "id", None))
+                else:
+                    await client.send_photo(message.chat.id, str(output), reply_to_message_id=getattr(message, "id", None))
+    except Exception as exc:
+        logger.warning("Memify failed (%s)", type(exc).__name__)
+        await reply_panel(message, rich_card("Memify", "Couldn't create the meme. Check the color and try an image up to 10 MiB.", "⚠️"))
 
 
 async def shutdown(_client=None) -> None:

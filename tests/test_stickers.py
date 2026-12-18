@@ -198,6 +198,8 @@ class StickerPluginTests(unittest.IsolatedAsyncioTestCase):
         pil.Image = image_module
         pil.ImageDraw = types.ModuleType("PIL.ImageDraw")
         pil.ImageFont = types.ModuleType("PIL.ImageFont")
+        pil.ImageColor = types.ModuleType("PIL.ImageColor")
+        pil.ImageOps = types.ModuleType("PIL.ImageOps")
         stubs = {
             "aoiwaifu": aoiwaifu,
             "aoiwaifu.unit": unit,
@@ -241,6 +243,49 @@ class StickerPluginTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(module, "_render_quote") as render:
             await module.quote_command(Client(), message)
         self.assertEqual(render.call_args.args[-1], "")
+
+    async def test_video_export_dispatches_and_rejects_wrong_kind(self):
+        module = self._load()
+        sticker = types.SimpleNamespace(file_id="id", is_video=True, file_size=12)
+        message = _FakeMessage(command=["getvidsticker"], reply=types.SimpleNamespace(sticker=sticker))
+        client = _FakeStickerClient()
+        async def convert(source, output, kind):
+            self.assertEqual(kind, "matroska")
+            output.write_bytes(b"mp4")
+        with patch.object(module, "_video_to_mp4", side_effect=convert):
+            await module.video_export_command(client, message)
+        self.assertEqual(client.documents[0]["file_name"], "video.mp4")
+        self.assertEqual(client.documents[0]["sent_bytes"], b"mp4")
+        sticker.is_video = False
+        await module.video_export_command(client, message)
+        self.assertIn("video sticker", message.replies[-1][0])
+
+    async def test_video_export_checks_size_and_protection(self):
+        module = self._load()
+        animation = types.SimpleNamespace(file_id="id", file_size=module._MAX_MEDIA_BYTES + 1, mime_type="video/mp4")
+        reply = types.SimpleNamespace(animation=animation)
+        message = _FakeMessage(command=["getvideo"], reply=reply)
+        client = _FakeStickerClient()
+        await module.video_export_command(client, message)
+        self.assertEqual(client.download_calls, [])
+        reply.has_protected_content = True
+        await module.video_export_command(client, message)
+        self.assertIn("Protected", message.replies[-1][0])
+
+    async def test_meme_parses_text_color_and_sends_sticker(self):
+        module = self._load()
+        sticker = types.SimpleNamespace(file_id="id", file_size=10, is_video=False, is_animated=False)
+        message = _FakeMessage(command=["mmf"], text="/mmf Top;Bottom -back red", reply=types.SimpleNamespace(sticker=sticker))
+        class Client(_FakeStickerClient):
+            async def send_sticker(self, *args, **kwargs): self.sent = args
+        client = Client()
+        with patch.object(module, "_meme_render") as render:
+            await module.meme_command(client, message)
+        self.assertEqual(render.call_args.args[2:], ("Top", "Bottom", "red"))
+        self.assertTrue(client.sent[1].endswith("meme.png"))
+        sticker.is_video = True
+        await module.meme_command(client, message)
+        self.assertIn("not supported", message.replies[-1][0])
 
     async def test_metadata_and_static_png_export_use_temporary_files(self):
         module = self._load()

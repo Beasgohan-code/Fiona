@@ -7,6 +7,12 @@ enabled_by_default: true
 tags: [stickers, tools, media]
 permissions: [file_download]
 commands:
+  - name: getvidsticker
+    description: Convert a video sticker to MP4
+  - name: getvideo
+    description: Convert a Telegram GIF to MP4
+  - name: mmf
+    description: Add captions to a photo or static sticker
   - name: q
     description: Quote a replied-to message as a sticker
   - name: qr

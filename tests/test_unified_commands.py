@@ -144,7 +144,7 @@ class MenuCoverageTests(unittest.TestCase):
         self.assertNotIn("end", game_commands)
 
     def test_sticker_commands_do_not_conflict_with_other_handlers(self):
-        commands = {"q", "qr", "stickerid", "stickerinfo", "stinfo", "getsticker", "stickerfile"}
+        commands = {"q", "qr", "stickerid", "stickerinfo", "stinfo", "getsticker", "stickerfile", "getvidsticker", "getvideo", "mmf"}
         other = set()
         for file, arg in _iter_command_calls():
             if file == ROOT / "waifu/aoiwaifu/plugins/stickers/plugin.py":

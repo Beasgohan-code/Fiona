@@ -40,7 +40,7 @@ This is a feature adaptation, not a wholesale replacement of the three upstream 
 | Plugin | Features |
 | --- | --- |
 | `wordseek` | Shared 4/5/6-letter word puzzles, hints, scoreboards, and owner-reviewed word suggestions |
-| `stickers` | Text quote stickers, sticker details and static PNG/original file export |
+| `stickers` | Text quote stickers, sticker details, static PNG/original file export, bounded MP4 conversion and static memify |
 | `fun` | Consent-first `/hug`, `/kiss`, and `/cuddle` invitation cards with recipient-only accept/pass buttons; `/pat`, `/highfive`, `/slap`, `/bonk`, and `/couple` match cards (reply to a member for a personal pairing) |
 | `chatbot` | Automatic private text replies and optional group mention/reply assistance; per-group opt-in checks use a short fail-closed cache, and `/ask` can use one explicitly replied-to text message |
 
@@ -285,3 +285,12 @@ credentials in group chats. Heroku config remains managed through its API.
 
 The restored version does not implement the later experimental
 `RICH_IMAGE_MESSAGES` switch; setting that name cannot enable rich photos.
+
+### Sticker media tools
+
+`/getvidsticker` converts a replied video sticker to MP4 and `/getvideo` converts
+a replied Telegram animation or GIF. Exports require FFmpeg with H.264 support,
+accept at most 10 MiB and are limited to 15 seconds and 512-pixel dimensions.
+`/mmf top;bottom [-back color]` captions a replied photo or static sticker;
+animated/video meme captions are not supported. These tools operate on
+local temporary files, which are removed after sending.

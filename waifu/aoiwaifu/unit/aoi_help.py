@@ -68,7 +68,9 @@ HELP_DATA = {
         "HELP": (
             "• Reply to text with `/q` for a quote sticker, or `/qr` / `/q r` to include one replied-to message\n"
             "• `/stickerid` shows file IDs; `/stickerinfo` or `/stinfo` shows sticker details and its pack\n"
-            "• `/getsticker` exports a static sticker as PNG; `/stickerfile` saves the original file"
+            "• `/getsticker` exports a static sticker as PNG; `/stickerfile` saves the original file\n"
+            "• `/getvidsticker` converts a video sticker to MP4; `/getvideo` converts a Telegram GIF to MP4\n"
+            "• `/mmf top;bottom [-back color]` captions a photo or static sticker (not animated media)"
         ),
     },
     "plugins": {
