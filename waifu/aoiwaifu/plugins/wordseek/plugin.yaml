@@ -28,5 +28,7 @@ commands:
   - name: suggestword
     description: Suggest a word for owner review
 callbacks:
+  - pattern: "^wordseek:(rules|hint:[a-f0-9]{12}:[0-6])$"
+    description: Read rules or reveal a hint for the current puzzle
   - pattern: "^wordseek:suggestion:(approve|reject):[a-z]{4,6}$"
     description: Owner-only review of submitted answer suggestions

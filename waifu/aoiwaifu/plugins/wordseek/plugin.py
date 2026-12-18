@@ -5,6 +5,8 @@ import asyncio
 import html
 import logging
 import random
+import re
+import secrets
 import time
 
 from cachetools import TTLCache
@@ -12,7 +14,7 @@ from pyrogram import Client, filters
 from pyrogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from aoiwaifu import OWNER_ID
-from aoiwaifu.unit.rich_ui import reply_panel, rich_card, rich_table, user_mention
+from aoiwaifu.unit.rich_ui import premium_button, reply_panel, rich_card, rich_table, user_mention
 from aoiwaifu.unit.word_game_logic import (
     WORDSEEK_ANSWER_BANKS,
     WORDSEEK_MAX_GUESSES,
@@ -251,6 +253,37 @@ def _usage() -> str:
     )
 
 
+def _known_positions(game: dict) -> set[int]:
+    """Only letters already earned by hints or green feedback are visible."""
+    known = set(game.get("hints") or ())
+    for previous in game["guesses"]:
+        known.update(index for index, letter in enumerate(previous) if letter == game["word"][index])
+    return known
+
+
+def _game_keyboard(game: dict) -> InlineKeyboardMarkup:
+    """Controls carry only a random round token, never the answer."""
+    token = game["token"]
+    return InlineKeyboardMarkup([[
+        premium_button("Hint · −5", emoji="INFO", style="PRIMARY",
+                       callback_data=f"wordseek:hint:{token}:{len(game['hints'])}"),
+        premium_button("How to play", emoji="HELP_SUPPORT", style="PRIMARY",
+                       callback_data="wordseek:rules"),
+    ]])
+
+
+def _reveal_hint(chat_id: int, game: dict) -> int | None:
+    known = _known_positions(game)
+    available = [index for index in range(game["length"]) if index not in known]
+    if not available:
+        return None
+    index = random.SystemRandom().choice(available)
+    game["hints"].add(index)
+    game["last_activity"] = time.monotonic()
+    _ACTIVE_GAMES[chat_id] = game
+    return index
+
+
 def _game_card(game: dict, footer: str | None = None) -> str:
     """Render a compact board without exposing the answer during play."""
     length = int(game["length"])
@@ -260,30 +293,36 @@ def _game_card(game: dict, footer: str | None = None) -> str:
     status_label = {"active": "In play", "solved": "Solved", "ended": "Ended"}.get(status, "Finished")
     remaining = max(0, WORDSEEK_MAX_GUESSES - len(guesses))
     visible = guesses[-10:]
+    known = _known_positions(game)
+    slots = " ".join(game["word"][index].upper() if index in known else "·" for index in range(length))
     colors = {"correct": "🟩", "present": "🟨", "absent": "🟥"}
     rows = []
     for number, guess in enumerate(visible, start=len(guesses) - len(visible) + 1):
         marks = wordseek_feedback(guess, game["word"])
-        rows.append(f"<code>{number:02d}</code>  {''.join(colors[mark] for mark in marks)}  <code>{html.escape(guess.upper())}</code>")
+        rows.append(f"<code>{number:02d}</code>  <code>{''.join(colors[mark] for mark in marks)}</code>  <code>{html.escape(guess.upper())}</code>")
     board = "\n".join(rows) if rows else "<i>Your board is empty — send a word to begin.</i>"
     body = (
         f"<blockquote><b>{length}-letter mode</b>  ·  Level <b>{level}</b>  ·  {status_label}\n"
         f"<b>Guesses</b>  {len(guesses)}/{WORDSEEK_MAX_GUESSES}  ·  <b>Remaining</b>  {remaining}</blockquote>\n"
+        f"<b>Known letters</b>  <code>{slots}</code>\n\n"
         f"<b>Guess board</b>\n{board}"
     )
     if len(guesses) > len(visible):
         body += f"\n<i>Showing the latest {len(visible)} guesses.</i>"
-    body += "\n\n🟩 Right spot  ·  🟨 Wrong spot  ·  🟥 Not used"
+    body += "\n\n<code>🟩</code> Right spot  ·  <code>🟨</code> Wrong spot  ·  <code>🟥</code> Not used"
     if game.get("hints"):
         hints = " · ".join(
             f"#{index + 1} <b>{html.escape(game['word'][index].upper())}</b>"
             for index in sorted(game["hints"])
         )
         body += f"\n\n💡 <b>Clues</b>  {hints} <i>(−5 points each)</i>"
+    if status == "active":
+        next_points = wordseek_points(len(guesses) + 1, len(game.get("hints") or ()))
+        body += f"\n\n<b>Next solve</b>  <code>{next_points}</code> points"
     if footer:
         body += f"\n\n{footer}"
     elif status == "active":
-        body += "\n\n<i>Send a word to guess · /hint for a clue</i>"
+        body += "\n<i>Send a word to guess · /hint for a clue</i>"
     return rich_card("WordSeek", body, "🔍")
 
 
@@ -436,6 +475,7 @@ async def _start_game(message: Message, length: int) -> None:
     )
     game = {
         "word": answer,
+        "token": secrets.token_hex(6),
         "length": length,
         "level": level,
         "guesses": [],
@@ -451,7 +491,7 @@ async def _start_game(message: Message, length: int) -> None:
         await word_game_store.wordseek_add_history(chat_id, answer)
     except Exception as exc:
         logger.warning("WordSeek history write failed: %s", exc)
-    await reply_panel(message, _game_card(game, "Send a single word as your guess. Use <code>/hint</code> for a clue."))
+    await reply_panel(message, _game_card(game, "Send a single word as your guess. Use <code>/hint</code> for a clue."), reply_markup=_game_keyboard(game))
 
 
 @Client.on_message(filters.command(["wordseek", "new", "new4", "new5", "new6", "hint", "wordend", "leaderboard", "myscore", "suggestword"]) & (filters.group | filters.private))
@@ -571,30 +611,14 @@ async def wordseek_command(client: Client, message: Message):
             if game is None or game.get("status") != "active":
                 await reply_panel(message, rich_card("WordSeek", "Start a puzzle first with <code>/wordseek</code>.", "💡"))
                 return
-            known = set(game["hints"])
-            for previous_guess in game["guesses"]:
-                known.update(
-                    index
-                    for index, letter in enumerate(previous_guess)
-                    if letter == game["word"][index]
-                )
-            available = [index for index in range(game["length"]) if index not in known]
-            if not available:
+            index = _reveal_hint(chat_id, game)
+            if index is None:
                 await reply_panel(message, rich_card("WordSeek", "No more hints are available for this puzzle.", "💡"))
                 return
-            index = random.SystemRandom().choice(available)
-            game["hints"].add(index)
-            game["last_activity"] = time.monotonic()
-            _ACTIVE_GAMES[chat_id] = game  # Refresh the idle cache after valid activity.
             await reply_panel(
                 message,
-                rich_card(
-                    "WordSeek hint",
-                    f"<blockquote><b>Position {index + 1}</b>  ·  <code>{game['word'][index].upper()}</code></blockquote>\n"
-                    "💡 Each hint reduces your score by <b>5 points</b>.\n"
-                    "<i>Send your next guess whenever you’re ready.</i>",
-                    "💡",
-                ),
+                _game_card(game, f"💡 <b>Hint:</b> Position <code>{index + 1}</code> is <code>{game['word'][index].upper()}</code> · −5 points."),
+                reply_markup=_game_keyboard(game),
             )
             return
         if action == "end":
@@ -627,6 +651,36 @@ async def wordseek_command(client: Client, message: Message):
         else:
             length = 5
         await _start_game(message, length)
+
+
+@Client.on_callback_query(filters.regex(r"^wordseek:(?:rules|hint:[a-f0-9]{12}:[0-6])$"))
+async def wordseek_controls_callback(_, query: CallbackQuery) -> None:
+    data = getattr(query, "data", None)
+    if isinstance(data, bytes):
+        try:
+            data = data.decode("ascii")
+        except UnicodeDecodeError:
+            data = ""
+    if data == "wordseek:rules":
+        return await query.answer("Guess a word in chat. 🟩 right spot · 🟨 wrong spot · 🟥 absent. Up to 30 guesses. A hint costs 5 points.", show_alert=True)
+    match = re.fullmatch(r"wordseek:hint:([a-f0-9]{12}):([0-6])", data or "")
+    message = getattr(query, "message", None)
+    user = getattr(query, "from_user", None)
+    if not match or not message or not _is_group(message) or not user or getattr(user, "is_bot", False):
+        return await query.answer("This control is unavailable.", show_alert=True)
+    chat_id = int(message.chat.id)
+    async with _lock_for(chat_id):
+        game = _ACTIVE_GAMES.get(chat_id)
+        if not game or game.get("status") != "active" or _expire_idle_game(chat_id, game) or game.get("token") != match.group(1):
+            return await query.answer("This puzzle has ended. Start another with /new.", show_alert=True)
+        if len(game["hints"]) != int(match.group(2)):
+            return await query.answer("A hint was already used. Use the latest board.", show_alert=True)
+        index = _reveal_hint(chat_id, game)
+        if index is None:
+            return await query.answer("No more hints are available.", show_alert=True)
+        await query.answer("Hint revealed · −5 points")
+        await reply_panel(message, _game_card(game, f"💡 <b>Hint:</b> Position <code>{index + 1}</code> is <code>{game['word'][index].upper()}</code> · −5 points."),
+                          reply_markup=_game_keyboard(game))
 
 
 @Client.on_message(filters.group & filters.text, group=3)
@@ -743,7 +797,7 @@ async def handle_wordseek_guess(_, message: Message):
                 _game_card(game, f"No guesses left. The word was <b>{game['word'].upper()}</b>. Start again with <code>/wordseek</code>."),
             )
             return
-        await reply_panel(message, _game_card(game))
+        await reply_panel(message, _game_card(game), reply_markup=_game_keyboard(game))
 
 
 

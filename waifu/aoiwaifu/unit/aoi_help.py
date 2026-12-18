@@ -16,7 +16,7 @@ HELP_DATA = {
             "🔍 WordSeek · the word guessing challenge\n\n"
             "• `/new`, `/new4`, `/new5`, `/new6` start a group puzzle; `/new` uses five letters\n"
             "• Send a word to guess. 🟩 right spot · 🟨 wrong spot · 🟥 absent; maximum 30 guesses\n"
-            "• `/hint` reveals one letter (−5 points); `/wordend` ends the game. `/end` remains music-only\n"
+            "• Tap Hint or use `/hint` to reveal a letter (−5 points); `/wordend` ends the game. `/end` remains music-only\n"
             "• `/leaderboard [today|week|month|year|all]` and `/myscore` show scores\n"
             "• `/suggestword <word>` submits a 4–6 letter word for owner approval\n"
             "• `/wordseek` opens the rules privately or starts the default puzzle in a group; the owner can review with `/wordseek suggestions` privately"

@@ -198,6 +198,7 @@ def _load_handler():
     async def fake_reply_panel(message, content, **kwargs):
         return await message.reply_text(content, **kwargs)
 
+    rich_ui.premium_button = lambda text, **kwargs: _FakeInlineButton(text, **kwargs)
     rich_ui.reply_panel = fake_reply_panel
     rich_ui.rich_card = lambda title, body, emoji=None: f"{title}\n{body}"
     rich_ui.rich_table = lambda headers, rows: repr((headers, rows))
@@ -376,6 +377,79 @@ class WordSeekHandlerTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("APPLE", card)
             game["status"] = "solved"
             self.assertIn("Solved", module._game_card(game))
+
+    async def test_new_board_shows_only_earned_letters_and_score(self):
+        with _load_handler() as (module, _fake_app, _store):
+            game = {"word": "apple", "length": 5, "level": 1, "guesses": ["grape"], "hints": {1}, "status": "active"}
+            card = module._game_card(game)
+            self.assertIn("Known letters", card)
+            self.assertIn("<code>· P · · E</code>", card)
+            self.assertIn("<code>23</code> points", card)
+            self.assertNotIn("APPLE", card)
+            self.assertIn("<code>🟥", card)
+            self.assertIn("<code>🟩</code> Right spot", card)
+
+    async def test_hint_button_is_round_bound_and_replay_safe(self):
+        with _load_handler() as (module, fake_app, _store):
+            start = _FakeMessage(command=["new"])
+            await module.wordseek_command(fake_app, start)
+            game = module._ACTIVE_GAMES[-10042]
+            buttons = start.replies[-1][1]["reply_markup"].inline_keyboard[0]
+            self.assertEqual(buttons[0].text, "Hint · −5")
+            self.assertNotIn(game["word"], buttons[0].callback_data)
+            class Query:
+                def __init__(self, message, data):
+                    self.message = message
+                    self.data = data
+                    self.from_user = types.SimpleNamespace(id=21, is_bot=False)
+                    self.answers = []
+                async def answer(self, text, **kwargs):
+                    self.answers.append((text, kwargs))
+            query = Query(start, buttons[0].callback_data)
+            await module.wordseek_controls_callback(None, query)
+            self.assertEqual(len(game['hints']), 1)
+            self.assertIn("Hint revealed", query.answers[-1][0])
+            updated = start.replies[-1][1]['reply_markup'].inline_keyboard[0][0].callback_data
+            self.assertNotEqual(buttons[0].callback_data, updated)
+            await module.wordseek_controls_callback(None, query)
+            self.assertEqual(len(game['hints']), 1)
+            self.assertIn("already used", query.answers[-1][0])
+            game['token'] = 'abcdef123456'
+            await module.wordseek_controls_callback(None, Query(start, updated))
+            self.assertEqual(len(game['hints']), 1)
+
+    async def test_hint_button_checks_chat_and_expired_games(self):
+        with _load_handler() as (module, fake_app, _):
+            start = _FakeMessage(command=['new'])
+            await module.wordseek_command(fake_app, start)
+            game = module._ACTIVE_GAMES[-10042]
+            data = start.replies[-1][1]['reply_markup'].inline_keyboard[0][0].callback_data
+            class Query:
+                def __init__(self, message):
+                    self.message, self.data = message, data
+                    self.from_user = types.SimpleNamespace(id=21, is_bot=False)
+                    self.answers = []
+                async def answer(self, text, **kwargs): self.answers.append((text, kwargs))
+            wrong_chat = Query(_FakeMessage(chat_id=-999))
+            await module.wordseek_controls_callback(None, wrong_chat)
+            self.assertEqual(game['hints'], set())
+            game['last_activity'] = time.monotonic() - module.GAME_IDLE_TIMEOUT_SECONDS - 1
+            expired = Query(start)
+            await module.wordseek_controls_callback(None, expired)
+            self.assertIn("ended", expired.answers[-1][0])
+            self.assertEqual(game['hints'], set())
+
+    async def test_rules_button_is_read_only(self):
+        with _load_handler() as (module, fake_app, _):
+            class Query:
+                data = 'wordseek:rules'
+                async def answer(self, text, **kwargs):
+                    self.text, self.kwargs = text, kwargs
+            q = Query()
+            await module.wordseek_controls_callback(None, q)
+            self.assertIn('30 guesses', q.text)
+            self.assertTrue(q.kwargs['show_alert'])
+            self.assertFalse(module._ACTIVE_GAMES)
 
     async def test_score_card_escapes_player_names(self):
         with _load_handler() as (module, _fake_app, _store):

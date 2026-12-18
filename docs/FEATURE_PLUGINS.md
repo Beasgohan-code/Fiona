@@ -57,9 +57,11 @@ scores, karma records and wallet balances are not deleted or migrated.
 In a group, `/new` or `/new5` starts a 5-letter puzzle; `/new4` and `/new6`
 select the other lengths. Send dictionary words as normal messages. 🟩 means
 correct letter and position; 🟨 means the letter is elsewhere; 🟥 means absent.
-Each puzzle has at most 30 valid guesses. `/hint` reveals one letter and costs
-5 points; `/wordend` ends the game. `/end` remains the existing music command,
-so WordSeek never registers it. `/wordseek` starts the default game in groups
+Each puzzle has at most 30 valid guesses. The board shows earned positions and
+the next-solve score. Tap **Hint · −5** or use `/hint` to reveal a letter at a
+cost of 5 points; old hint buttons cannot charge a second hint. `/wordend`
+ends the game. `/end` remains the existing music command, so WordSeek never
+registers it. `/wordseek` starts the default game in groups
 and shows the rules privately. `/leaderboard [today|week|month|year|all]`
 shows group scores, and `/myscore` shows your total. Daily boundaries use UTC.
 
