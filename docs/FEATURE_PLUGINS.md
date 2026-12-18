@@ -314,3 +314,15 @@ The existing `/gban` and `/ungban` remain available to sudo users, and
 does not record exactly which groups it banned a user in; its `/ungban`
 currently attempts an unban in all served groups. It is not equivalent to a
 recorded-group-only reversal. `/ungbanall` is not implemented.
+
+### Global ban tracking
+
+`/gban` attempts group bans only where the current membership can be verified
+and skips existing bans and administrators. Confirmed actions are recorded in
+MongoDB; `/ungban` removes the bot-wide block and only attempts to undo those
+recorded group actions. Failed unbans can be retried with `/ungban`. Bans from
+before tracking and uncertain requests are not automatically undone; review
+those groups manually. Results list up to 15 group IDs per category. Telegram
+does not provide reliable attribution for a later manual re-ban, so a group
+admin's subsequent ban cannot always be distinguished from the original one.
+Tracking is process-local for command locking and assumes a single bot instance.
