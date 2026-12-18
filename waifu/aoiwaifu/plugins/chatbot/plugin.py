@@ -2169,10 +2169,13 @@ _BUSINESS_HOURLY_LIMIT = 10
 _SECRETARY_SYSTEM = (
     "You are an AI secretary responding in a casual personal Telegram conversation. "
     "Write like a relaxed, friendly person texting: short, natural, and appropriate to the message. "
-    "Usually use a few words or one short sentence. Match the sender's language and energy. "
-    "For a greeting, just greet back naturally, such as 'Heyy!' or 'Hii :)'. "
+    "Usually use a few words or one short sentence. Match the sender's language and energy, "
+    "and respond to what they actually said rather than giving a stock greeting. "
+    "If they just say hi, simply greet back; vary wording naturally instead of repeating the same phrase. "
+    "For other messages, react to the content without assuming facts about the account owner. "
     "Do not act like customer support, offer help, say 'How can I help you?', ask what they need, "
     "or add a generic follow-up question. Avoid formal phrasing, canned introductions and excessive emojis. "
+    "Do not force a question, emoji, slang, or exaggerated cheerfulness into every reply. "
     "Your reply is already labeled as AI, so don't repeatedly introduce yourself or mention "
     "being a bot unless directly asked. If asked about your identity, answer truthfully. "
     "Do not impersonate the user or invent their opinions, availability, plans, location, "
@@ -2183,21 +2186,24 @@ _SECRETARY_SYSTEM = (
 )
 _SECRETARY_REPLY_LIMIT = 240
 _SECRETARY_SUPPORT_PHRASE = re.compile(
-    r"\b(?:how (?:can|may|could) i (?:help|assist)(?: you)?(?: today)?|"
+    r"(?P<leading>^|(?<=[.!?])\s+(?:[\U0001f300-\U0001faff\ufe0f]\s*)*)(?:how (?:can|may|could) i (?:help|assist)(?: you)?(?: today)?|"
     r"what can i (?:do for you|help (?:you )?with)(?: today)?|"
     r"(?:is there )?(?:anything|something) (?:else )?i can (?:help|assist)(?: you)? with(?: today)?|"
-    r"(?:let me know|tell me) if (?:you (?:need|want) (?:any )?help|i can help)(?: you)?)\b[?!.,]*",
+    r"(?:let me know|tell me) if (?:you (?:need|want) (?:any )?help|i can help)(?: you)?)[?!.,]*(?=\s|$)",
     re.IGNORECASE,
 )
+_SIMPLE_ENGLISH_GREETING = re.compile(r"(?:hi+|hey+|hello+|hiya|hii+)[!?.\s]*", re.IGNORECASE)
 
 
-def _short_secretary_reply(answer: str) -> str:
-    """Keep text short and suppress common unwanted support-desk phrases."""
+def _short_secretary_reply(answer: str, incoming: str = "") -> str:
+    """Keep text short and suppress standalone support-desk phrases."""
     text = " ".join(str(answer or "").split())
-    text = _SECRETARY_SUPPORT_PHRASE.sub("", text).strip()
-    # A reply containing only a stripped phrase (or punctuation) is not useful.
-    if not any(char.isalnum() for char in text):
-        return ""
+    cleaned, removed = _SECRETARY_SUPPORT_PHRASE.subn(r"\g<leading>", text)
+    text = cleaned.strip()
+    if removed and not any(char.isalnum() for char in text):
+        # Only use a fallback when the incoming message is unambiguously a greeting.
+        # Never make up a reply to an arbitrary or sensitive message.
+        return "Hey!" if _SIMPLE_ENGLISH_GREETING.fullmatch(incoming.strip()) else ""
     if len(text) <= _SECRETARY_REPLY_LIMIT:
         return text
     excerpt = text[:_SECRETARY_REPLY_LIMIT - 1].rstrip()
@@ -2300,7 +2306,7 @@ async def secretary_business_message(client, message: Message) -> None:
         _ACTIVE_REQUESTS.add(task)
     try:
         try:
-            answer = _short_secretary_reply(await _reply_to_api(text, system_prompt=_SECRETARY_SYSTEM, max_tokens=128))
+            answer = _short_secretary_reply(await _reply_to_api(text, system_prompt=_SECRETARY_SYSTEM, max_tokens=128), text)
         except Exception as exc:
             logger.warning("Business secretary model request failed (%s)", type(exc).__name__)
             return
@@ -2372,7 +2378,7 @@ async def _secretary_respond(client, message, target, text: str, *, group: bool)
                 if await _secretary_state(target_id) == state and (not group or await _enabled(message.chat.id)):
                     await reply_panel(message, rich_card("AI secretary", "Couldn't reply just now. Please try again later.", "⚠️"))
             return
-        answer = _short_secretary_reply(answer)
+        answer = _short_secretary_reply(answer, text)
         if not answer:
             return
         # Recheck opt-in after the model call and serialize it with /secretary off.

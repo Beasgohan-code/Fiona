@@ -71,6 +71,14 @@ class BusinessSecretaryTests(unittest.IsolatedAsyncioTestCase):
             m._reply_to_api.assert_not_awaited()
             c.send_message.assert_not_awaited()
 
+    async def test_greeting_avoids_support_language(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            await m._SECRETARIES.update_one({'_id':17}, {'$set':{'business_enabled':True}}, upsert=True)
+            c = client(); m._reply_to_api = AsyncMock(return_value='How can I help you today?')
+            msg = incoming(); msg.text = 'Hii!'
+            await m.secretary_business_message(c, msg)
+            self.assertEqual(c.send_message.await_args.kwargs['text'], '🤖 AI secretary · Hey!')
+
     async def test_same_message_id_in_different_chats_is_not_a_duplicate(self):
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
             await m._SECRETARIES.update_one({'_id':17}, {'$set':{'enabled':True, 'business_enabled':True}}, upsert=True)
