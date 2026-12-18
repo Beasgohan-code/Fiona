@@ -188,6 +188,8 @@ class StickerPluginTests(unittest.IsolatedAsyncioTestCase):
             group=_Filter(),
             private=_Filter(),
         )
+        pyrogram_enums = types.ModuleType("pyrogram.enums")
+        pyrogram_enums.ParseMode = types.SimpleNamespace(HTML=object())
         pyrogram_types = types.ModuleType("pyrogram.types")
         pyrogram_types.Message = object
         pyrogram_types.InlineKeyboardButton = _InlineKeyboardButton
@@ -206,6 +208,7 @@ class StickerPluginTests(unittest.IsolatedAsyncioTestCase):
             "aoiwaifu.unit.rich_ui": _rich_ui_stub(),
             "pyrogram": pyrogram,
             "pyrogram.types": pyrogram_types,
+            "pyrogram.enums": pyrogram_enums,
             "PIL": pil,
             "PIL.Image": image_module,
         }
@@ -214,6 +217,67 @@ class StickerPluginTests(unittest.IsolatedAsyncioTestCase):
             spec = importlib.util.spec_from_file_location(module.__name__, STICKERS_PATH)
             spec.loader.exec_module(module)
         return module
+
+    async def test_quote_renderer_handles_long_text_and_nested_quote(self):
+        from tempfile import TemporaryDirectory
+        from PIL import Image, ImageDraw, ImageFont
+        module = self._load()
+        module.Image, module.ImageDraw, module.ImageFont = Image, ImageDraw, ImageFont
+        with TemporaryDirectory() as directory:
+            output = Path(directory) / "quote.png"
+            module._render_quote(output, "long text " * 60, "A\nB", "Earlier message " * 30)
+            with Image.open(output) as image:
+                self.assertEqual(image.size, (512, 512))
+                self.assertEqual(image.format, "PNG")
+            module._render_quote(output, "test", "Name", "nested", (255, 255, 255))
+            with Image.open(output) as image:
+                self.assertEqual(image.getpixel((0, 0)), (255, 255, 255, 255))
+        font = ImageFont.truetype("DejaVuSans.ttf", 18)
+        image = Image.new("RGB", (512, 512))
+        draw = ImageDraw.Draw(image)
+        fitted = module._fit_ellipsis(draw, "W" * 100, font, 200)
+        self.assertTrue(fitted.endswith("…"))
+        self.assertLessEqual(draw.textbbox((0, 0), fitted, font=font)[2], 200)
+
+    async def test_long_single_word_wrap_is_bounded_and_lossless(self):
+        module = self._load()
+        class Draw:
+            calls = 0
+            def textbbox(self, point, text, font=None):
+                self.calls += 1
+                return (0, 0, len(text) * 10, 10)
+        draw = Draw()
+        text = "W" * 600
+        lines = module._quote_lines(draw, text, object(), 100)
+        self.assertEqual("".join(lines), text)
+        self.assertTrue(all(len(line) <= 10 for line in lines))
+        self.assertLess(draw.calls, 800)
+
+    async def test_quote_color_options_and_nested_alias(self):
+        from PIL import ImageColor
+        module = self._load()
+        module.ImageColor = ImageColor
+        self.assertEqual(module._quote_options(["q", "reply", "#FFFFFF"]), (True, (255, 255, 255)))
+        self.assertEqual(module._quote_options(["qr", "red"]), (True, (255, 0, 0)))
+        self.assertIn(module._quote_options(["q", "random"])[1], module._QUOTE_COLORS)
+        for bad in (["q", "2"], ["q", "../../etc"], ["q", "nonexistentcolor"], ["q", "red", "blue"]):
+            with self.assertRaises(ValueError):
+                module._quote_options(bad)
+
+    async def test_quote_command_applies_color_without_disclosing_text(self):
+        from PIL import ImageColor
+        module = self._load()
+        module.ImageColor = ImageColor
+        replied = types.SimpleNamespace(text="hello", from_user=types.SimpleNamespace(first_name="Ada"))
+        message = _FakeMessage(command=["q", "#ffffff"], reply=replied)
+        client = types.SimpleNamespace(send_sticker=__import__("unittest.mock", fromlist=["AsyncMock"]).AsyncMock())
+        with patch.object(module, "_render_quote") as render:
+            await module.quote_command(client, message)
+        self.assertEqual(render.call_args.args[-1], (255, 255, 255))
+        client.send_sticker.assert_awaited_once()
+        invalid = _FakeMessage(command=["q", "3"], reply=replied)
+        await module.quote_command(client, invalid)
+        self.assertIn("Multiple-message", invalid.replies[-1][0])
 
     async def test_quote_nested_and_protected(self):
         module = self._load()
@@ -232,6 +296,16 @@ class StickerPluginTests(unittest.IsolatedAsyncioTestCase):
         await module.quote_command(client, message)
         self.assertIn("Protected", message.replies[-1][0])
         self.assertEqual(len(client.sent), 1)
+
+    async def test_long_quote_is_marked_as_truncated(self):
+        from unittest.mock import AsyncMock
+        module = self._load()
+        message = _FakeMessage(command=["q"], reply=types.SimpleNamespace(text="a" * 601))
+        client = types.SimpleNamespace(send_sticker=AsyncMock())
+        with patch.object(module, "_render_quote") as render:
+            await module.quote_command(client, message)
+        self.assertEqual(len(render.call_args.args[1]), 600)
+        self.assertTrue(render.call_args.args[1].endswith("…"))
 
     async def test_nested_quote_does_not_include_protected_message(self):
         module = self._load()
@@ -311,6 +385,7 @@ class StickerPluginTests(unittest.IsolatedAsyncioTestCase):
         await module.get_sticker_command(client, export_message)
         self.assertEqual(client.download_calls[0][0], "file-id-123")
         self.assertEqual(client.documents[0]["file_name"], "sticker.png")
+        self.assertIs(client.documents[0]["parse_mode"], module.ParseMode.HTML)
         self.assertEqual(client.documents[0]["sent_bytes"], b"fake-png")
         self.assertFalse(Path(client.documents[0]["document"]).exists())
 
@@ -348,6 +423,7 @@ class StickerPluginTests(unittest.IsolatedAsyncioTestCase):
             client = _FakeStickerClient()
             await module.sticker_file_command(client, message)
             self.assertEqual(client.documents[0]["file_name"], f"sticker.{extension}")
+            self.assertIs(client.documents[0]["parse_mode"], module.ParseMode.HTML)
             self.assertEqual(client.documents[0]["sent_bytes"], b"fake-webp")
             self.assertFalse(Path(client.documents[0]["document"]).exists())
 

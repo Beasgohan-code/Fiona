@@ -209,6 +209,8 @@ def _plugin_environment(path: Path, *, chatbot=False):
         private=_Filter(),
         text=_Filter(),
     )
+    pyrogram_enums = types.ModuleType("pyrogram.enums")
+    pyrogram_enums.ParseMode = types.SimpleNamespace(HTML="html", DISABLED="disabled")
     pyrogram_types = types.ModuleType("pyrogram.types")
     pyrogram_types.Message = object
     pyrogram_types.CallbackQuery = object
@@ -233,6 +235,9 @@ def _plugin_environment(path: Path, *, chatbot=False):
         return await message.reply_photo(photo=photo, caption=caption, **kwargs)
 
     rich_ui.reply_photo_panel = reply_photo_panel
+    rich_ui._native_caption = lambda text: text
+    rich_ui._plain_text = lambda text: re.sub(r"<[^>]*>", "", text)
+    rich_ui.premium_text = lambda text: text
     async def reply_media_panel(message, media, caption):
         return await message.reply_animation(animation=media, caption=caption)
 
@@ -255,6 +260,7 @@ def _plugin_environment(path: Path, *, chatbot=False):
     stubs = {
         "pyrogram": pyrogram,
         "pyrogram.types": pyrogram_types,
+        "pyrogram.enums": pyrogram_enums,
         "aoiwaifu": aoiwaifu,
         "aoiwaifu.unit": unit,
         "aoiwaifu.unit.rich_ui": rich_ui,
@@ -331,6 +337,25 @@ class FunPluginTests(unittest.IsolatedAsyncioTestCase):
             await module.direct_reaction_command(client, reaction)
             self.assertEqual(calls, ["kick"])
             self.assertIn("playfully kicked", sent[0]["caption"])
+
+    async def test_photo_reaction_uses_native_caption_and_retries_plain(self):
+        with _plugin_environment(FUN_PATH) as (module, _database):
+            async def media(_category):
+                return "https://i.waifu.pics/example.jpg"
+            module._reaction_media = media
+            message = _FakeMessage(command=["dance"])
+            attempts = []
+            async def photo(**kwargs):
+                attempts.append(kwargs)
+                if len(attempts) == 1:
+                    raise ValueError("unsupported entities")
+            message.reply_photo = photo
+            await module.fun_image_command(None, message)
+            self.assertEqual(len(attempts), 2)
+            self.assertEqual(attempts[0]["parse_mode"], "html")
+            self.assertIn("anime reaction", attempts[0]["caption"])
+            self.assertEqual(attempts[1]["parse_mode"], "disabled")
+            self.assertNotIn("<aside>", attempts[1]["caption"])
 
     async def test_image_category_and_provider_fallback(self):
         with _plugin_environment(FUN_PATH) as (module, _database):
@@ -453,6 +478,11 @@ class FunPluginTests(unittest.IsolatedAsyncioTestCase):
             await module.social_request_callback(None, wrong_chat)
             self.assertIn("another chat", wrong_chat.answers[-1][0])
             self.assertIn(token, module._PENDING_REQUESTS)
+            other_message = _FakeMessage(command=["hug"], chat_id=-1001)
+            other_message.id = 556
+            await module.social_request_callback(None, _FakeQuery(other_message, data, user_id=2))
+            self.assertIn(token, module._PENDING_REQUESTS)
+            self.assertEqual(other_message.edits, [])
             invalid = _FakeQuery(original, "fun:invalid:accept", user_id=2)
             await module.social_request_callback(None, invalid)
             self.assertIn("no longer available", invalid.answers[-1][0])

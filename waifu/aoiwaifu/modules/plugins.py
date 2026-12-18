@@ -132,7 +132,7 @@ def _plugin_list_markup(page: int = 0, items: list[dict] | None = None) -> Inlin
     for item in current:
         name = str(item.get("name") or "")
         enabled = bool(item.get("enabled"))
-        toggle_label = f"🟢 {name}" if enabled else f"🔴 {name}"
+        toggle_label = f"{name} · Running" if enabled else f"{name} · Stopped"
         rows.append(
             [
                 premium_button(
@@ -142,7 +142,7 @@ def _plugin_list_markup(page: int = 0, items: list[dict] | None = None) -> Inlin
                     callback_data=f"{_CALLBACK_PREFIX}:toggle:{name}:{page}:list",
                 ),
                 premium_button(
-                    "ℹ️ Info",
+                    "Info",
                     emoji="INFO",
                     style="PRIMARY",
                     callback_data=f"{_CALLBACK_PREFIX}:info:{name}:{page}",
@@ -260,13 +260,13 @@ def _plugin_info_markup(name: str, page: int = 0) -> InlineKeyboardMarkup:
     enabled = bool(item.get("enabled"))
     controls = [
         premium_button(
-            "🔴 Disable" if enabled else "🟢 Enable",
+            "Disable" if enabled else "Enable",
             emoji="STOP" if enabled else "PLAY",
             style="DANGER" if enabled else "SUCCESS",
             callback_data=f"{_CALLBACK_PREFIX}:toggle:{name}:{page}:info",
         ),
         premium_button(
-            "🔄 Reload",
+            "Reload",
             emoji="REFRESH",
             style="PRIMARY",
             callback_data=f"{_CALLBACK_PREFIX}:reload:{name}:{page}:info",

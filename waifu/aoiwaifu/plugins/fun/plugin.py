@@ -14,13 +14,16 @@ import httpx
 
 from cachetools import TTLCache
 from pyrogram import Client, filters
+from pyrogram.enums import ParseMode
 from pyrogram.types import CallbackQuery, InlineKeyboardMarkup, Message
 
 from aoiwaifu.unit.rich_ui import (
     edit_panel,
+    _native_caption,
+    _plain_text,
+    premium_text,
     premium_button,
     reply_panel,
-    reply_photo_panel,
     reply_media_panel,
     rich_card,
     rich_progress_bar,
@@ -87,7 +90,16 @@ async def _send_reaction_media(message, category: str, caption: str) -> bool:
     if not media:
         return False
     try:
-        await reply_media_panel(message, media, caption)
+        if media.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
+            # Rich photo messages can drop their captions on some Telegram clients.
+            # Send native photo+caption instead of a bare Richgram image.
+            native = _native_caption(premium_text(caption))
+            try:
+                await message.reply_photo(photo=media, caption=native, parse_mode=ParseMode.HTML)
+            except Exception:
+                await message.reply_photo(photo=media, caption=_plain_text(native), parse_mode=ParseMode.DISABLED)
+        else:
+            await reply_media_panel(message, media, caption)
         return True
     except Exception:
         return False
@@ -331,6 +343,9 @@ async def social_request_callback(_client, query: CallbackQuery) -> None:
     chat_id = getattr(getattr(query.message, "chat", None), "id", None)
     if chat_id != request["chat_id"]:
         return await query.answer("This button belongs to another chat.", show_alert=True)
+    message_id = getattr(query.message, "id", None)
+    if request.get("message_id") and message_id != request["message_id"]:
+        return await query.answer("This button belongs to another invitation.", show_alert=True)
 
     _PENDING_REQUESTS.pop(token, None)
     accepted = decision == "accept"
@@ -374,7 +389,12 @@ async def direct_reaction_command(client, message: Message) -> None:
     images = _REACTION_IMAGES.get(action)
     if images:
         try:
-            return await reply_photo_panel(message, photo=secrets.choice(images), caption=card)
+            photo = secrets.choice(images)
+            native = _native_caption(premium_text(card))
+            try:
+                return await message.reply_photo(photo=photo, caption=native, parse_mode=ParseMode.HTML)
+            except Exception:
+                return await message.reply_photo(photo=photo, caption=_plain_text(native), parse_mode=ParseMode.DISABLED)
         except Exception:
             # An external host or Telegram can reject an image; the action still works.
             pass

@@ -484,6 +484,7 @@ def _protect_custom_emojis(html: str):
 
     protected = re.sub(
         r"(<tg-emoji\b[^>]*>.*?</tg-emoji>"
+        r"|<emoji\b[^>]*>.*?</emoji>"
         r"|<img\s+src=\"tg://emoji\?id=\d+\"[^>]*/?>)",
         _keep, html, flags=re.DOTALL)
     return protected, stash
@@ -509,7 +510,6 @@ def _beautify(html: str) -> str:
     html = re.sub(r"~~(.+?)~~", r"<s>\1</s>", html, flags=re.DOTALL)
     html = re.sub(r"`([^`\n]+)`", r"<code>\1</code>", html)
     html = re.sub(r"\[([^\]\n]+)\]\((https?://[^)\s]+)\)", r'<a href="\2">\1</a>', html)
-    html = _restore_code(html, stash)
 
     def _swap(m):
         cid = pick_id(m.group(0))
@@ -520,10 +520,13 @@ def _beautify(html: str) -> str:
     # Replace emoji only in visible text, never inside HTML tags/attributes.
     # Splitting around tags also preserves any existing <img src="tg://emoji..."/>.
     parts = re.split(r"(<[^>]*>)", html)
+    # A single left-to-right pass prevents the second regex matching the
+    # fallback glyph inside a custom-emoji tag created by the first pass.
+    combined = re.compile(f"(?:{_EMOJI_RE.pattern})|(?:{_EMOJI_SINGLE_RE.pattern})")
     for i in range(0, len(parts), 2):
-        parts[i] = _EMOJI_RE.sub(_swap, parts[i])
-        parts[i] = _EMOJI_SINGLE_RE.sub(_swap, parts[i])
+        parts[i] = combined.sub(_swap, parts[i])
     html = "".join(parts)
+    html = _restore_code(html, stash)
     html = _restore_custom_emojis(html, emoji_stash)
     return _nl_fix(html)
 

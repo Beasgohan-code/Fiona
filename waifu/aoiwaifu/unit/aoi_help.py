@@ -66,7 +66,8 @@ HELP_DATA = {
     "stickers": {
         "HELP_NAME": "Stickers",
         "HELP": (
-            "• Reply to text with `/q` for a quote sticker, or `/qr` / `/q r` to include one replied-to message\n"
+            "• Reply with `/q` to create a quote sticker; `/qr`, `/q r`, or `/q reply` includes one nested reply\n"
+            "• Add a color, hex value or `random`, e.g. `/q #1b1429` or `/q r blue`. Quotes render locally\n"
             "• `/stickerid` shows file IDs; `/stickerinfo` or `/stinfo` shows sticker details and its pack\n"
             "• `/getsticker` exports a static sticker as PNG; `/stickerfile` saves the original file\n"
             "• `/getvidsticker` converts a video sticker to MP4; `/getvideo` converts a Telegram GIF to MP4\n"

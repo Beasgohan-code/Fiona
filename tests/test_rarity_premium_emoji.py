@@ -49,6 +49,21 @@ class RarityPremiumEmojiTests(unittest.TestCase):
                 self.assertIn(f'<tg-emoji emoji-id="{emoji_id}">{fallback}</tg-emoji>', rich)
                 self.assertIn(f'<emoji id="{emoji_id}">{fallback}</emoji>', native)
 
+    def test_visible_emoji_is_upgraded_once_without_touching_code_or_entities(self):
+        import re
+        helper = load(ROOT / "tests/test_anime_sets.py", "emoji_converter_regression")
+        converter = helper._load_real_rich_converter()
+        converter["_EMOJI_RE"] = re.compile("❤️")
+        converter["_EMOJI_SINGLE_RE"] = re.compile("❤")
+        converter["pick_id"] = lambda _: "123"
+        source = '<p>❤️ <code>❤️</code> <emoji id="777">❤️</emoji></p>'
+        result = converter["_beautify"](source)
+        self.assertEqual(result.count('<tg-emoji'), 1)
+        self.assertIn('<tg-emoji emoji-id="123">❤️</tg-emoji>', result)
+        self.assertIn('<code>❤️</code>', result)
+        self.assertIn('<emoji id="777">❤️</emoji>', result)
+        self.assertEqual(converter["_beautify"](result), result)
+
     def test_shop_picker_uses_matching_custom_ids(self):
         source = ROOT / "waifu/aoiwaifu/modules/shop.py"
         tree = ast.parse(source.read_text(encoding="utf-8"))

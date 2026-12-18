@@ -173,6 +173,16 @@ def _load_command():
 
 
 class PluginCommandTests(unittest.IsolatedAsyncioTestCase):
+    async def test_plugin_buttons_use_one_icon_and_accessible_state_text(self):
+        module, manager = _load_command()
+        buttons = module._plugin_list_markup().inline_keyboard[0]
+        self.assertEqual([button.text for button in buttons], ["fun · Running", "Info"])
+        details = module._plugin_info_markup("fun").inline_keyboard[0]
+        self.assertEqual([button.text for button in details], ["Disable", "Reload"])
+        manager.items[0]["enabled"] = False
+        self.assertEqual(module._plugin_list_markup().inline_keyboard[0][0].text, "fun · Stopped")
+        self.assertEqual(module._plugin_info_markup("fun").inline_keyboard[0][0].text, "Enable")
+
     async def test_only_owner_can_start_and_stop_a_plugin(self):
         module, manager = _load_command()
         stranger = _FakeMessage(["plugins", "start", "fun"], 99)
@@ -205,7 +215,7 @@ class PluginCommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("/hug&lt;&amp;", owner.replies[-1][0])
         self.assertIn("/kiss", owner.replies[-1][0])
         markup = owner.replies[-1][1]["reply_markup"]
-        self.assertEqual(markup.inline_keyboard[0][0].text, "🟢 fun")
+        self.assertEqual(markup.inline_keyboard[0][0].text, "fun · Running")
         self.assertEqual(markup.inline_keyboard[0][0].style, "SUCCESS")
         self.assertEqual(markup.inline_keyboard[0][0].callback_data, "pluginmgr:toggle:fun:0:list")
         self.assertEqual(markup.inline_keyboard[0][1].callback_data, "pluginmgr:info:fun:0")

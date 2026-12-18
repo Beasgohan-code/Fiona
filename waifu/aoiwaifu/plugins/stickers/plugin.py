@@ -5,6 +5,7 @@ import asyncio
 import html
 import logging
 import re
+import secrets
 import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -12,6 +13,7 @@ from urllib.parse import quote
 
 from PIL import Image, ImageColor, ImageDraw, ImageFont, ImageOps
 from pyrogram import Client, filters
+from pyrogram.enums import ParseMode
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from aoiwaifu.unit.rich_ui import reply_panel, rich_card
@@ -153,7 +155,7 @@ async def get_sticker_command(client, message: Message) -> None:
                 document=str(png_path),
                 file_name="sticker.png",
                 caption=caption,
-                parse_mode="html",
+                parse_mode=ParseMode.HTML,
                 reply_to_message_id=getattr(message, "id", None),
             )
     except Exception as exc:
@@ -188,7 +190,7 @@ async def sticker_file_command(client, message: Message) -> None:
             await client.send_document(
                 chat_id=message.chat.id, document=str(source), file_name=name,
                 caption=f"<b>Original sticker</b> · <code>{extension.upper()}</code>\n<i>Original file, not a conversion.</i>",
-                parse_mode="html", reply_to_message_id=getattr(message, "id", None),
+                parse_mode=ParseMode.HTML, reply_to_message_id=getattr(message, "id", None),
             )
     except Exception as exc:
         logger.warning("Sticker original export failed (%s)", type(exc).__name__)
@@ -216,37 +218,98 @@ def _quote_lines(draw, text: str, font, width: int) -> list[str]:
             else:
                 line = candidate
             while line and draw.textbbox((0, 0), line, font=font)[2] > width:
-                cut = len(line)
-                while cut > 1 and draw.textbbox((0, 0), line[:cut], font=font)[2] > width:
-                    cut -= 1
+                cut = max(1, _fit_prefix(draw, line, font, width))
                 lines.append(line[:cut])
                 line = line[cut:]
         lines.append(line)
     return lines
 
 
-def _render_quote(path: Path, text: str, author: str, nested: str = "") -> None:
-    image = Image.new("RGBA", (512, 512), (28, 32, 43, 255))
+def _render_quote(path: Path, text: str, author: str, nested: str = "", background=None) -> None:
+    """Render bounded text locally; keep contrast on light and dark backgrounds."""
+    background = background or (28, 32, 43)
+    light = (background[0] * 299 + background[1] * 587 + background[2] * 114) >= 150000
+    foreground = (25, 29, 38) if light else (255, 255, 255)
+    secondary = (42, 70, 110) if light else (163, 201, 255)
+    nested_text = (45, 51, 64) if light else (192, 204, 220)
+    nested_bg = tuple(max(0, c - 35) if light else min(255, c + 24) for c in background)
+    image = Image.new("RGBA", (512, 512), (*background, 255))
     draw = ImageDraw.Draw(image)
-    font = _quote_font(24)
     small = _quote_font(18)
     y = 26
     if nested:
-        draw.rounded_rectangle((20, 20, 492, 116), radius=12, fill=(49, 56, 72))
-        for line in _quote_lines(draw, nested, small, 440)[:3]:
-            draw.text((34, y), line, font=small, fill=(192, 204, 220))
+        draw.rounded_rectangle((20, 20, 492, 116), radius=12, fill=nested_bg)
+        nested_lines = _quote_lines(draw, nested, small, 440)
+        if len(nested_lines) > 3:
+            nested_lines = nested_lines[:3]
+            nested_lines[-1] = _fit_ellipsis(draw, nested_lines[-1], small, 440)
+        for line in nested_lines:
+            draw.text((34, y), line, font=small, fill=nested_text)
             y += 25
         y = 135
-    lines = _quote_lines(draw, text, font, 452)
-    max_lines = max(1, (425 - y) // 31)
+    for size in (28, 24, 20, 18, 16):
+        font = _quote_font(size)
+        lines = _quote_lines(draw, text, font, 452)
+        line_height = size + 7
+        max_lines = max(1, (435 - y) // line_height)
+        if len(lines) <= max_lines:
+            break
     if len(lines) > max_lines:
         lines = lines[:max_lines]
-        lines[-1] = lines[-1][:40] + "…"
+        lines[-1] = _fit_ellipsis(draw, lines[-1], font, 452)
     for line in lines:
-        draw.text((30, y), line, font=font, fill="white")
-        y += 31
-    draw.text((30, 454), "— " + author[:40], font=small, fill=(163, 201, 255))
+        draw.text((30, y), line, font=font, fill=foreground)
+        y += line_height
+    # User names are not markup and should never create extra attribution lines.
+    author = " ".join(str(author).split())[:40]
+    draw.text((30, 466), "— " + author, font=small, fill=secondary)
     image.save(path, format="PNG", optimize=True)
+
+
+def _fit_prefix(draw, text: str, font, width: int, suffix: str = "") -> int:
+    """Binary-search the longest prefix that fits instead of measuring every character."""
+    low, high = 0, len(text)
+    while low < high:
+        mid = (low + high + 1) // 2
+        if draw.textbbox((0, 0), text[:mid] + suffix, font=font)[2] <= width:
+            low = mid
+        else:
+            high = mid - 1
+    return low
+
+
+def _fit_ellipsis(draw, text: str, font, width: int) -> str:
+    return text[:_fit_prefix(draw, text, font, width, "…")] + "…"
+
+
+_QUOTE_COLORS = ((28, 32, 43), (40, 31, 66), (26, 57, 71), (65, 35, 48), (39, 58, 49))
+
+
+def _quote_options(command):
+    """Parse optional nested reply and background; never silently fake multi-message quotes."""
+    args = [str(value).strip() for value in command[1:]]
+    nested = bool(command and str(command[0]).casefold() == "qr")
+    if args and args[0].casefold() in {"r", "reply"}:
+        nested = True
+        args.pop(0)
+    if len(args) > 1:
+        raise ValueError("Too many quote options")
+    if not args:
+        return nested, None
+    color = args[0]
+    if color.isdigit():
+        raise ValueError("Multiple-message quotes are not supported yet")
+    if color.casefold() == "random":
+        return nested, secrets.choice(_QUOTE_COLORS)
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}|[A-Za-z]{1,20}", color):
+        raise ValueError("Invalid color")
+    try:
+        rgb = ImageColor.getrgb(color)
+    except (ValueError, TypeError):
+        raise ValueError("Invalid color") from None
+    if len(rgb) != 3:
+        raise ValueError("Color must be opaque")
+    return nested, rgb
 
 
 @Client.on_message(filters.command(["q", "qr"]) & (filters.group | filters.private))
@@ -261,7 +324,11 @@ async def quote_command(client, message: Message) -> None:
         await reply_panel(message, rich_card("Quote", "Protected messages cannot be quoted.", "🔒"))
         return
     command = getattr(message, "command", []) or []
-    wants_nested = command[0].lower() == "qr" or (len(command) > 1 and command[1].lower() == "r")
+    try:
+        wants_nested, background = _quote_options(command)
+    except ValueError as exc:
+        detail = html.escape(str(exc))
+        return await reply_panel(message, rich_card("Quote", f"{detail}. Try <code>/q [r] [#1b1429|color|random]</code>.", "⚠️"))
     nested = ""
     if wants_nested:
         previous = await fetch_replied_message(client, replied)
@@ -271,10 +338,17 @@ async def quote_command(client, message: Message) -> None:
     chat = getattr(replied, "sender_chat", None)
     author = str(getattr(user, "first_name", None) or getattr(chat, "title", None) or "Anonymous")
     try:
-        with TemporaryDirectory(prefix="fiona-quote-") as directory:
-            path = Path(directory) / "quote.png"
-            await asyncio.to_thread(_render_quote, path, str(text)[:600], author, nested)
-            await client.send_sticker(message.chat.id, str(path), reply_to_message_id=getattr(message, "id", None))
+        async with _MEDIA_SLOTS:
+            with TemporaryDirectory(prefix="fiona-quote-") as directory:
+                path = Path(directory) / "quote.png"
+                quote_text = str(text)
+                if len(quote_text) > 600:
+                    quote_text = quote_text[:599] + "…"
+                render_args = (path, quote_text, author, nested)
+                if background is not None:
+                    render_args += (background,)
+                await asyncio.to_thread(_render_quote, *render_args)
+                await client.send_sticker(message.chat.id, str(path), reply_to_message_id=getattr(message, "id", None))
     except Exception as exc:
         logger.warning("Quote creation failed (%s)", type(exc).__name__)
         await reply_panel(message, rich_card("Quote", "I couldn't create that quote sticker. Please try a shorter message.", "⚠️"))
