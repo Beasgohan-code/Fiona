@@ -127,6 +127,22 @@ class MenuCoverageTests(unittest.TestCase):
         missing = sorted({name.lower() for name, _ in uc.ADMIN_ONLY_COMMANDS if name.lower() not in registered})
         self.assertEqual([], missing, f"Admin help catalogue contains unregistered commands: {missing}")
 
+    def test_wordseek_aliases_do_not_conflict_with_other_handlers(self):
+        game_commands = {"wordseek", "new", "new4", "new5", "new6", "hint", "wordend", "leaderboard", "myscore", "suggestword"}
+        other_literals = set()
+        for file, arg in _iter_command_calls():
+            if file == ROOT / "waifu/aoiwaifu/plugins/wordseek/plugin.py":
+                continue
+            other_literals.update(value.lower().lstrip("/") for value in _literal_values(arg))
+        for value in _load_en_cmds().values():
+            if isinstance(value, str):
+                other_literals.add(value.lower().lstrip("/"))
+            elif isinstance(value, list):
+                other_literals.update(str(item).lower().lstrip("/") for item in value)
+        self.assertTrue(game_commands.isdisjoint(other_literals), game_commands & other_literals)
+        self.assertIn("end", other_literals)  # Existing music command stays intact.
+        self.assertNotIn("end", game_commands)
+
     def test_every_command_key_reference_exists_in_en_yml(self):
         cmds = _load_en_cmds()
         missing = []
@@ -138,11 +154,11 @@ class MenuCoverageTests(unittest.TestCase):
 
 
 class MenuShapeTests(unittest.TestCase):
-    def test_removed_plugins_are_not_advertised_but_wordgame_remains(self):
-        removed = {"wordseek", "wordfilter", "trivia", "bet", "dart", "bowl", "basket", "football", "gametop"}
+    def test_removed_plugins_are_not_advertised_but_wordseek_remains(self):
+        removed = {"wordgame", "karma", "topkarma", "stickerid", "stickerinfo", "stinfo", "getsticker", "wordfilter", "trivia", "bet", "dart", "bowl", "basket", "football", "gametop"}
         for menu in (uc.PRIVATE_COMMANDS, uc.GROUP_COMMANDS, uc.ADMIN_COMMANDS):
             self.assertTrue(removed.isdisjoint({name for name, _ in menu}))
-        self.assertIn("wordgame", {name for name, _ in uc.GROUP_COMMANDS})
+        self.assertIn("wordseek", {name for name, _ in uc.GROUP_COMMANDS})
 
     def test_validate_command_list_accepts_repo_menus(self):
         for chunk in (uc.PRIVATE_COMMANDS, uc.GROUP_COMMANDS, uc.ADMIN_COMMANDS):

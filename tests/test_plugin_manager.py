@@ -162,14 +162,12 @@ class PluginManagerTests(unittest.IsolatedAsyncioTestCase):
         found = manager.discover()
         self.assertTrue(
             {
-                "wordgame",
-                "karma",
+                "wordseek",
                 "fun",
                 "chatbot",
-                "stickers",
             }.issubset(found)
         )
-        self.assertTrue({"wordseek", "wordfilter", "arcade"}.isdisjoint(found))
+        self.assertTrue({"wordgame", "karma", "stickers", "wordfilter", "arcade"}.isdisjoint(found))
 
     async def test_manifest_validation_skips_mismatched_or_unsafe_folder_names(self):
         folder = self.plugins_dir / "broken"

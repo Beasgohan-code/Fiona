@@ -181,13 +181,13 @@ class AgentTests(unittest.IsolatedAsyncioTestCase):
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
             m._SEARCH_API_KEY = 'key'
             m._reply_to_api = AsyncMock(side_effect=['FEATURES', 'Available features'])
-            m._loaded_feature_names = lambda: ['chatbot', 'wordgame']
+            m._loaded_feature_names = lambda: ['chatbot', 'wordseek']
             m._search_web = AsyncMock()
             m._send_ai_reply = AsyncMock()
             msg = _FakeMessage(command=['/agent', 'plan', 'what features?'], user_id=7, chat_id=7, chat_type='private')
             await m.ai_agent_command(None, msg)
             self.assertEqual(m._reply_to_api.await_count, 2)
-            self.assertIn('chatbot, wordgame', m._reply_to_api.await_args.kwargs['tool_context'])
+            self.assertIn('chatbot, wordseek', m._reply_to_api.await_args.kwargs['tool_context'])
             m._search_web.assert_not_awaited()
             m._COOLDOWNS.clear()
             m._reply_to_api = AsyncMock(return_value='RUN_SHELL rm files')

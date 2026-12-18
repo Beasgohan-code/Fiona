@@ -1,6 +1,6 @@
 # Nyxa feature plugins
 
-Nyxa's group games and social add-ons run as built-in plugins. The lifecycle design follows Videl1's manifest and initialize/enable/disable/reload pattern, adapted to this repository's cbgram client, MongoDB stores, and existing Richgram helpers. Feature research also covered Eldian-Network's Master, Nobara, and Kafka repositories: Nyxa has native sticker tools, reuses the existing AFK plugin, and builds on the group's social/game ideas. Plugin source ships with Fiona; the manager does **not** download or execute repository URLs or other remote code.
+Nyxa's group games and social add-ons run as built-in plugins. The lifecycle design follows Videl1's manifest and initialize/enable/disable/reload pattern, adapted to this repository's cbgram client, MongoDB stores, and existing Richgram helpers. Feature research also covered Eldian-Network's Master, Nobara, and Kafka repositories: Nyxa reuses the existing AFK plugin, and builds on the group's social/game ideas. Plugin source ships with Fiona; the manager does **not** download or execute repository URLs or other remote code.
 
 ## Owner controls
 
@@ -24,7 +24,7 @@ The comparison covered all four supplied projects; their bot frameworks and trus
 
 | Reference | Relevant patterns reviewed | Fiona decision |
 | --- | --- | --- |
-| [Eldian-Network/Master](https://github.com/Eldian-Network/Master) | WordFilter, WordSeek, sticker inspection/export, Instagram downloader, Guardian delayed edit/media deletion, role assignment, and group announcements | Previously adapted WordSeek and WordFilter (now removed), and added sticker metadata/static-PNG tools. The general media downloader was also removed. Guardian's scope overlaps Fiona's existing anti-edit/media-delete controls; role hierarchy and announcement workflows remain separate policy/audit decisions. The large language-specific profanity corpus and pack-writing/memify/ffmpeg features were not copied because they need language policy or heavier media/resource boundaries. |
+| [Eldian-Network/Master](https://github.com/Eldian-Network/Master) | WordFilter, WordSeek, sticker inspection/export, Instagram downloader, Guardian delayed edit/media deletion, role assignment, and group announcements | WordSeek has been adapted as a group puzzle. WordFilter, sticker tools and the general media downloader were removed for now. Guardian's scope overlaps Fiona's existing anti-edit/media-delete controls; role hierarchy and announcement workflows remain separate policy/audit decisions. The large language-specific profanity corpus and pack-writing/memify/ffmpeg features were not copied because they need language policy or heavier media/resource boundaries. |
 | [Eldian-Network/Nobara](https://github.com/Eldian-Network/Nobara) | AFK/return notices, anti-channel moderation, games, karma voting, Unicode font utilities, and a shared-folder yt-dlp downloader | Reused Fiona's existing AoiMusic AFK storage/watcher (including the `/brb` slash-command return-path fix), and adapted the useful group moderation/game/karma/font patterns to Fiona's MongoDB, Richgram, wallet, and plugin conventions. The general media downloader has been removed for now. |
 | [Eldian-Network/Kafka](https://github.com/Eldian-Network/Kafka) | A similar Pyrogram bot with AFK, anti-channel, games, karma, stickers, translation, TTS, and a shared-folder downloader | Used it as a second implementation to cross-check recurring feature and persistence patterns instead of duplicating Nobara's near-identical handlers. The general media downloader has been removed for now. Translation/TTS remain deferred because they require a provider/dependency choice and add external-service data handling. |
 | [Beasgohan-code/Videl1](https://github.com/Beasgohan-code/Videl1) | YAML plugin manifests, lifecycle hooks, isolated load errors, staged plugin review, and an installable plugin ecosystem | Adapted manifest validation, bounded lifecycle hooks, handler registration/rollback, and owner controls for reviewed **in-tree** code. Fiona deliberately does not import Videl1's remote installer: local manifests are metadata, not a sandbox, and remote Python execution is outside this task's trust boundary. |
@@ -39,20 +39,36 @@ This is a feature adaptation, not a wholesale replacement of the three upstream 
 
 | Plugin | Features |
 | --- | --- |
-| `wordgame` | Word scramble and two-player Tic-Tac-Toe |
-| `karma` | Group-scoped member karma, replaceable votes, and leaderboard |
-| `stickers` | Sticker metadata, pack links, file IDs, original WebP/TGS/WebM files, and static-sticker PNG export |
+| `wordseek` | Shared 4/5/6-letter word puzzles, hints, scoreboards, and owner-reviewed word suggestions |
 | `fun` | Consent-first `/hug`, `/kiss`, and `/cuddle` invitation cards with recipient-only accept/pass buttons; `/pat`, `/highfive`, `/slap`, `/bonk`, and `/couple` match cards (reply to a member for a personal pairing) |
 | `chatbot` | Automatic private text replies and optional group mention/reply assistance; per-group opt-in checks use a short fail-closed cache, and `/ask` can use one explicitly replied-to text message |
 
 `/afk [reason]` and `brb [reason]` are available through the existing AoiMusic feature loader. AFK status is global per user, replies to mentions/replies, and clears when the user next speaks in a group.
 
-Arcade, WordFilter and WordSeek have been removed for now. Their plugin handlers
-and command menus are no longer available; existing MongoDB rules, scores,
-suggestions and wallet balances are not deleted or migrated. WordGame and
-other plugins remain available.
+Arcade, WordFilter, WordGame, sticker tools and Karma are removed for now.
+Their plugin handlers and menus are unavailable; existing MongoDB rules,
+scores, karma records and wallet balances are not deleted or migrated.
 
-The games reuse Fiona's existing word-game logic, karma/game stores, wallet data, and leaderboard records. Stopping a plugin clears only its transient in-memory sessions and timers; it does not delete scores, balances, karma, or MongoDB documents.
+### WordSeek
+
+In a group, `/new` or `/new5` starts a 5-letter puzzle; `/new4` and `/new6`
+select the other lengths. Send dictionary words as normal messages. 🟩 means
+correct letter and position; 🟨 means the letter is elsewhere; 🟥 means absent.
+Each puzzle has at most 30 valid guesses. `/hint` reveals one letter and costs
+5 points; `/wordend` ends the game. `/end` remains the existing music command,
+so WordSeek never registers it. `/wordseek` starts the default game in groups
+and shows the rules privately. `/leaderboard [today|week|month|year|all]`
+shows group scores, and `/myscore` shows your total. Daily boundaries use UTC.
+
+Use `/suggestword <word>` to submit a 4–6 letter ASCII word. Suggestions are
+saved for the owner to approve or reject, not trusted automatically; the owner
+can also open `/wordseek suggestions` privately. Approved words may appear in
+future puzzles. Duplicate suggestions and existing answers are rejected. The
+English dictionary is local; when the full word list is unavailable, a smaller
+bundled list is used. Telegram group privacy can prevent the bot from seeing
+ordinary guesses. Active puzzles are process-local and expire after one hour of
+inactivity; scores and suggestions use MongoDB, with a bounded process-local
+fallback for scores if storage is unavailable. Old WordSeek records are reused.
 
 ## Chatbot configuration and privacy
 

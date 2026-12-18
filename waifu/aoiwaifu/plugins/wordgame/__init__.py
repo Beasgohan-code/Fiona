@@ -1,1 +1,0 @@
-"""wordgame plugin package."""

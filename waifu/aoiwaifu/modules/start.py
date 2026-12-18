@@ -398,13 +398,11 @@ async def start_group_command(client, message):
 
 HELP_MODULE_EMOJIS = {
     "guess": "GAMEPAD",
-    "wordgame": "GAMEPAD",
-    "karma": "USERS_GROUP",
+    "wordseek": "GAMEPAD",
     "fun": "SPARKLES_AI",
     "chatbot": "SPARKLES_AI",
     "plugins": "SETTINGS",
     "afk": "CLOCK_DURATION",
-    "stickers": "GIFT",
     "harem": "USERS_GROUP",
     "profile": "USER",
     "balance": "WALLET",

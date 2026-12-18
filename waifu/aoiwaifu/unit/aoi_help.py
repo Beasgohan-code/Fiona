@@ -10,27 +10,16 @@ HELP_DATA = {
             "• `/spawn` — Manually start a character round (bot owner only)."
         ),
     },
-    "wordgame": {
-        "HELP_NAME": "Word Game",
+    "wordseek": {
+        "HELP_NAME": "WordSeek",
         "HELP": (
-            "Play Nyxa's group games from one command:\n\n"
-            "• `/wordgame` — Start a 90-second word scramble; everyone guesses with a normal message.\n"
-            "• `/wordgame hint` — Reveal the first letter once per scramble round.\n"
-            "• `/wordgame scores` — View this group's in-memory scramble leaderboard.\n"
-            "• `/wordgame xo` — Open a two-player Tic-Tac-Toe lobby; another player joins as O, then both tap the board.\n"
-            "• `/wordgame xo stop` — Stop an XO match opened by you. XO games expire after 15 minutes idle.\n"
-            "• `/wordgame stop` — End the active scramble and reveal its answer."
-        ),
-    },
-    "karma": {
-        "HELP_NAME": "Group Karma",
-        "HELP": (
-            "Vote on group members' messages and browse net scores:\n\n"
-            "• Reply to a member with `+`, `++`, `+1`, `👍`, or a short thanks to add one point\n"
-            "• Reply with `-`, `--`, `-1`, or `👎` to remove one point\n"
-            "• A voter has one active vote per target in each group; a later opposite vote replaces it\n"
-            "• `/karma` — View your score; reply to a member with `/karma` to check theirs\n"
-            "• `/topkarma` — View this group's karma leaderboard"
+            "🔍 WordSeek · the word guessing challenge\n\n"
+            "• `/new`, `/new4`, `/new5`, `/new6` start a group puzzle; `/new` uses five letters\n"
+            "• Send a word to guess. 🟩 right spot · 🟨 wrong spot · 🟥 absent; maximum 30 guesses\n"
+            "• `/hint` reveals one letter (−5 points); `/wordend` ends the game. `/end` remains music-only\n"
+            "• `/leaderboard [today|week|month|year|all]` and `/myscore` show scores\n"
+            "• `/suggestword <word>` submits a 4–6 letter word for owner approval\n"
+            "• `/wordseek` opens the rules privately or starts the default puzzle in a group; the owner can review with `/wordseek suggestions` privately"
         ),
     },
     "fun": {
@@ -72,16 +61,6 @@ HELP_DATA = {
             "• Reply to or mention an AFK member to see how long they have been away\n"
             "• Your next group message clears your AFK status and reports your return\n"
             "• The status and optional reason are saved in MongoDB until cleared"
-        ),
-    },
-    "stickers": {
-        "HELP_NAME": "Sticker Tools",
-        "HELP": (
-            "Inspect a sticker or export a static sticker as a PNG:\n\n"
-            "• Reply to a sticker with `/stickerid` to show its file IDs\n"
-            "• `/stickerinfo` or `/stinfo` shows format, emoji, dimensions, and pack information\n"
-            "• `/getsticker` exports static stickers as PNG; `/stickerfile` saves the original WebP, TGS, or WebM file (up to 2 MiB)\n"
-            "• Sticker exports are temporary files and are deleted automatically after sending"
         ),
     },
     "plugins": {
