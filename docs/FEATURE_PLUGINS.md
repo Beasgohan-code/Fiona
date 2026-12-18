@@ -350,8 +350,11 @@ mention the bot with `set group photo`. These supported actions execute
 immediately after checking the actor's and bot's group permissions. Only the
 current group can be changed. Forwarded requests and protected photos are not
 executed. This is a limited set of actions, not access to every bot command.
-The bot handles common phrasings directly. For certain explicit requests such as
-`rename this group to "Friends"`, it sends the current request to the configured
-AI provider for interpretation. The response must match the permitted action and
-the exact quoted text; extra actions and invented values are rejected. Replied-to
-text and model-generated instructions are never executed as commands.
+The bot handles common phrasings directly and, for other messages from an
+authorized admin, sends the current message to the configured AI provider for
+intent interpretation. The only AI-routed mutations are this group's title and
+description; the new value must appear verbatim in the user's own message.
+Photo changes still require an explicit request. No replies, group history,
+model-generated code or arbitrary commands are executed. AI interpretation
+may fail or consume additional provider requests; ordinary conversation can
+also pass through the interpreter when automation is on.

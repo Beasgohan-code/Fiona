@@ -753,7 +753,7 @@ class ChatbotPluginTests(unittest.IsolatedAsyncioTestCase):
                     {"role": "user", "content": "Can you help?"},
                 ],
             )
-            self.assertEqual(database["chatbot_settings"].find_count, 2)
+            self.assertEqual(database["chatbot_settings"].find_count, 3)
             reply_prompt = _FakeMessage(command=["ask"], reply_to=types.SimpleNamespace(text="Explain this sentence"))
             self.assertEqual(module._ask_prompt(reply_prompt), "Explain this sentence")
             self.assertEqual(question.replies[-1][0], "&lt;hello&gt;")
@@ -764,7 +764,7 @@ class ChatbotPluginTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(database["chatbot_settings"].documents[-1002]["enabled"])
             self.assertIn("<b>OFF</b>", stop.replies[-1][0])
             self.assertFalse(await module._enabled(-1002))
-            self.assertEqual(database["chatbot_settings"].find_count, 3)
+            self.assertEqual(database["chatbot_settings"].find_count, 4)
 
             http_client = module._HTTP
             await module.shutdown()
