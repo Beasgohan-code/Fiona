@@ -143,6 +143,20 @@ class MenuCoverageTests(unittest.TestCase):
         self.assertIn("end", other_literals)  # Existing music command stays intact.
         self.assertNotIn("end", game_commands)
 
+    def test_sticker_commands_do_not_conflict_with_other_handlers(self):
+        commands = {"q", "qr", "stickerid", "stickerinfo", "stinfo", "getsticker", "stickerfile"}
+        other = set()
+        for file, arg in _iter_command_calls():
+            if file == ROOT / "waifu/aoiwaifu/plugins/stickers/plugin.py":
+                continue
+            other.update(value.lower().lstrip("/") for value in _literal_values(arg))
+        for value in _load_en_cmds().values():
+            if isinstance(value, str):
+                other.add(value.lower().lstrip("/"))
+            elif isinstance(value, list):
+                other.update(str(item).lower().lstrip("/") for item in value)
+        self.assertTrue(commands.isdisjoint(other), commands & other)
+
     def test_every_command_key_reference_exists_in_en_yml(self):
         cmds = _load_en_cmds()
         missing = []
@@ -155,7 +169,7 @@ class MenuCoverageTests(unittest.TestCase):
 
 class MenuShapeTests(unittest.TestCase):
     def test_removed_plugins_are_not_advertised_but_wordseek_remains(self):
-        removed = {"wordgame", "karma", "topkarma", "stickerid", "stickerinfo", "stinfo", "getsticker", "wordfilter", "trivia", "bet", "dart", "bowl", "basket", "football", "gametop"}
+        removed = {"wordgame", "karma", "topkarma", "wordfilter", "trivia", "bet", "dart", "bowl", "basket", "football", "gametop"}
         for menu in (uc.PRIVATE_COMMANDS, uc.GROUP_COMMANDS, uc.ADMIN_COMMANDS):
             self.assertTrue(removed.isdisjoint({name for name, _ in menu}))
         self.assertIn("wordseek", {name for name, _ in uc.GROUP_COMMANDS})

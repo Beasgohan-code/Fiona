@@ -24,7 +24,7 @@ The comparison covered all four supplied projects; their bot frameworks and trus
 
 | Reference | Relevant patterns reviewed | Fiona decision |
 | --- | --- | --- |
-| [Eldian-Network/Master](https://github.com/Eldian-Network/Master) | WordFilter, WordSeek, sticker inspection/export, Instagram downloader, Guardian delayed edit/media deletion, role assignment, and group announcements | WordSeek has been adapted as a group puzzle. WordFilter, sticker tools and the general media downloader were removed for now. Guardian's scope overlaps Fiona's existing anti-edit/media-delete controls; role hierarchy and announcement workflows remain separate policy/audit decisions. The large language-specific profanity corpus and pack-writing/memify/ffmpeg features were not copied because they need language policy or heavier media/resource boundaries. |
+| [Eldian-Network/Master](https://github.com/Eldian-Network/Master) | WordFilter, WordSeek, sticker inspection/export, Instagram downloader, Guardian delayed edit/media deletion, role assignment, and group announcements | WordSeek has been adapted as a group puzzle. WordFilter and the general media downloader were removed for now; sticker inspection and export are available. Guardian's scope overlaps Fiona's existing anti-edit/media-delete controls; role hierarchy and announcement workflows remain separate policy/audit decisions. The large language-specific profanity corpus and pack-writing/memify/ffmpeg features were not copied because they need language policy or heavier media/resource boundaries. |
 | [Eldian-Network/Nobara](https://github.com/Eldian-Network/Nobara) | AFK/return notices, anti-channel moderation, games, karma voting, Unicode font utilities, and a shared-folder yt-dlp downloader | Reused Fiona's existing AoiMusic AFK storage/watcher (including the `/brb` slash-command return-path fix), and adapted the useful group moderation/game/karma/font patterns to Fiona's MongoDB, Richgram, wallet, and plugin conventions. The general media downloader has been removed for now. |
 | [Eldian-Network/Kafka](https://github.com/Eldian-Network/Kafka) | A similar Pyrogram bot with AFK, anti-channel, games, karma, stickers, translation, TTS, and a shared-folder downloader | Used it as a second implementation to cross-check recurring feature and persistence patterns instead of duplicating Nobara's near-identical handlers. The general media downloader has been removed for now. Translation/TTS remain deferred because they require a provider/dependency choice and add external-service data handling. |
 | [Beasgohan-code/Videl1](https://github.com/Beasgohan-code/Videl1) | YAML plugin manifests, lifecycle hooks, isolated load errors, staged plugin review, and an installable plugin ecosystem | Adapted manifest validation, bounded lifecycle hooks, handler registration/rollback, and owner controls for reviewed **in-tree** code. Fiona deliberately does not import Videl1's remote installer: local manifests are metadata, not a sandbox, and remote Python execution is outside this task's trust boundary. |
@@ -40,12 +40,13 @@ This is a feature adaptation, not a wholesale replacement of the three upstream 
 | Plugin | Features |
 | --- | --- |
 | `wordseek` | Shared 4/5/6-letter word puzzles, hints, scoreboards, and owner-reviewed word suggestions |
+| `stickers` | Text quote stickers, sticker details and static PNG/original file export |
 | `fun` | Consent-first `/hug`, `/kiss`, and `/cuddle` invitation cards with recipient-only accept/pass buttons; `/pat`, `/highfive`, `/slap`, `/bonk`, and `/couple` match cards (reply to a member for a personal pairing) |
 | `chatbot` | Automatic private text replies and optional group mention/reply assistance; per-group opt-in checks use a short fail-closed cache, and `/ask` can use one explicitly replied-to text message |
 
 `/afk [reason]` and `brb [reason]` are available through the existing AoiMusic feature loader. AFK status is global per user, replies to mentions/replies, and clears when the user next speaks in a group.
 
-Arcade, WordFilter, WordGame, sticker tools and Karma are removed for now.
+Arcade, WordFilter, WordGame and Karma are removed for now.
 Their plugin handlers and menus are unavailable; existing MongoDB rules,
 scores, karma records and wallet balances are not deleted or migrated.
 

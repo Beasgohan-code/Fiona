@@ -63,6 +63,14 @@ HELP_DATA = {
             "• The status and optional reason are saved in MongoDB until cleared"
         ),
     },
+    "stickers": {
+        "HELP_NAME": "Stickers",
+        "HELP": (
+            "• Reply to text with `/q` for a quote sticker, or `/qr` / `/q r` to include one replied-to message\n"
+            "• `/stickerid` shows file IDs; `/stickerinfo` or `/stinfo` shows sticker details and its pack\n"
+            "• `/getsticker` exports a static sticker as PNG; `/stickerfile` saves the original file"
+        ),
+    },
     "plugins": {
         "HELP_NAME": "Feature Plugins",
         "HELP": (
