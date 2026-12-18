@@ -371,8 +371,9 @@ still a group member. In Nyxa's private chat, another user can explicitly send
 answers there only if the target has opted in. Telegram privacy settings or
 username resolution can prevent a response.
 
-Responses are automatic and visibly marked as Nyxa's AI secretary, not as the
-user's own message. Nyxa does not log in as the user, read their personal inbox,
+Responses are automatic, conversational and kept short, and visibly marked as
+Nyxa's AI secretary rather than the user's own message. The assistant is asked
+to answer honestly if directly questioned about its identity. Nyxa does not log in as the user, read their personal inbox,
 use their conversation history, or relay the sender's message to them. The
 incoming message is sent to the configured AI provider; model output can be
 wrong and should not be treated as the user's statement. Cooldowns limit spam.

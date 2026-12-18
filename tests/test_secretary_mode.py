@@ -47,10 +47,32 @@ class SecretaryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(m._reply_to_api.await_args.kwargs['system_prompt'], m._SECRETARY_SYSTEM)
             body = msg.replies[-1][0]
             self.assertIn('AI secretary for A &lt; B', body)
-            self.assertIn("not the person's own message", body)
+            self.assertNotIn("I can't access", body)
+            self.assertNotIn("ask the user", body)
             self.assertIn('Hello &amp; welcome!', body)
             await m.secretary_group_message(c, msg)
             self.assertEqual(m._reply_to_api.await_count, 1)
+
+    async def test_style_is_brief_truthful_and_bounds_long_responses(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            self.assertIn('one or two brief sentences', m._SECRETARY_SYSTEM)
+            self.assertIn('If asked about your identity, answer truthfully', m._SECRETARY_SYSTEM)
+            self.assertIn('Do not impersonate', m._SECRETARY_SYSTEM)
+            self.assertIn('Do not end with an offer', m._SECRETARY_SYSTEM)
+            self.assertEqual(m._short_secretary_reply('  Hey!   How are you?  '), 'Hey! How are you?')
+            self.assertEqual(m._short_secretary_reply('x' * 400), 'x' * 239 + '…')
+            target = types.SimpleNamespace(id=17, first_name='Alice', is_bot=False)
+            c = make_client(target)
+            await m._SECRETARIES.update_one({'_id':17}, {'$set':{'enabled':True}}, upsert=True)
+            msg = _FakeMessage(command=['secretary','ask','17','Hello'], user_id=18, chat_id=18, chat_type='private')
+            m._reply_to_api = AsyncMock(return_value='word ' * 100)
+            await m.secretary_command(c, msg)
+            self.assertEqual(m._reply_to_api.await_args.kwargs['max_tokens'], 128)
+            body = msg.replies[-1][0]
+            self.assertIn('AI secretary for Alice', body)
+            answer = body.split('\n\n', 1)[1]
+            self.assertLessEqual(len(answer), 240)
+            self.assertTrue(answer.endswith('…'))
 
     async def test_group_mention_resolution_and_conflicting_targets(self):
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
@@ -81,7 +103,7 @@ class SecretaryTests(unittest.IsolatedAsyncioTestCase):
             await m.secretary_command(c, msg)
             self.assertEqual(m._reply_to_api.await_args.args[0], 'Hello')
             self.assertIn('AI secretary for Alice', msg.replies[-1][0])
-            self.assertIn('not the person', msg.replies[-1][0])
+            self.assertNotIn("I can't access", msg.replies[-1][0])
 
     async def test_revocation_and_reenable_cancel_inflight_reply(self):
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
