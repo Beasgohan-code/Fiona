@@ -213,6 +213,130 @@ async def _set_enabled(chat_id: int, enabled: bool) -> None:
     _GROUP_ENABLED[chat_id] = value
 
 
+# Automation is deliberately separate from the chatbot switch, off by default,
+# and restricted to the current group. No model-generated text is executed.
+_AUTOMATION_LOCKS = tuple(asyncio.Lock() for _ in range(64))
+
+
+async def _automation_enabled(chat_id: int) -> bool:
+    try:
+        doc = await _SETTINGS.find_one({"_id": int(chat_id)}, {"automation": 1})
+        return bool(doc and doc.get("automation"))
+    except Exception as exc:
+        logger.warning("Automation setting lookup failed (%s)", type(exc).__name__)
+        return False
+
+
+async def _automation_user_allowed(client, message) -> bool:
+    user = getattr(message, "from_user", None)
+    if not user or getattr(user, "is_bot", False) or getattr(message, "sender_chat", None):
+        return False
+    if int(getattr(user, "id", 0) or 0) == int(OWNER_ID or 0) and int(OWNER_ID or 0) > 0:
+        return True
+    try:
+        member = await client.get_chat_member(message.chat.id, user.id)
+        status = str(getattr(getattr(member, "status", None), "value", getattr(member, "status", ""))).casefold()
+        return status in {"owner", "creator"} or (status == "administrator" and bool(getattr(getattr(member, "privileges", None), "can_change_info", False)))
+    except Exception:
+        return False
+
+
+async def _automation_bot_allowed(client, chat_id: int) -> bool:
+    try:
+        me = getattr(client, "me", None) or await client.get_me()
+        member = await client.get_chat_member(chat_id, me.id)
+        status = str(getattr(getattr(member, "status", None), "value", getattr(member, "status", ""))).casefold()
+        return status in {"owner", "creator"} or (status == "administrator" and bool(getattr(getattr(member, "privileges", None), "can_change_info", False)))
+    except Exception:
+        return False
+
+
+def _automation_intent(prompt: str):
+    """Accept only explicit requests; the value always comes from the user."""
+    text = str(prompt or "").strip()
+    match = re.fullmatch(
+        r"(?:(?:please|can you|could you)\s+)?(?:change|set|update|rename)\s+(?:the\s+)?(?:group|gc|chat)(?:'s)?\s+(name|title|description|bio|caption)\s+(?:to|as)\s+(.+?)\s*", text, re.I | re.S)
+    if match:
+        kind = "title" if match.group(1).casefold() in {"name", "title"} else "description"
+        value = match.group(2).strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("\"", "'"):
+            value = value[1:-1].strip()
+        return kind, value
+    if re.fullmatch(r"(?:(?:please|can you|could you)\s+)?(?:change|set|update)\s+(?:the\s+)?(?:group|gc|chat)(?:'s)?\s+(?:photo|picture|pic|image)(?:\s+(?:to\s+)?(?:this|this photo|this picture|this image))?\s*[.!]?", text, re.I):
+        return "photo", None
+    return None
+
+
+async def _try_automation(client, message, prompt: str, replied=None) -> bool:
+    """Run a narrow direct request only, never instructions from model output."""
+    intent = _automation_intent(prompt)
+    if not intent:
+        return False
+    chat_type = getattr(getattr(message.chat, "type", None), "value", getattr(message.chat, "type", None))
+    if str(chat_type).casefold() not in {"group", "supergroup"}:
+        return False
+    if any(getattr(message, name, None) for name in ("forward_origin", "forward_date", "via_bot")):
+        return True
+    if not await _automation_enabled(message.chat.id):
+        return False
+    async with _AUTOMATION_LOCKS[int(message.chat.id) % len(_AUTOMATION_LOCKS)]:
+        if not await _enabled(message.chat.id) or not await _automation_enabled(message.chat.id):
+            return True
+        if not await _automation_user_allowed(client, message):
+            await reply_panel(message, rich_card("Automation", "Only the bot owner or a group admin with permission to change group info can do that.", "🔒"))
+            return True
+        if not await _automation_bot_allowed(client, message.chat.id):
+            await reply_panel(message, rich_card("Automation", "I need admin permission to change group info first.", "⚠️"))
+            return True
+        kind, value = intent
+        if kind != "photo":
+            limit = 128 if kind == "title" else 255
+            if not value or len(value) > limit or (kind == "title" and ("\n" in value or "\r" in value)):
+                await reply_panel(message, rich_card("Automation", f"Please supply a valid {kind} of 1–{limit} characters.", "ℹ️"))
+                return True
+        else:
+            replied = replied or await fetch_replied_message(client, message)
+            photo = getattr(replied, "photo", None)
+            if not photo or not getattr(photo, "file_id", None) or getattr(replied, "has_protected_content", False):
+                await reply_panel(message, rich_card("Automation", "Reply to an unprotected photo and mention me: <code>@bot set group photo</code>.", "ℹ️"))
+                return True
+        # Settings are checked again after permission/network calls and before action.
+        if not await _enabled(message.chat.id) or not await _automation_enabled(message.chat.id):
+            return True
+        try:
+            if kind == "title":
+                await client.set_chat_title(message.chat.id, value)
+            elif kind == "description":
+                await client.set_chat_description(message.chat.id, value)
+            else:
+                await client.set_chat_photo(message.chat.id, photo=photo.file_id)
+        except Exception as exc:
+            logger.warning("Group automation failed for %s (%s)", kind, type(exc).__name__)
+            await reply_panel(message, rich_card("Automation", f"Could not update the group {kind}. Check permissions and try again.", "⚠️"))
+            return True
+        await reply_panel(message, rich_card("Automation", f"Updated the group {kind}." + (f"\n<code>{html.escape(value)}</code>" if value else ""), "✅"))
+        return True
+
+
+@Client.on_message(filters.command("automation") & filters.group)
+async def automation_settings_command(client, message: Message) -> None:
+    if not await _automation_user_allowed(client, message):
+        return await reply_panel(message, rich_card("Automation", "Only the bot owner or a group admin with permission to change group info can change this setting.", "🔒"))
+    args = getattr(message, "command", None) or []
+    action = str(args[1]).casefold() if len(args) == 2 else "status" if len(args) == 1 else "invalid"
+    if action not in {"on", "off", "status"}:
+        return await reply_panel(message, rich_card("Automation", "Use <code>/automation on</code>, <code>/automation off</code>, or <code>/automation status</code>.", "ℹ️"))
+    if action != "status":
+        try:
+            async with _AUTOMATION_LOCKS[int(message.chat.id) % len(_AUTOMATION_LOCKS)]:
+                await _SETTINGS.update_one({"_id": int(message.chat.id)}, {"$set": {"automation": action == "on"}}, upsert=True)
+        except Exception as exc:
+            logger.warning("Automation setting write failed (%s)", type(exc).__name__)
+            return await reply_panel(message, rich_card("Automation", "Could not save this setting.", "⚠️"))
+    enabled = await _automation_enabled(message.chat.id)
+    return await reply_panel(message, rich_card("Automation", f"Group automation: <b>{'on' if enabled else 'off'}</b>. Requires <code>/chatbot on</code>. Authorized requests run immediately. Supported: group title, description and photo. Mention me or use <code>/ask</code>; for photos reply to a photo and mention me.", "🤖"))
+
+
 async def _load_selected_model() -> str | None:
     """Load the persistent owner preference; failures never pretend success."""
     global _selection_loaded, _selected_model, _selection_lock
@@ -1842,6 +1966,7 @@ async def ai_agent_command(client, message: Message) -> None:
 async def chatbot_ask_command(client, message: Message) -> None:
     """Send one explicit prompt; group admins must first enable the group assistant."""
     prompt = _ask_prompt(message)
+    direct_prompt = bool(" ".join(str(part) for part in (getattr(message, "command", None) or [])[1:]).strip())
     if not prompt:
         prompt = _ask_prompt(message, await fetch_replied_message(client, message))
     if not prompt:
@@ -1849,6 +1974,8 @@ async def chatbot_ask_command(client, message: Message) -> None:
     chat_type = getattr(getattr(message.chat, "type", None), "value", getattr(message.chat, "type", None))
     if str(chat_type).casefold() not in {"private", "bot_private"} and not await _enabled(message.chat.id):
         return await reply_panel(message, rich_card("Chatbot", "An admin must turn on <code>/chatbot on</code> first.", "🔒"))
+    if direct_prompt and client is not None and await _try_automation(client, message, prompt):
+        return
     await _answer(message, prompt, client=client)
 
 
@@ -1903,6 +2030,8 @@ async def chatbot_mention_handler(client, message: Message) -> None:
         return
     prompt = re.sub(rf"(?<!\w)@{re.escape(username)}\b", "", text, flags=re.IGNORECASE).strip() if mentioned else text
     if prompt:
+        if await _try_automation(client, message, prompt, replied=reply_to):
+            return
         await _answer(message, prompt, client=client)
 
 

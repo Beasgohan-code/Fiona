@@ -18,6 +18,9 @@ commands:
   - name: chatbot
     description: Let a group admin enable or disable mention/reply-based assistant replies
     access: admin
+  - name: automation
+    description: Enable or disable natural-language group info actions
+    access: admin
   - name: ask
     description: Ask a one-shot question (group opt-in required)
   - name: chat

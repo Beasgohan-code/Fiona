@@ -335,3 +335,16 @@ buttons are copied: callback, login, and other interactive buttons are not.
 Existing plain-text entries still work. Inline command responses remain plain
 text; an inline response takes precedence over formatting from a replied message.
 If Telegram rejects a formatted response, the bot attempts a plain-text fallback.
+
+### Natural-language group automation
+
+Group automation is separate from the assistant and defaults to off. A group
+admin with change-info permission (or the bot owner) can use `/automation on`,
+`/automation off`, and `/automation status`. `/chatbot on` is also required.
+Mention the bot or reply to it with `change group name to Friends`, or use
+`/ask set group description to Welcome`. To set a photo, reply to a photo and
+mention the bot with `set group photo`. These supported actions execute
+immediately after checking the actor's and bot's group permissions. Only the
+current group can be changed. Forwarded requests and protected photos are not
+executed. This is a limited, explicit intent matcher, not access to every bot
+command; model output and quoted messages are never executed as commands.
