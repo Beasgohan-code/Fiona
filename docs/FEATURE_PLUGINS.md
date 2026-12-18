@@ -340,7 +340,10 @@ If Telegram rejects a formatted response, the bot attempts a plain-text fallback
 
 Group automation is separate from the assistant and defaults to off. A group
 admin with change-info permission (or the bot owner) can use `/automation on`,
-`/automation off`, and `/automation status`. `/chatbot on` is also required.
+`/automation off`, and `/automation status`. `/automation` and `/chatbot` also
+open interactive group settings panels with on/off, refresh and navigation
+buttons; every button rechecks the tapping admin's permissions. `/chatbot on` is
+also required.
 Mention the bot or reply to it with `change group name to Friends`, or use
 `/ask set group description to Welcome`. To set a photo, reply to a photo and
 mention the bot with `set group photo`. These supported actions execute

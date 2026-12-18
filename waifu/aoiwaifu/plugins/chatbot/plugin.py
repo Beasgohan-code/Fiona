@@ -17,6 +17,7 @@ import zipfile
 from contextlib import asynccontextmanager
 from collections import OrderedDict
 from urllib.parse import urlsplit
+from types import SimpleNamespace
 
 import httpx
 from cachetools import TTLCache
@@ -82,6 +83,7 @@ _catalog_lock: asyncio.Lock | None = None
 _last_good_model: str | None = None
 _PROBE_COOLDOWN: TTLCache[int, bool] = TTLCache(maxsize=16, ttl=5)
 _API_SESSIONS: TTLCache[str, dict] = TTLCache(maxsize=32, ttl=1800)
+_CONTROL_SESSIONS: TTLCache[str, dict] = TTLCache(maxsize=512, ttl=1800)
 _SELECTION_KEY = "__preferred_nvidia_model__"
 _selection_loaded = False
 _selected_model: str | None = None
@@ -379,6 +381,127 @@ async def _try_automation(client, message, prompt: str, replied=None) -> bool:
         return True
 
 
+async def _settings_snapshot(chat_id: int):
+    """Read both settings together; never display a database outage as 'off'."""
+    try:
+        doc = await _SETTINGS.find_one({"_id": int(chat_id)}, {"enabled": 1, "automation": 1}) or {}
+        return bool(doc.get("enabled")), bool(doc.get("automation"))
+    except Exception as exc:
+        logger.warning("Group controls read failed (%s)", type(exc).__name__)
+        return None
+
+
+def _control_panel(view: str, snapshot, token: str, revision: int):
+    configured = _configured()
+    state = lambda flag: "🟢 <b>ON</b>" if flag else "⚪ <b>OFF</b>"
+    def btn(label, panel, action, emoji, style="PRIMARY"):
+        return premium_button(label, emoji=emoji, style=style,
+                              callback_data=f"aictrl:{token}:{panel}:{action}:{revision}")
+    if snapshot is None:
+        body = ("<blockquote>⚠️ <b>Settings unavailable</b>\n"
+                "I couldn't read this group's settings. No status or change can be confirmed.</blockquote>"
+                "\n<i>Try Refresh or use the commands again later.</i>")
+        rows = [[btn("Refresh", view, "refresh", "REFRESH")]]
+    else:
+        chat_on, automation_on = snapshot
+        if view == "chatbot":
+            readiness = "Listening for mentions and replies" if chat_on and configured else (
+                "Provider configuration needed" if chat_on and not configured else "Not answering in this group")
+            body = (
+                f"<blockquote>🤖 <b>Chatbot</b>  {state(chat_on)}\n"
+                f"⚙️ <b>Provider</b>  {'<b>Configured</b> · not checked' if configured else '<b>Not configured</b>'}\n"
+                f"💡 {readiness}</blockquote>\n\n"
+                "<b>How to chat</b>\nMention or reply to me, or use <code>/ask your question</code>.\n\n"
+                "<b>Privacy</b>\nGroup history isn't stored; your current message and requested tool results may be sent to the AI provider."
+            )
+            rows = [[btn("Turn off" if chat_on else "Turn on", view, "off" if chat_on else "on", "POWER", "DANGER" if chat_on else "SUCCESS"),
+                     btn("Refresh", view, "refresh", "REFRESH")],
+                    [btn("Automation settings ›", "automation", "view", "SETTINGS")]]
+        else:
+            readiness = "Enabled · permissions required" if chat_on and automation_on else ("Paused · turn chatbot on" if automation_on else "Disabled")
+            body = (
+                f"<blockquote>⚡ <b>Automation</b>  {state(automation_on)}\n"
+                f"🤖 <b>Chatbot</b>  {state(chat_on)}\n"
+                f"📍 <b>Status</b>  {readiness}</blockquote>\n\n"
+                "<b>What I can change</b>\n✏️ Group name &amp; description\n🖼️ Group photo from a replied-to photo\n\n"
+                "<b>Try it</b>\n<code>change group name to Friends</code>\n"
+                "<code>set group description to Welcome</code>\n"
+                "Reply to a photo and mention me: <code>set group photo</code>.\n\n"
+                "<i>Authorized requests run immediately. Both settings and the right Telegram permissions are required. "
+                "Some requests are sent to the configured AI provider.</i>"
+            )
+            rows = [[btn("Turn off" if automation_on else "Turn on", view, "off" if automation_on else "on", "POWER", "DANGER" if automation_on else "SUCCESS"),
+                     btn("Refresh", view, "refresh", "REFRESH")],
+                    [btn("‹ Chatbot settings", "chatbot", "view", "BACK_ARROW")]]
+    return rich_card("Chatbot · Control center" if view == "chatbot" else "Automation · Control center", body, "🤖" if view == "chatbot" else "⚡"), InlineKeyboardMarkup(rows)
+
+
+async def _show_group_controls(message, view: str):
+    token = secrets.token_hex(6)
+    session = {"chat_id": int(message.chat.id), "message_id": None, "revision": 0, "lock": asyncio.Lock()}
+    _CONTROL_SESSIONS[token] = session
+    body, keyboard = _control_panel(view, await _settings_snapshot(message.chat.id), token, 0)
+    try:
+        sent = await reply_panel(message, body, reply_markup=keyboard)
+    except Exception:
+        _CONTROL_SESSIONS.pop(token, None)
+        raise
+    message_id = getattr(sent, "id", None) or getattr(sent, "message_id", None)
+    if message_id:
+        session["message_id"] = int(message_id)
+    else:
+        _CONTROL_SESSIONS.pop(token, None)
+    return sent
+
+
+async def _write_group_control(chat_id: int, view: str, action: str):
+    if view == "chatbot" and action == "on" and not _configured():
+        return "Configure the AI provider before enabling the chatbot."
+    try:
+        async with _AUTOMATION_LOCKS[int(chat_id) % len(_AUTOMATION_LOCKS)]:
+            if view == "chatbot":
+                await _set_enabled(chat_id, action == "on")
+            else:
+                await _SETTINGS.update_one({"_id": int(chat_id)}, {"$set": {"automation": action == "on"}}, upsert=True)
+    except Exception as exc:
+        logger.warning("Group control write failed (%s)", type(exc).__name__)
+        return "Could not save the setting. Please try again."
+    return None
+
+
+@Client.on_callback_query(filters.regex(r"^aictrl:[a-f0-9]{12}:(?:chatbot|automation):(?:on|off|refresh|view):[0-9]{1,8}$"))
+async def group_controls_callback(client, query):
+    match = re.fullmatch(r"aictrl:([a-f0-9]{12}):(chatbot|automation):(on|off|refresh|view):([0-9]{1,8})", str(getattr(query, "data", "") or ""))
+    message, user = getattr(query, "message", None), getattr(query, "from_user", None)
+    session = _CONTROL_SESSIONS.get(match.group(1)) if match else None
+    chat = getattr(message, "chat", None)
+    kind = getattr(getattr(chat, "type", None), "value", getattr(chat, "type", None))
+    if (not session or not message or not user or getattr(user, "is_bot", False) or str(kind).casefold() not in {"group", "supergroup"}
+            or int(getattr(chat, "id", 0) or 0) != session["chat_id"]
+            or int(getattr(message, "id", 0) or 0) != session.get("message_id")):
+        return await query.answer("This panel expired. Open /chatbot or /automation again.", show_alert=True)
+    view, action = match.group(2), match.group(3)
+    actor = SimpleNamespace(chat=chat, from_user=user, sender_chat=None)
+    async with session["lock"]:
+        if _CONTROL_SESSIONS.get(match.group(1)) is not session or int(match.group(4)) != session["revision"]:
+            return await query.answer("This control is out of date. Open the settings again.", show_alert=True)
+        allowed = await (_is_admin(client, actor) if view == "chatbot" else _automation_user_allowed(client, actor))
+        if not allowed:
+            return await query.answer("You don't have permission to manage these settings.", show_alert=True)
+        if action in {"on", "off"}:
+            error = await _write_group_control(session["chat_id"], view, action)
+            if error:
+                return await query.answer(error, show_alert=True)
+        snapshot = await _settings_snapshot(session["chat_id"])
+        session["revision"] += 1
+        body, keyboard = _control_panel(view, snapshot, match.group(1), session["revision"])
+        await query.answer("Saved." if action in {"on", "off"} else "")
+        if not await edit_panel(message, body, reply_markup=keyboard):
+            # Old controls cannot be reused after an unsuccessful edit.
+            _CONTROL_SESSIONS.pop(match.group(1), None)
+            logger.warning("Could not update group control panel in chat %s", session["chat_id"])
+
+
 @Client.on_message(filters.command("automation") & filters.group)
 async def automation_settings_command(client, message: Message) -> None:
     if not await _automation_user_allowed(client, message):
@@ -388,14 +511,10 @@ async def automation_settings_command(client, message: Message) -> None:
     if action not in {"on", "off", "status"}:
         return await reply_panel(message, rich_card("Automation", "Use <code>/automation on</code>, <code>/automation off</code>, or <code>/automation status</code>.", "ℹ️"))
     if action != "status":
-        try:
-            async with _AUTOMATION_LOCKS[int(message.chat.id) % len(_AUTOMATION_LOCKS)]:
-                await _SETTINGS.update_one({"_id": int(message.chat.id)}, {"$set": {"automation": action == "on"}}, upsert=True)
-        except Exception as exc:
-            logger.warning("Automation setting write failed (%s)", type(exc).__name__)
-            return await reply_panel(message, rich_card("Automation", "Could not save this setting.", "⚠️"))
-    enabled = await _automation_enabled(message.chat.id)
-    return await reply_panel(message, rich_card("Automation", f"Group automation: <b>{'on' if enabled else 'off'}</b>. Requires <code>/chatbot on</code>. Authorized requests run immediately. Supported: group title, description and photo. Mention me or use <code>/ask</code>; for photos reply to a photo and mention me.", "🤖"))
+        error = await _write_group_control(message.chat.id, "automation", action)
+        if error:
+            return await reply_panel(message, rich_card("Automation", html.escape(error), "⚠️"))
+    return await _show_group_controls(message, "automation")
 
 
 async def _load_selected_model() -> str | None:
@@ -1703,44 +1822,18 @@ async def _answer(message: Message, prompt: str, client=None, *, research: bool 
 
 @Client.on_message(filters.command("chatbot") & filters.group)
 async def chatbot_settings_command(client, message: Message) -> None:
-    """Opt a group into or out of mention/reply-based assistant responses."""
+    """Manage the chatbot through commands or the group control panel."""
     if not await _is_admin(client, message):
         return await reply_panel(message, rich_card("Chatbot", "Only a group admin can change this setting.", "🔒"))
     args = getattr(message, "command", None) or []
-    action = args[1].lower() if len(args) > 1 else "status"
+    action = str(args[1]).casefold() if len(args) == 2 else "status" if len(args) == 1 else "invalid"
     if action not in {"on", "off", "status"}:
         return await reply_panel(message, rich_card("Chatbot", "Use <code>/chatbot on</code>, <code>/chatbot off</code>, or <code>/chatbot status</code>.", "ℹ️"))
-    if action == "on":
-        if not _configured():
-            return await _answer(message, "")
-        try:
-            await _set_enabled(message.chat.id, True)
-        except Exception as exc:
-            logger.warning("Chatbot setting write failed (%s)", type(exc).__name__)
-            return await reply_panel(message, rich_card("Chatbot", "I couldn't save this group's setting. Try again later.", "⚠️"))
-        return await reply_panel(
-            message,
-            rich_card(
-                "Chatbot enabled",
-                "I'll answer only when someone replies to me or mentions me. Only that one message is sent to the configured AI provider; I don't save chat history.",
-                "🤖",
-            ),
-        )
-    if action == "off":
-        try:
-            await _set_enabled(message.chat.id, False)
-        except Exception as exc:
-            logger.warning("Chatbot setting write failed (%s)", type(exc).__name__)
-            return await reply_panel(message, rich_card("Chatbot", "I couldn't save this group's setting. Try again later.", "⚠️"))
-    state = "off" if action == "off" else ("on" if await _enabled(message.chat.id) else "off")
-    await reply_panel(
-        message,
-        rich_card(
-            "Chatbot status",
-            f"Group setting: <code>{state}</code> · provider: <code>{'configured' if _configured() else 'not configured'}</code>. Use <code>/ask &lt;question&gt;</code> for a one-shot question when enabled. Only the current message is sent to the provider.",
-            "🤖",
-        ),
-    )
+    if action != "status":
+        error = await _write_group_control(message.chat.id, "chatbot", action)
+        if error:
+            return await reply_panel(message, rich_card("Chatbot", html.escape(error), "⚠️"))
+    return await _show_group_controls(message, "chatbot")
 
 
 def _ask_prompt(message: Message, replied=None) -> str:
@@ -2138,6 +2231,7 @@ async def shutdown(_client=None) -> None:
     _search_busy = False
     _github_busy = False
     _API_SESSIONS.clear()
+    _CONTROL_SESSIONS.clear()
     _selection_loaded, _selected_model, _selection_lock = False, None, None
     _catalog_models, _catalog_listed, _catalog_until, _catalog_is_live, _catalog_lock = (), frozenset(), 0.0, False, None
     _last_good_model, _probe_busy = None, False
