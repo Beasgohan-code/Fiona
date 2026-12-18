@@ -55,10 +55,14 @@ class SecretaryTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_style_is_brief_truthful_and_bounds_long_responses(self):
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
-            self.assertIn('one or two brief sentences', m._SECRETARY_SYSTEM)
+            self.assertIn('one short sentence', m._SECRETARY_SYSTEM)
             self.assertIn('If asked about your identity, answer truthfully', m._SECRETARY_SYSTEM)
             self.assertIn('Do not impersonate', m._SECRETARY_SYSTEM)
-            self.assertIn('Do not end with an offer', m._SECRETARY_SYSTEM)
+            self.assertIn('Do not act like customer support', m._SECRETARY_SYSTEM)
+            self.assertEqual(m._short_secretary_reply('Hi there! 😊 How can I help you today?'), 'Hi there! 😊')
+            self.assertEqual(m._short_secretary_reply('How can I help you today?'), '')
+            self.assertEqual(m._short_secretary_reply('Hey! What can I do for you?'), 'Hey!')
+            self.assertEqual(m._short_secretary_reply('I can help you move tomorrow.'), 'I can help you move tomorrow.')
             self.assertEqual(m._short_secretary_reply('  Hey!   How are you?  '), 'Hey! How are you?')
             self.assertEqual(m._short_secretary_reply('x' * 400), 'x' * 239 + '…')
             target = types.SimpleNamespace(id=17, first_name='Alice', is_bot=False)
