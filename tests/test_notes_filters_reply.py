@@ -17,6 +17,10 @@ _HELPER_NAMES = {
     "_extract_media",
     "_message_content",
     "_command_payload",
+    "_command_arguments",
+    "set_rules_cmd",
+    "get_rules_cmd",
+    "notes_and_filters_watcher",
     "_send_saved_item",
     *_HANDLER_NAMES,
 }
@@ -80,7 +84,8 @@ def _load_note_filter_helpers():
         "save_filter": save_filter,
         "mgmt_reply": mgmt_reply,
         "pe": lambda *_args: "",
-        "esc": lambda value: str(value),
+        "esc": lambda value: html.escape(str(value)),
+        "_is_command_text": lambda text: text.startswith(("/", "!", "nyxa ")) or text.startswith("filter "),
     }
     exec(
         compile(ast.Module(body=functions, type_ignores=[]), str(NOTES_FILTERS), "exec"),
@@ -193,6 +198,32 @@ class ReplyCommandTests(unittest.IsolatedAsyncioTestCase):
         )
 
         self.assertIs(result, target)
+
+    async def test_rules_keep_first_word_and_escape_html(self):
+        namespace, _notes, _filters, replies, _logs = _load_note_filter_helpers()
+        saved = []
+        async def set_rules(chat_id, text): saved.append((chat_id, text))
+        async def get_rules(chat_id): return saved[-1][1]
+        namespace['set_rules'], namespace['get_rules'] = set_rules, get_rules
+        message = SimpleNamespace(command=['setrules', 'Be', 'kind'], text='Nyxa setrules Be <kind> & helpful', caption=None)
+        await namespace['set_rules_cmd'](None, message)
+        self.assertEqual(saved, [(-100123, 'Be <kind> & helpful')])
+        await namespace['get_rules_cmd'](None, message)
+        self.assertIn('Be &lt;kind&gt; &amp; helpful', replies[-1])
+        message.command, message.text = ['setrules', 'Kindness'], '/setrules Kindness'
+        await namespace['set_rules_cmd'](None, message)
+        self.assertEqual(saved[-1][1], 'Kindness')
+
+    async def test_filter_watcher_ignores_prefix_and_bare_commands(self):
+        namespace, *_ = _load_note_filter_helpers()
+        calls = []
+        async def get_all_filters(chat_id): calls.append(chat_id); return []
+        namespace['get_all_filters'] = get_all_filters
+        for text in ['/filter hi', '!filter hi', 'nyxa filter hi', 'filter hi']:
+            await namespace['notes_and_filters_watcher'](None, SimpleNamespace(text=text, chat=SimpleNamespace(id=1)))
+        self.assertFalse(calls)
+        await namespace['notes_and_filters_watcher'](None, SimpleNamespace(text='hello', chat=SimpleNamespace(id=1)))
+        self.assertEqual(calls, [1])
 
     async def test_filter_saves_text_from_replied_message(self):
         namespace, _notes, saved_filters, replies, _logs = _load_note_filter_helpers()

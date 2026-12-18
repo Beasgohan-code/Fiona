@@ -8,9 +8,13 @@ from __future__ import annotations
 
 import logging
 import re
+import secrets
+from types import SimpleNamespace
+
+from cachetools import TTLCache
 from pyrogram import filters
 from pyrogram.enums import ParseMode
-from pyrogram.types import Message
+from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from config import BANNED_USERS
 from AoiMusic import app
@@ -37,8 +41,12 @@ from AoiMusic.utils.manage_helpers import (
     resolve_chat_id,
 )
 from AoiMusic.utils.premium_emoji import pe
+from AoiMusic.utils.command_guard import _is_command_text
 
 LOGGER = logging.getLogger(__name__)
+
+# Short-lived, process-local confirmations; a restart safely invalidates buttons.
+_CLEAR_REQUESTS = TTLCache(maxsize=1024, ttl=120)
 
 __MODULE__ = "Notes & Filters"
 __HELP__ = f"""
@@ -50,14 +58,14 @@ __HELP__ = f"""
 <code>/get</code> &lt;name&gt; or <code>#name</code> — Fetch a saved note
 <code>/notes</code> / <code>/saved</code> — List all group notes
 <code>/clear</code> &lt;name&gt; — Delete a note
-<code>/removeallnotes</code> — Clear all notes
+<code>/removeallnotes</code> — Clear all notes after confirmation
 
 <b>• ғɪʟᴛᴇʀs</b>
 Reply to the response you want saved with <code>/filter &lt;keyword&gt;</code>, e.g. reply with <code>/filter hello</code>.
 Or send the response inline: <code>/filter hello Hi there!</code>
 <code>/filters</code> — List active filters
 <code>/stopfilter</code> / <code>/delfilter</code> &lt;keyword&gt; — Remove a filter
-<code>/removeallfilters</code> — Clear all filters
+<code>/removeallfilters</code> — Clear all filters after confirmation
 
 <b>• ʀᴜʟᴇs</b>
 <code>/rules</code> — View group rules
@@ -103,6 +111,15 @@ def _command_payload(message: Message) -> str:
     return parts[2] if len(parts) > 2 else ""
 
 
+def _command_arguments(message: Message) -> str:
+    """Get everything after a command, including a single-word argument."""
+    content = _message_content(message).lstrip()
+    if content[:5].casefold() == "nyxa ":
+        content = content[5:].lstrip()
+    parts = content.split(None, 1)
+    return parts[1] if len(parts) > 1 else ""
+
+
 async def _send_saved_item(message: Message, item: dict):
     text = item.get("text") or ""
     fid = item.get("file_id")
@@ -146,6 +163,68 @@ async def _send_saved_item(message: Message, item: dict):
                 )
 
 
+async def _request_clear(message: Message, chat_id: int, kind: str):
+    user = getattr(message, "from_user", None)
+    if not user or getattr(message, "sender_chat", None):
+        return await mgmt_reply(message, "<blockquote>Use your personal admin account to confirm this action.</blockquote>")
+    token = secrets.token_hex(8)
+    request = {"chat_id": chat_id, "user_id": user.id, "kind": kind,
+               "prompt_chat": message.chat.id, "prompt_id": None}
+    _CLEAR_REQUESTS[token] = request
+    keyboard = InlineKeyboardMarkup([[
+        InlineKeyboardButton("Delete all", callback_data=f"mgmt:clear:{token}:yes"),
+        InlineKeyboardButton("Cancel", callback_data=f"mgmt:clear:{token}:no"),
+    ]])
+    prompt = await mgmt_reply(
+        message,
+        f"<blockquote><b>Delete all {kind}?</b> Group: <code>{chat_id}</code>. This removes every {kind[:-1] if kind == 'notes' else 'filter'} "
+        "in the selected group, including any added before confirmation. This cannot be undone. "
+        "Only you can confirm within 2 minutes.</blockquote>",
+        reply_markup=keyboard,
+    )
+    if prompt and getattr(prompt, "id", None) is not None:
+        request["prompt_id"] = prompt.id
+    else:
+        _CLEAR_REQUESTS.pop(token, None)
+
+
+@app.on_callback_query(filters.regex(r"^mgmt:clear:[a-f0-9]{16}:(?:yes|no)$"))
+async def confirm_clear_callback(client, query):
+    data = getattr(query, "data", "")
+    match = re.fullmatch(r"mgmt:clear:([a-f0-9]{16}):(yes|no)", data if isinstance(data, str) else "")
+    request = _CLEAR_REQUESTS.get(match.group(1)) if match else None
+    message = getattr(query, "message", None)
+    user = getattr(query, "from_user", None)
+    if not request or not message or not user or request["prompt_id"] is None:
+        return await query.answer("This confirmation expired. Run the command again.", show_alert=True)
+    if (user.id != request["user_id"] or getattr(message.chat, "id", None) != request["prompt_chat"]
+            or getattr(message, "id", None) != request["prompt_id"]):
+        return await query.answer("Only the requesting admin can use this confirmation.", show_alert=True)
+    token = match.group(1)
+    if match.group(2) == "no":
+        _CLEAR_REQUESTS.pop(token, None)
+        await query.answer("Cancelled.")
+        return await message.edit_text("Cancelled. Nothing was deleted.")
+    # Permissions may have changed since the prompt was created.  Do not use
+    # the bot's message sender as the actor or trust an anonymous sender_chat.
+    actor = SimpleNamespace(from_user=user, sender_chat=None, chat=message.chat,
+                            reply_text=message.reply_text)
+    if not await check_admin_and_bot(client, actor, request["chat_id"], "can_change_info"):
+        return await query.answer("Could not verify the required permissions.", show_alert=True)
+    # Consume after verification, before any database await, to prevent replay.
+    if _CLEAR_REQUESTS.pop(token, None) is not request:
+        return await query.answer("This confirmation expired or was already used.", show_alert=True)
+    try:
+        count = await (clear_all_notes(request["chat_id"]) if request["kind"] == "notes"
+                       else clear_all_filters(request["chat_id"]))
+    except Exception as exc:
+        LOGGER.warning("Could not clear %s for chat %s (%s)", request["kind"], request["chat_id"], type(exc).__name__)
+        await query.answer("Deletion failed. Please check the group and try again.", show_alert=True)
+        return
+    await query.answer("Deleted.")
+    await message.edit_text(f"Deleted {count} {request['kind']} from the selected group.")
+
+
 # ---------------------------------------------------------------------------
 # Rules
 # ---------------------------------------------------------------------------
@@ -159,7 +238,7 @@ async def get_rules_cmd(client, message: Message):
         return await mgmt_reply(message, f"<blockquote>{pe('INFO')} ɴᴏ ʀᴜʟᴇs ʜᴀᴠᴇ ʙᴇᴇɴ sᴇᴛ ғᴏʀ ᴛʜɪs ɢʀᴏᴜᴘ.</blockquote>")
     await mgmt_reply(
         message,
-        f"<blockquote>{pe('DOCUMENT_RULES')} <b>ɢʀᴏᴜᴘ ʀᴜʟᴇs</b>\n\n{rules}</blockquote>",
+        f"<blockquote>{pe('DOCUMENT_RULES')} <b>ɢʀᴏᴜᴘ ʀᴜʟᴇs</b>\n\n{esc(rules)}</blockquote>",
     )
 
 
@@ -169,7 +248,7 @@ async def set_rules_cmd(client, message: Message):
     if not chat_id or not await check_admin_and_bot(client, message, chat_id, "can_change_info"):
         return
     reply = await fetch_replied_message(client, message) if len(message.command) == 1 else None
-    text = _command_payload(message) if len(message.command) > 1 else _message_content(reply)
+    text = _command_arguments(message) if len(message.command) > 1 else _message_content(reply)
     if not text:
         return await mgmt_reply(message, f"<blockquote>{pe('INFO')} <b>ᴜsᴀɢᴇ:</b> <code>/setrules &lt;rules text&gt;</code></blockquote>")
     await set_rules(chat_id, text)
@@ -261,8 +340,7 @@ async def remove_all_notes_cmd(client, message: Message):
     chat_id = await resolve_chat_id(message)
     if not chat_id or not await check_admin_and_bot(client, message, chat_id, "can_change_info"):
         return
-    cnt = await clear_all_notes(chat_id)
-    await mgmt_reply(message, f"<blockquote>{pe('TRASH_DELETE')} ᴄʟᴇᴀʀᴇᴅ <code>{cnt}</code> ɴᴏᴛᴇ(s).</blockquote>")
+    await _request_clear(message, chat_id, "notes")
 
 
 # ---------------------------------------------------------------------------
@@ -330,8 +408,7 @@ async def clear_all_filters_cmd(client, message: Message):
     chat_id = await resolve_chat_id(message)
     if not chat_id or not await check_admin_and_bot(client, message, chat_id, "can_change_info"):
         return
-    cnt = await clear_all_filters(chat_id)
-    await mgmt_reply(message, f"<blockquote>{pe('TRASH_DELETE')} ᴄʟᴇᴀʀᴇᴅ <code>{cnt}</code> ғɪʟᴛᴇʀ(s).</blockquote>")
+    await _request_clear(message, chat_id, "filters")
 
 
 # ---------------------------------------------------------------------------
@@ -351,7 +428,7 @@ async def notes_and_filters_watcher(client, message: Message):
         if note:
             return await _send_saved_item(message, note)
 
-    if text.startswith("/"):
+    if _is_command_text(text):
         return
 
     items = await get_all_filters(chat_id)
