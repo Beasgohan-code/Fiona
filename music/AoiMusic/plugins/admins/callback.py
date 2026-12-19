@@ -184,10 +184,13 @@ async def pages_markup(client, CallbackQuery, _):
 @app.on_callback_query(filters.regex("ADMIN") & ~BANNED_USERS)
 @languageCB
 async def admin_callback(client, CallbackQuery, _):
-    callback_data = CallbackQuery.data.strip()
-    callback_request = callback_data.split(None, 1)[1]
-    command, chat = callback_request.split("|")
-    chat_id = int(chat)
+    callback_data = str(getattr(CallbackQuery, "data", "") or "").strip()
+    match = re.fullmatch(r"ADMIN\s+([A-Za-z0-9]+)\|(-?\d+)", callback_data)
+    message = getattr(CallbackQuery, "message", None)
+    origin = getattr(getattr(message, "chat", None), "id", None)
+    if not match or not getattr(CallbackQuery, "from_user", None) or origin != int(match.group(2)):
+        return await CallbackQuery.answer("This control is not valid in this chat.", show_alert=True)
+    command, chat_id = match.group(1), int(match.group(2))
     if not await is_active_chat(chat_id):
         return await CallbackQuery.answer(_["general_6"], show_alert=True)
     mention = rich_user_link(CallbackQuery.from_user)

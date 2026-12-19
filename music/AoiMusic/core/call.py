@@ -1123,7 +1123,7 @@ class Call:
             self._delayed_leave(client, chat_id, delay)
         )
 
-    async def change_stream(self, client, chat_id):
+    async def change_stream(self, client, chat_id, *, manual=False, expected_head=None):
         from fiona_shared.music_control import music_control
         if not music_control.enabled:
             return
@@ -1132,6 +1132,19 @@ class Call:
             if not music_control.enabled:
                 return
             now = time.monotonic()
+            check = db.get(chat_id) or []
+            if manual:
+                # Vote-skip targets the exact in-memory queue entry, never whichever
+                # song happened to replace it while permissions were being checked.
+                if expected_head is None or not check or check[0] is not expected_head:
+                    return False
+                await set_loop(chat_id, 0)
+                check = db.get(chat_id) or []
+                if not check or check[0] is not expected_head:
+                    return False
+                _end_last[chat_id] = time.monotonic()
+                await self._advance_queue(client, chat_id)
+                return True
             if now - _end_last.get(chat_id, 0.0) < _END_DEDUP_WINDOW:
                 LOGGER(__name__).info(
                     "[Call] duplicate stream_end suppressed for chat %s", chat_id
