@@ -77,7 +77,7 @@ class BusinessSecretaryTests(unittest.IsolatedAsyncioTestCase):
             c = client(); m._reply_to_api = AsyncMock(return_value='How can I help you today?')
             msg = incoming(); msg.text = 'Hii!'
             await m.secretary_business_message(c, msg)
-            self.assertEqual(c.send_message.await_args.kwargs['text'], 'Hey!')
+            self.assertIn(c.send_message.await_args.kwargs['text'], ('Hey!', 'Hii!', 'Heyy :)'))
 
     async def test_same_message_id_in_different_chats_is_not_a_duplicate(self):
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):

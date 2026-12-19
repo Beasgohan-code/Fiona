@@ -2192,7 +2192,11 @@ _SECRETARY_SYSTEM = (
     "If they just say hi, simply greet back; vary wording naturally instead of repeating the same phrase. "
     "For other messages, react to the content without assuming facts about the account owner. "
     "Do not act like customer support, offer help, say 'How can I help you?', ask what they need, "
-    "or add a generic follow-up question. Avoid formal phrasing, canned introductions and excessive emojis. "
+    "or add a generic follow-up question like 'What's up?'. Avoid formal phrasing, canned introductions, "
+    "announcing whose assistant you are, forced nicknames like 'Bro', and excessive emojis. "
+    "Never say 'type it out so I can help you' or similar support-desk scripts. "
+    "Only text messages reach you; do not claim to have seen a sticker or any other media. "
+    "If asked about a sticker you cannot see, be honest briefly, without a stock offer of help. "
     "Do not force a question, emoji, slang, or exaggerated cheerfulness into every reply. "
     "Don't repeatedly introduce yourself. If asked about your identity, answer truthfully "
     "that you are an AI secretary, not the account owner. "
@@ -2207,7 +2211,8 @@ _SECRETARY_SUPPORT_PHRASE = re.compile(
     r"(?P<leading>^|(?<=[.!?])\s+(?:[\U0001f300-\U0001faff\ufe0f]\s*)*)(?:how (?:can|may|could) i (?:help|assist)(?: you)?(?: today)?|"
     r"what can i (?:do for you|help (?:you )?with)(?: today)?|"
     r"(?:is there )?(?:anything|something) (?:else )?i can (?:help|assist)(?: you)? with(?: today)?|"
-    r"(?:let me know|tell me) if (?:you (?:need|want) (?:any )?help|i can help)(?: you)?)[?!.,]*(?=\s|$)",
+    r"(?:let me know|tell me) if (?:you (?:need|want) (?:any )?help|i can help)(?: you)?|"
+    r"(?:please )?type it out (?:so|and) i can (?:help|assist)(?: you)?)[?!.,]*(?=\s|$)",
     re.IGNORECASE,
 )
 _SIMPLE_ENGLISH_GREETING = re.compile(r"(?:hi+|hey+|hello+|hiya|hii+)[!?.\s]*", re.IGNORECASE)
@@ -2218,10 +2223,16 @@ def _short_secretary_reply(answer: str, incoming: str = "", limit: int = _SECRET
     text = " ".join(str(answer or "").split())
     cleaned, removed = _SECRETARY_SUPPORT_PHRASE.subn(r"\g<leading>", text)
     text = cleaned.strip()
+    # For a plain greeting, avoid the model's common, repetitive stock question.
+    # Keep it in other contexts, where it may be a relevant conversational answer.
+    if _SIMPLE_ENGLISH_GREETING.fullmatch(incoming.strip()):
+        text, generic = re.subn(r"(?i)(?:^|(?<=[.!?])\s+)what['’]s up[?!.]*(?=\s|$)", "", text)
+        text = text.strip()
+        removed += generic
     if removed and not any(char.isalnum() for char in text):
         # Only use a fallback when the incoming message is unambiguously a greeting.
         # Never make up a reply to an arbitrary or sensitive message.
-        return "Hey!" if _SIMPLE_ENGLISH_GREETING.fullmatch(incoming.strip()) else ""
+        return secrets.choice(("Hey!", "Hii!", "Heyy :)")) if _SIMPLE_ENGLISH_GREETING.fullmatch(incoming.strip()) else ""
     if len(text) <= limit:
         return text
     excerpt = text[:limit - 1].rstrip()
