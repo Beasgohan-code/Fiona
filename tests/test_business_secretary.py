@@ -79,6 +79,40 @@ class BusinessSecretaryTests(unittest.IsolatedAsyncioTestCase):
             await m.secretary_business_message(c, msg)
             self.assertIn(c.send_message.await_args.kwargs['text'], ('Hey!', 'Hii!', 'Heyy :)'))
 
+    async def test_canned_reply_is_rewritten_once_with_context(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            await m._SECRETARIES.update_one({'_id':17}, {'$set':{'business_enabled':True, 'business_memory':True}}, upsert=True)
+            c = client(); m._reply_to_api = AsyncMock(side_effect=["What's up?", 'Hii!'])
+            msg = incoming(); msg.text = 'hi'
+            await m.secretary_business_message(c, msg)
+            self.assertEqual(m._reply_to_api.await_count, 2)
+            self.assertIn('Rewrite naturally', m._reply_to_api.await_args.kwargs['system_prompt'])
+            self.assertEqual(c.send_message.await_args.kwargs['text'], 'Hii!')
+            self.assertEqual(m._BUSINESS_MEMORY[(17, 'business-abc', 18)][-1]['content'], 'Hii!')
+
+    async def test_failed_rewrite_falls_back_to_filtered_first_draft(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            await m._SECRETARIES.update_one({'_id':17}, {'$set':{'business_enabled':True}}, upsert=True)
+            c = client()
+            m._reply_to_api = AsyncMock(side_effect=['Hey! How can I help you today?', RuntimeError('unavailable')])
+            msg = incoming(); msg.text = 'hi'
+            await m.secretary_business_message(c, msg)
+            self.assertEqual(m._reply_to_api.await_count, 2)
+            self.assertEqual(c.send_message.await_args.kwargs['text'], 'Hey!')
+            self.assertEqual(c.send_message.await_count, 1)
+
+    async def test_disconnection_before_rewrite_prevents_another_provider_call(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            await m._SECRETARIES.update_one({'_id':17}, {'$set':{'business_enabled':True}}, upsert=True)
+            c = client()
+            async def revoke(*args, **kwargs):
+                c.get_business_connection.return_value = connection(active=False)
+                return 'How can I help you today?'
+            m._reply_to_api = AsyncMock(side_effect=revoke)
+            await m.secretary_business_message(c, incoming())
+            self.assertEqual(m._reply_to_api.await_count, 1)
+            c.send_message.assert_not_awaited()
+
     async def test_same_message_id_in_different_chats_is_not_a_duplicate(self):
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
             await m._SECRETARIES.update_one({'_id':17}, {'$set':{'enabled':True, 'business_enabled':True}}, upsert=True)

@@ -2190,7 +2190,10 @@ _SECRETARY_SYSTEM = (
     "Keep simple chats short, but give a thoughtful longer reply when the message needs it. Match the sender's language and energy, "
     "and respond to what they actually said rather than giving a stock greeting. "
     "If they just say hi, simply greet back; vary wording naturally instead of repeating the same phrase. "
-    "For other messages, react to the content without assuming facts about the account owner. "
+    "For other messages, respond directly to the actual topic. If recent conversation context is supplied, "
+    "use it to understand references and avoid repeating your last answer; do not assume facts about the account owner. "
+    "Match emotional tone: be gentle with distress and never respond with laughter to serious news. "
+    "Acknowledge what was said instead of changing the subject or asking an unrelated question. "
     "Do not act like customer support, offer help, say 'How can I help you?', ask what they need, "
     "or add a generic follow-up question like 'What's up?'. Avoid formal phrasing, canned introductions, "
     "announcing whose assistant you are, forced nicknames like 'Bro', and excessive emojis. "
@@ -2216,6 +2219,21 @@ _SECRETARY_SUPPORT_PHRASE = re.compile(
     re.IGNORECASE,
 )
 _SIMPLE_ENGLISH_GREETING = re.compile(r"(?:hi+|hey+|hello+|hiya|hii+)[!?.\s]*", re.IGNORECASE)
+
+
+def _secretary_needs_retry(answer: str, incoming: str, history: list) -> bool:
+    """Retry obvious canned replies once; this is a heuristic, not a quality guarantee."""
+    text = " ".join(str(answer or "").split())
+    if _SECRETARY_SUPPORT_PHRASE.search(text):
+        return True
+    if _SIMPLE_ENGLISH_GREETING.fullmatch(incoming.strip()):
+        if re.fullmatch(r"(?i)what['’]s up[?!.\s]*", text):
+            return True
+        if history and history[-1].get("role") == "assistant":
+            previous = " ".join(str(history[-1].get("content", "")).split())
+            if previous and previous.casefold() == text.casefold():
+                return True
+    return False
 
 
 def _short_secretary_reply(answer: str, incoming: str = "", limit: int = _SECRETARY_REPLY_LIMIT) -> str:
@@ -2337,10 +2355,22 @@ async def secretary_business_message(client, message: Message) -> None:
         try:
             memory_key = (owner_id, connection_id, sender_id)
             history = list(_BUSINESS_MEMORY.get(memory_key, [])) if state[3] else []
-            answer = _short_secretary_reply(
-                await _reply_to_api(text, history=history, system_prompt=_SECRETARY_SYSTEM, max_tokens=320),
-                text, limit=800,
-            )
+            draft = await _reply_to_api(text, history=history, system_prompt=_SECRETARY_SYSTEM, max_tokens=320)
+            if _secretary_needs_retry(draft, text, history):
+                # A second provider request is permitted only while the original consent and
+                # Telegram connection remain valid. Never include the rejected draft as history.
+                if (await _business_secretary_state(owner_id) != state
+                        or await _business_connection_owner(client, connection_id) != owner_id):
+                    return
+                try:
+                    draft = await _reply_to_api(
+                        text, history=history, system_prompt=_SECRETARY_SYSTEM +
+                        " Rewrite naturally and directly for this message; avoid canned greetings and support phrases.",
+                        max_tokens=320,
+                    )
+                except Exception as exc:
+                    logger.warning("Business secretary rewrite failed (%s)", type(exc).__name__)
+            answer = _short_secretary_reply(draft, text, limit=800)
         except Exception as exc:
             logger.warning("Business secretary model request failed (%s)", type(exc).__name__)
             return
