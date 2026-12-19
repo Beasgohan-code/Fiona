@@ -61,7 +61,7 @@ class LauncherEnvironmentTests(unittest.TestCase):
         self.assertEqual(env["MONGO_DB_URI"], "mongodb://localhost/db")
         self.assertEqual(environment_errors("merged", env), [])
 
-    def test_merged_requires_assistant_session(self):
+    def test_assistant_session_optional_for_non_music_features(self):
         env = normalize_environment(
             "merged",
             {
@@ -72,7 +72,7 @@ class LauncherEnvironmentTests(unittest.TestCase):
                 "OWNER_ID": "123456",
             },
         )
-        self.assertIn("STRING_SESSIONS is required for voice-chat playback in the merged bot", environment_errors("merged", env))
+        self.assertEqual(environment_errors("merged", env), [])
 
     def test_legacy_numbered_assistant_session_is_accepted(self):
         env = normalize_environment(

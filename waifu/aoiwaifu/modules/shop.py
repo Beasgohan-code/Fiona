@@ -18,7 +18,7 @@ from pyrogram import filters
 from pyrogram.enums import ParseMode
 from aoiwaifu import *
 from pymongo import ReturnDocument
-from aoiwaifu.unit.aoi_rarity import RARITY_NAMES, rarity_map as _RARITY_ID_MAP
+from aoiwaifu.unit.aoi_rarity import RARITY_NAMES, rarity_emoji_id, rarity_map as _RARITY_ID_MAP
 from aoiwaifu.unit.media_kind import media_kind
 from aoiwaifu.unit.anime_sets import apply_set_completion
 
@@ -80,70 +80,68 @@ async def _load_state(user_id):
 
 async def _get_state(user_id):
     key = int(user_id)
-    state = user_shop_state.get(key)
-    if state:
-        return state
-    return await _load_state(key)
+    state = user_shop_state.get(key) or await _load_state(key)
+    if not _shop_state_is_current(state):
+        user_shop_state.pop(key, None)
+        return None
+    return state
 
 SHOP_IMAGE_URL = WAIFU_SHOP_IMAGE
-# Summon-bot's configured purchase prices, keyed by Nyxa's canonical rarity names.
+# Rarity reference values; AMV and Cinematic are not sold in the shop.
 RARITY_PRICE = {
-    "⚪ Common": 15000,
-    "🔵 Rare": 25000,
-    "💮 Special Edition": 50000,
-    "⭐ Legendary": 90000,
-    "🛸 Mythic Edition": 150000,
-    "💝 Valentine Edition": 250000,
-    "🏖️ Summer Edition": 250000,
-    "🌧️ Rainy Edition": 250000,
-    "🎃 Halloween Edition": 350000,
-    "🎄 Christmas Edition": 350000,
-    "❄️ Winter Edition": 400000,
-    "🎇 New Year Edition": 450000,
-    "🎍 Festival Edition": 550000,
-    "🎥 AMV Edition": 100000,
-    "🔞 Ecchi": 650000,
-    "🌌 Celestial Edition": 1000000,
-    "💎 Luxury Edition": 1500000,
-    "🔮 Limited Edition": 2000000,
+    "⚪ Common": 20_000,
+    "🔵 Rare": 40_000,
+    "💮 Special Edition": 75_000,
+    "⭐ Legendary": 150_000,
+    "🛸 Mythic Edition": 250_000,
+    "💝 Valentine Edition": 600_000,
+    "🏖️ Summer Edition": 600_000,
+    "🌧️ Rainy Edition": 600_000,
+    "🎃 Halloween Edition": 600_000,
+    "🎄 Christmas Edition": 600_000,
+    "❄️ Winter Edition": 600_000,
+    "⚜️ Divine Edition": 2_500_000,
+    "💠 Prismatic Edition": 3_000_000,
+    "🎥 AMV Edition": 5_000_000,
+    "🔞 Ecchi": 900_000,
+    "🌌 Celestial Edition": 1_400_000,
+    "💎 Luxury Edition": 2_200_000,
+    "🔮 Limited Edition": 3_500_000,
+    "🎬 Cinematic Edition": 4_000_000,
 }
-# Rarity 14 (🎥 AMV Edition) is spawn-gated content — it is never for sale in
-# the shop. Hidden from the grid, and purchases via stale browse state are refused.
-_HIDDEN_SHOP_RARITY_IDS = {14}
+# Legacy records retain their last configured values without becoming shop options.
+LEGACY_RARITY_PRICE = {
+    "🎇 New Year Edition": 600_000,
+    "🎍 Festival Edition": 600_000,
+}
+
+# AMV and Cinematic are spawn-gated and never sold, including through stale state.
+_HIDDEN_SHOP_RARITY_IDS = {14, 19}
 _HIDDEN_SHOP_RARITIES = {name for rid, name in _RARITY_ID_MAP.items() if rid in _HIDDEN_SHOP_RARITY_IDS}
 SHOP_RARITIES = [
     (rarity, rarity.split(maxsplit=1)[0])
     for rarity in RARITY_NAMES
     if rarity not in _HIDDEN_SHOP_RARITIES
 ]
-
-# Per-rarity premium icons. Glyph keys resolve against the supplied custom
-# emoji packs; everything else uses the nearest verified registry icon.
-RARITY_BUTTON_ICONS = {
-    "⚪": "⚪",
-    "🔵": "RANK_2",          # DB-only glyph — silver-medal stand-in
-    "💮": "SPARKLES",
-    "⭐": "STAR",
-    "🛸": "🛸",
-    "💝": "💝",
-    "🏖️": "TICKET_PASS",
-    "🌧️": "🌧️",
-    "🎃": "🎃",
-    "🎄": "🎄",
-    "❄️": "❄️",
-    "🎇": "FIRE_STREAK",
-    "🎍": "GIFT",
-    "🎥": "🎥",
-    "🔞": "BAN_BLOCK",
-    "🌌": "SPARKLES_AI",
-    "💎": "💎",
-    "🔮": "🔮",
-}
+_SHOP_RARITY_NAMES = frozenset(rarity for rarity, _ in SHOP_RARITIES)
 
 
-def _rarity_button_icon(rarity: str) -> str:
-    glyph = str(rarity).split(maxsplit=1)[0]
-    return RARITY_BUTTON_ICONS.get(glyph, "STAR")
+def _shop_state_is_current(state):
+    """Never reuse retired, unknown, or spawn-only saved shop categories."""
+    return isinstance(state, dict) and isinstance(state.get('rarity'), str) and state['rarity'] in _SHOP_RARITY_NAMES
+
+
+def _shop_character_is_current(state, character):
+    """A snapshot must belong to its allowed category and have a real price."""
+    return (
+        _shop_state_is_current(state)
+        and isinstance(character, dict)
+        and character.get('rarity') == state['rarity']
+        and character.get('rarity') in RARITY_PRICE
+    )
+
+def _rarity_button_icon(rarity: str) -> str | None:
+    return rarity_emoji_id(rarity)
 
 
 def build_shop_keyboard() -> InlineKeyboardMarkup:
@@ -247,10 +245,12 @@ async def show_rarity_list(client, callback_query):
 async def show_character(client, msg, user_id):
     lang = await get_effective_lang(msg)
     data = user_shop_state.get(int(user_id)) or await _load_state(user_id)
-    if not data:
+    if not _shop_state_is_current(data):
         return
     char = data['characters'][data['index']]
-    price = RARITY_PRICE.get(char['rarity'], 1000)
+    if not _shop_character_is_current(data, char):
+        return
+    price = RARITY_PRICE[char['rarity']]
     user = await user_collection.find_one({'id': user_id}, {'balance': 1, 'characters': 1}) or {}
     balance = int(user.get('balance', 0) or 0)
     owned = sum(
@@ -329,13 +329,13 @@ async def refresh_shop_chars(client, callback_query):
     state = await _get_state(user_id)
     if not state:
         return await callback_query.answer(tr('Start from /shop again!', lang), show_alert=True)
+    characters = await collection.find({'rarity': state['rarity']}).to_list(length=200)
+    if not characters:
+        return await callback_query.answer(tr('No characters found!', lang), show_alert=True)
     refresh_cost = 5000
     updated_user = await user_collection.find_one_and_update({'id': user_id, 'balance': {'$gte': refresh_cost}}, {'$inc': {'balance': -refresh_cost}}, return_document=ReturnDocument.AFTER)
     if not updated_user:
         return await callback_query.answer(tr('❌ Need 5,000 coins to refresh!', lang), show_alert=True)
-    characters = await collection.find({'rarity': state['rarity']}).to_list(length=200)
-    if not characters:
-        return await callback_query.answer(tr('No characters found!', lang), show_alert=True)
     random.shuffle(characters)
     state['index'] = 0
     state['characters'] = characters[:5]
@@ -383,13 +383,18 @@ async def claim_character(client, callback_query):
         state = await _get_state(user_id)
         if not state or not state.get('characters'):
             return await callback_query.answer(tr('Open /shop again!', lang), show_alert=True)
-        if state.get('rarity') in _HIDDEN_SHOP_RARITIES:
-            return await callback_query.answer(tr('That rarity is not available in the shop.', lang), show_alert=True)
         idx = int(index_str)
         if idx < 0 or idx >= len(state['characters']):
             return await callback_query.answer(tr('Invalid character selection!', lang), show_alert=True)
         char = state['characters'][idx]
-        price = RARITY_PRICE.get(char.get('rarity'), 1000)
+        if not _shop_character_is_current(state, char):
+            return await callback_query.answer(tr('That rarity is not available in the shop. Open /shop again.', lang), show_alert=True)
+        # Saved snapshots can outlive an admin edit or catalog deletion.
+        current = await collection.find_one({'id': char.get('id')}) if char.get('id') is not None else None
+        if not _shop_character_is_current(state, current):
+            return await callback_query.answer(tr('This character changed or is no longer available. Open /shop again.', lang), show_alert=True)
+        char = current
+        price = RARITY_PRICE[char['rarity']]
         updated_user = await user_collection.find_one_and_update({'id': user_id, 'balance': {'$gte': price}}, {'$inc': {'balance': -price}, '$push': {'characters': ({'_id': ObjectId(), 'img_url': char.get('img_url'), 'name': char.get('name'), 'anime': char.get('anime'), 'rarity': char.get('rarity'), 'id': char.get('id')} | ({'vid_url': char.get('vid_url')} if char.get('vid_url') else {}))}}, return_document=ReturnDocument.AFTER)
         if not updated_user:
             return await callback_query.answer(tr('❌ Not enough coins or not registered!', lang), show_alert=True)

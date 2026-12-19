@@ -113,7 +113,7 @@ class MarketAndOwnerPanelSourceTests(unittest.TestCase):
     def test_owner_panel_documents_premium_page(self):
         self.assertIn('"premium": (', self.owner)
         self.assertIn('callback_data="ownerpanel:premium"', self.owner)
-        self.assertIn("ownerpanel:(home|characters|economy|premium|spawning|safety|music|system|danger|audit)", self.owner)
+        self.assertIn("ownerpanel:(home|characters|economy|premium|spawning|safety|music|staff|system|danger|audit)", self.owner)
         for command in ("/premium", "/unpremium", "/pinfo", "/buypremium"):
             self.assertIn(command, self.owner)
         for price in ("60 ⭐", "120 ⭐", "240 ⭐"):

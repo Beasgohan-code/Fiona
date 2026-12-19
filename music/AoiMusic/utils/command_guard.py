@@ -17,6 +17,8 @@ Registered explicitly by both bots at startup:
 
 import logging
 
+from fiona_shared.plain_commands import is_plain_command
+
 try:
     from pyrogram import ContinuePropagation, StopPropagation
 except ImportError:  # pragma: no cover - older pyrogram layouts
@@ -41,7 +43,7 @@ _COMMAND_PREFIXES = ("/", ".", "!", "?", ",", ";", "-", "+", "*", "nyxa ")
 
 def _is_command_text(text: str) -> bool:
     lowered = text.lstrip().lower()
-    return any(lowered.startswith(prefix) for prefix in _COMMAND_PREFIXES)
+    return any(lowered.startswith(prefix) for prefix in _COMMAND_PREFIXES) or is_plain_command(lowered)
 
 
 async def _sender_less_command_guard(client, message):

@@ -9,36 +9,19 @@ import sys
 from pathlib import Path
 from typing import Mapping
 
+from dotenv import dotenv_values
+
 ROOT = Path(__file__).resolve().parent
 MODES = {
-    "merged": (ROOT / "music", [str(ROOT / "merged.py")]),
+    "merged": (ROOT / "music", [str(ROOT / "fiona_shared" / "runtime.py")]),
 }
 
 
 def _read_env_file(path: Path) -> dict[str, str]:
-    """Read the simple KEY=VALUE form used by the checked-in env template."""
-    values: dict[str, str] = {}
-    try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except FileNotFoundError:
-        return values
-    for line in lines:
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
-        if line.startswith("export "):
-            line = line[7:].lstrip()
-        key, separator, value = line.partition("=")
-        key = key.strip()
-        if not separator or not key:
-            continue
-        value = value.strip()
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '\"'):
-            value = value[1:-1]
-        elif " #" in value:
-            value = value.split(" #", 1)[0].rstrip()
-        values[key] = value
-    return values
+    """Read dotenv quoting correctly without expanding process environment values."""
+    if not path.is_file():
+        return {}
+    return {key: value for key, value in dotenv_values(path, interpolate=False).items() if value is not None}
 
 
 def _is_configured(value: str | None) -> bool:
@@ -85,10 +68,6 @@ def environment_errors(mode: str, env: Mapping[str, str]) -> list[str]:
         errors.append("OWNER_ID is required")
     elif not owner_id.isdigit() or int(owner_id) <= 0:
         errors.append("OWNER_ID must be a positive numeric Telegram user ID")
-    session_names = ("STRING_SESSIONS", "STRING_SESSION", "STRING_SESSION1", "STRING_SESSION2", "STRING_SESSION3", "STRING_SESSION4", "STRING_SESSION5")
-    has_session = any(_is_configured(env.get(name)) for name in session_names)
-    if not has_session:
-        errors.append("STRING_SESSIONS is required for voice-chat playback in the merged bot")
     return errors
 
 
@@ -117,11 +96,9 @@ def main(argv: list[str] | None = None) -> int:
         # The merged runner installs one curated command menu after both plugin
         # registries are loaded, so suppress the upstream music-only menu.
         env["SET_CMDS"] = "False"
-    # Use the unified dependency environment when it has been prepared.
-    venv_root = ROOT / ".venv-merged"
-    venv_python = venv_root / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-    python = str(venv_python) if venv_python.is_file() else sys.executable
-    print(f"Starting {mode} mode from {component_dir.relative_to(ROOT)} …", flush=True)
+    # Use the same interpreter that launched this entrypoint.
+    python = sys.executable
+    print(f"Starting Nyxa from {component_dir.relative_to(ROOT)} …", flush=True)
     command = [python, *module_args]
     try:
         # Replace the launcher process so Docker/systemd signals reach the bot

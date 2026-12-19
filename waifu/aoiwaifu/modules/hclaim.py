@@ -58,8 +58,8 @@ MIN_POSITIVE_WEIGHT = 0.1
 
 DEFAULT_CLAIM_WEIGHTS = {
     1: 13.55, 2: 0.0, 3: 40.65, 4: 20.33, 5: 10.16, 6: 1.69,
-    7: 1.69, 8: 1.69, 9: 1.69, 10: 0.0, 11: 0.1, 12: 1.69,
-    13: 1.35, 14: 0.5, 15: 3.39, 16: 1.35, 17: 0.0, 18: 0.68,
+    7: 1.69, 8: 1.69, 9: 1.69, 10: 0.0, 11: 0.1, 12: 0.5,
+    13: 0.5, 14: 0.5, 15: 3.39, 16: 1.35, 17: 0.0, 18: 0.68, 19: 0.5,
 }
 claim_rarity_weights = dict(DEFAULT_CLAIM_WEIGHTS)
 _claim_weights_loaded = False
@@ -103,6 +103,19 @@ def _claim_group_label(chat_id, title) -> str:
     return f"<code>{int(chat_id)}</code>"
 
 
+def _claim_redirect_details(claim_chat_id, claim_title, support_chat_url):
+    """Build the redirect copy and optional configured support invite URL."""
+    body = (
+        f'Daily claims run in {_claim_group_label(claim_chat_id, claim_title)}.\n'
+        'Head over there to claim your character.'
+    )
+    invite_url = str(support_chat_url or '').strip() or None
+    if invite_url:
+        safe_url = html.escape(invite_url, quote=True)
+        body += f'\n\n🔗 Invite link: <a href="{safe_url}">{safe_url}</a>'
+    return body, invite_url
+
+
 def pick_claim_rarity(available_ids, weights, rng=None, high_boost: float = 1.0):
     """Weighted-pick a claim rarity from the available, enabled IDs."""
     choices = []
@@ -137,6 +150,10 @@ async def load_claim_rarity_weights():
             except (AttributeError, TypeError, ValueError, OverflowError):
                 continue
             if rarity_id not in rarity_map:
+                continue
+            # Slots 12/13 were reassigned; old or unnamed overrides must not
+            # silently apply to the new rarity. Newly saved overrides name it.
+            if rarity_id in (12, 13) and document.get("rarity") != rarity_map[rarity_id]:
                 continue
             if not math.isfinite(weight) or weight < 0:
                 continue
@@ -326,12 +343,12 @@ async def mclaim(_, message: t_types.Message):
     mention = user_mention(message.from_user)
     claim_chat_id, claim_title, _claim_source = await _get_claim_gate()
     if not _claim_settings.is_claim_allowed(message.chat.id, claim_chat_id):
+        body, invite_url = _claim_redirect_details(claim_chat_id, claim_title, SUPPORT_CHAT)
         reply_markup = None
-        if SUPPORT_CHAT:
+        if invite_url:
             reply_markup = InlineKeyboardMarkup([[
-                premium_button('Join claim group', emoji='CHAT_BUBBLE', style='PRIMARY', url=SUPPORT_CHAT)
+                premium_button('Join now', emoji='CHAT_BUBBLE', style='PRIMARY', url=invite_url)
             ]])
-        body = f'Daily claims run in {_claim_group_label(claim_chat_id, claim_title)}.\nHead over there to claim your character.'
         return await reply_panel(message,
             premium_text(rich_card('Daily claim', body, '🔔')),
             reply_markup=reply_markup,

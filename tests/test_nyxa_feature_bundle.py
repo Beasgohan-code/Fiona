@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import py_compile
 import tempfile
 import unittest
@@ -27,16 +28,38 @@ class NyxaFeatureBundleTests(unittest.TestCase):
         self.assertIn("ChatMembersFilter.ADMINISTRATORS", source)
         self.assertIn("get_chat_settings", source)
         self.assertIn("get_flood_config", source)
+        self.assertIn("antichannel", source)
         self.assertIn("mgmt_reply", source)
+        self.assertNotIn("/min", source)
         self.assertNotIn("check_admin_and_bot", source, "/ginfo should be read-only for group members")
+
+    def test_group_info_describes_both_flood_limits_and_response(self):
+        tree = ast.parse(GROUP_INFO.read_text(encoding="utf-8"))
+        helper = next(
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == "_flood_label"
+        )
+        namespace = {}
+        exec(compile(ast.Module(body=[helper], type_ignores=[]), str(GROUP_INFO), "exec"), namespace)
+        label = namespace["_flood_label"]({
+            "limit": 5,
+            "timer_count": 3,
+            "timer_secs": 10,
+            "mode": "tmute",
+            "mode_secs": 1800,
+            "clear": True,
+        })
+        self.assertEqual(label, "5 consecutive + 3/10s timed · tmute 1800s · clear messages")
+        self.assertEqual(namespace["_flood_label"]({"limit": 0}), "disabled")
 
     def test_collection_value_uses_Nyxa_rarity_prices(self):
         source = COLLECTION_VALUE.read_text(encoding="utf-8")
-        self.assertIn("from aoiwaifu.modules.shop import RARITY_PRICE", source)
+        self.assertIn("from aoiwaifu.modules.shop import LEGACY_RARITY_PRICE, RARITY_PRICE", source)
         self.assertIn('filters.command(["collectionvalue", "colvalue", "haremvalue"])', source)
         self.assertIn("Counter", source)
         self.assertIn("rich_ui", source)
-        self.assertIn("Estimated collection value", source)
+        self.assertIn("Rarity-value estimate", source)
+        self.assertIn("RARITY BREAKDOWN", source)
 
     def test_auction_history_settles_before_reading_and_reports_both_sides(self):
         source = AUCTION_HISTORY.read_text(encoding="utf-8")
@@ -73,6 +96,12 @@ class NyxaFeatureBundleTests(unittest.TestCase):
         self.assertIn('("ginfo",', group_menu)
         self.assertNotIn('("ginfo",', private_menu)
         self.assertIn("/ginfo", group_help)
+
+        for command in ("download", "dl"):
+            self.assertNotIn(f'("{command}",', private_menu)
+            self.assertNotIn(f'("{command}",', group_menu)
+        feature_help = (ROOT / "waifu" / "aoiwaifu" / "unit" / "aoi_help.py").read_text(encoding="utf-8")
+        self.assertNotIn('"media_downloader"', feature_help)
 
 
 if __name__ == "__main__":

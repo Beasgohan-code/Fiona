@@ -199,7 +199,8 @@ class MirrorWiringTests(unittest.TestCase):
         src = (ROOT / "waifu/aoiwaifu/admin/sudo.py").read_text(encoding="utf-8")
         self.assertIn("mirror_to_music", src)
         self.assertIn("unmirror_from_music", src)
-        self.assertIn("mirror_to_music(replied_user_id)", src)
+        self.assertIn("await mirror_to_music(user_id)", src)
+        self.assertIn("await unmirror_from_music(user_id)", src)
 
     def test_music_sudo_commands_mirror_collector(self):
         src = (ROOT / "music/AoiMusic/plugins/sudo/sudoers.py").read_text(encoding="utf-8")

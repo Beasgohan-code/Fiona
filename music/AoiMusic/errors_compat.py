@@ -103,7 +103,7 @@ def install_command_prefix_patch() -> None:
 
     Callers passing their own prefix list keep it — the extras are unioned in,
     so e.g. the play command answers to "nyxa play" as well as "/play". A caller
-    passing None/"" keeps cbgram's no-prefix semantics untouched. Idempotent.
+    passing None/"" creates a prefix-free filter governed by the owner switch. Idempotent.
     """
     global _PREFIX_PATCHED
     if _PREFIX_PATCHED:
@@ -117,9 +117,10 @@ def install_command_prefix_patch() -> None:
     _original_command = _filters.command
 
     def _command(commands, prefixes="/", case_sensitive=False):
+        from fiona_shared.plain_commands import controlled_bare_filter, controlled_filter, register_commands
+        register_commands(commands)
         if prefixes == "" or prefixes is None:
-            # preserve cbgram's "no prefix required" semantics exactly
-            return _original_command(commands, prefixes=prefixes, case_sensitive=case_sensitive)
+            return controlled_bare_filter(_filters, _original_command, commands, case_sensitive)
         if isinstance(prefixes, str):
             base = {prefixes}
         else:
@@ -128,7 +129,7 @@ def install_command_prefix_patch() -> None:
             except TypeError:
                 base = {"/"}
         base |= set(EXTRA_COMMAND_PREFIXES)
-        return _original_command(commands, prefixes=sorted(base), case_sensitive=case_sensitive)
+        return controlled_filter(_filters, _original_command, commands, sorted(base), case_sensitive)
 
     _filters.command = _command
     logger.debug("command prefix patch installed (%s)", ", ".join(EXTRA_COMMAND_PREFIXES).strip())

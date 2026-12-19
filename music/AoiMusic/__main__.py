@@ -3,7 +3,14 @@ import ctypes
 import gc
 import importlib
 import os
+import sys
 import time
+from pathlib import Path
+
+
+_REPOSITORY_ROOT = str(Path(__file__).resolve().parents[2])
+if _REPOSITORY_ROOT not in sys.path:
+    sys.path.insert(0, _REPOSITORY_ROOT)
 
 from pyrogram import idle
 from pytgcalls.exceptions import NoActiveGroupCall
@@ -57,6 +64,16 @@ async def init():
             if hasattr(imported_module, "__HELP__") and imported_module.__HELP__:
                 HELPABLE[imported_module.__MODULE__.lower()] = imported_module
     LOGGER("AoiMusic.plugins").info("Successfully Imported All Modules")
+
+    try:
+        from AoiMusic.utils.deferred_deletions import restore_pending_deletions
+
+        restored = await asyncio.wait_for(restore_pending_deletions(app), timeout=20)
+        LOGGER("AoiMusic").info("Restored %d pending group message deletions.", restored)
+    except Exception as exc:
+        LOGGER(
+            "AoiMusic"
+        ).warning("Could not restore pending group message deletions (%s).", type(exc).__name__)
 
     await userbot.start()
     await AoiCall.start()

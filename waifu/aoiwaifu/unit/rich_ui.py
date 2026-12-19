@@ -9,9 +9,10 @@ from pyrogram.enums import ParseMode
 from AoiMusic.utils.rich_msg import send_rich
 
 from AoiMusic.utils.premium_emoji import pbtn, pe
-from AoiMusic.utils.rich_msg import _rich_html_to_tg_html, edit_rich, premiumize_html, rich_esc
+from AoiMusic.utils.rich_msg import _extract_inline_keyboard, _rich_html_to_tg_html, edit_rich, premiumize_html, rich_esc
 
 from aoiwaifu.unit.media_kind import media_kind
+from aoiwaifu.unit.aoi_rarity import rarity_premium_html
 
 # Nyxa Nova card system — heading + body only, no divider rules.
 # Deliberately free of box art and noisy sparkle separator lines
@@ -154,7 +155,7 @@ def character_info_card(
         )
     lines.append(f"{pe('USER')} <b>Name</b> · <b>{rich_esc(name)}</b>")
     lines.append(f"{pe('ANIME')} <b>Anime</b> · {rich_esc(anime)}")
-    lines.append(f"{pe('SPARKLES_AI')} <b>Rarity</b> · <b>{rich_esc(rarity)}</b>")
+    lines.append(f"{pe('SPARKLES_AI')} <b>Rarity</b> · <b>{rarity_premium_html(rarity)}</b>")
     lines.append(f"{pe('GRID')} <b>ID</b> · <code>#{rich_esc(character_id)}</code>")
     lines.extend(extra_lines)
     body = "<blockquote>" + "\n".join(lines) + "</blockquote>"
@@ -382,11 +383,12 @@ async def reply_panel(message, content: str | None = None, reply_markup=None, **
     )
     if rich_message:
         return rich_message
+    fallback_content, fallback_markup = _extract_inline_keyboard(str(content or ""), reply_markup)
     fallback_kwargs = dict(kwargs)
-    fallback_kwargs["reply_markup"] = reply_markup
+    fallback_kwargs["reply_markup"] = fallback_markup
     fallback_kwargs.setdefault("parse_mode", ParseMode.HTML)
     fallback_kwargs.setdefault("disable_web_page_preview", True)
-    tg_content = _rich_html_to_tg_html(premium_text(str(content or "")))[0]
+    tg_content = _rich_html_to_tg_html(premium_text(fallback_content))[0]
     try:
         return await message.reply_text(tg_content or " ", **fallback_kwargs)
     except Exception as exc:
@@ -415,7 +417,8 @@ async def reply_media_panel(
     caption = kwargs.pop("caption", caption)
     kwargs.pop("parse_mode", None)
     kind = media_type or (media_kind(media_url) if media_url else None) or "photo"
-    native_caption = _native_caption(premium_text(str(caption or "")))
+    fallback_caption, fallback_markup = _extract_inline_keyboard(str(caption or ""), reply_markup)
+    native_caption = _native_caption(premium_text(fallback_caption))
 
     if media_url and kind == "photo":
         import html
@@ -434,7 +437,7 @@ async def reply_media_panel(
         fallback_kwargs = dict(kwargs)
         fallback_kwargs.update(
             caption=native_caption,
-            reply_markup=reply_markup,
+            reply_markup=fallback_markup,
             parse_mode=ParseMode.HTML,
         )
         try:
@@ -447,20 +450,20 @@ async def reply_media_panel(
                 retry_kwargs = dict(kwargs)
                 retry_kwargs.update(
                     caption=plain,
-                    reply_markup=reply_markup,
+                    reply_markup=fallback_markup,
                     parse_mode=ParseMode.DISABLED,
                 )
                 return await method(**media_arg, **retry_kwargs)
             except Exception:
                 if plain:
-                    return await message.reply_text(plain, reply_markup=reply_markup)
+                    return await message.reply_text(plain, reply_markup=fallback_markup)
                 raise
 
     # photo or unknown kind: native send_photo with a container-safe caption
     fallback_kwargs = dict(kwargs)
     fallback_kwargs.update(
         caption=native_caption,
-        reply_markup=reply_markup,
+        reply_markup=fallback_markup,
         parse_mode=ParseMode.HTML,
     )
     return await message.reply_photo(photo=media_url, **fallback_kwargs)
@@ -583,11 +586,12 @@ async def edit_panel(message, text: str, reply_markup=None) -> bool:
     except Exception:
         pass
 
-    tg_html = _rich_html_to_tg_html(html)[0]
+    fallback_html, fallback_markup = _extract_inline_keyboard(html, reply_markup)
+    tg_html = _rich_html_to_tg_html(fallback_html)[0]
     try:
         await message.edit_caption(
             caption=tg_html,
-            reply_markup=reply_markup,
+            reply_markup=fallback_markup,
             parse_mode=ParseMode.HTML,
         )
         return True
@@ -595,7 +599,7 @@ async def edit_panel(message, text: str, reply_markup=None) -> bool:
         try:
             await message.edit_text(
                 text=tg_html,
-                reply_markup=reply_markup,
+                reply_markup=fallback_markup,
                 parse_mode=ParseMode.HTML,
                 disable_web_page_preview=True,
             )

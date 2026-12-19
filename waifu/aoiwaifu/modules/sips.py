@@ -13,7 +13,8 @@ from aoiwaifu.unit.rich_ui import (
 import html
 import re
 
-from aoiwaifu import app, collection, rarity_map2 as rarity_map
+from aoiwaifu import app, collection
+from aoiwaifu.unit.aoi_rarity import rarity_premium_html, rarity_premium_icon
 from aoiwaifu.unit.aoi_lang import get_effective_lang, tr
 from pyrogram import filters
 from pyrogram.enums import ParseMode
@@ -50,8 +51,9 @@ def _search_caption(query: str, total: int, page: int, pages: int, characters: l
         "",
     ]
     for index, character in enumerate(characters, start=1 + skip):
-        rarity = html.escape(str(character.get("rarity", "Unknown")))
-        rarity_emoji = html.escape(str(rarity_map.get(character.get("rarity"), "❓")))
+        rarity_name = str(character.get("rarity", "Unknown"))
+        rarity = rarity_premium_html(rarity_name)
+        rarity_emoji = rarity_premium_icon(rarity_name)
         name = html.escape(str(character.get("name", "Unknown")))
         anime = html.escape(str(character.get("anime", "Unknown")))
         character_id = html.escape(str(character.get("id", "?")))

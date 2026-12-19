@@ -1,9 +1,11 @@
 
 #
 import glob
+import random
 import re
 from functools import partial
-import random
+
+from cachetools import TTLCache
 
 from pyrogram import filters
 from pyrogram.types import CallbackQuery, InlineKeyboardMarkup, InputMediaPhoto
@@ -63,7 +65,22 @@ from AoiMusic.utils.rich_panels import (
     spawn_now_playing,
 )
 
-wrong = {}
+_MAX_TRACKED_PANEL_CHATS = 2048
+_MAX_PANEL_STATES_PER_CHAT = 64
+wrong: TTLCache[int, dict[int, bool]] = TTLCache(
+    maxsize=_MAX_TRACKED_PANEL_CHATS,
+    ttl=24 * 60 * 60,
+)
+
+
+def _set_panel_markup_state(chat_id: int, message_id: int, enabled: bool) -> None:
+    """Remember only recent panel toggles; expired chats and old messages drop out."""
+    chat_key = int(chat_id)
+    panel_states = wrong.get(chat_key) or {}
+    panel_states[int(message_id)] = bool(enabled)
+    while len(panel_states) > _MAX_PANEL_STATES_PER_CHAT:
+        panel_states.pop(next(iter(panel_states)), None)
+    wrong[chat_key] = panel_states
 
 
 async def _rich_status_edit(CallbackQuery: CallbackQuery, txt: str, chat_id: int):
@@ -87,9 +104,7 @@ async def markup_panel(client, CallbackQuery: CallbackQuery, _):
     chat_id = CallbackQuery.message.chat.id
     mid = CallbackQuery.message.id
     if await show_menu(_, chat_id, mid, videoid, 0):
-        if chat_id not in wrong:
-            wrong[chat_id] = {}
-        wrong[chat_id][mid] = False
+        _set_panel_markup_state(chat_id, mid, False)
         return
     buttons = panel_markup_1(_, videoid, chat_id)
     try:
@@ -98,9 +113,7 @@ async def markup_panel(client, CallbackQuery: CallbackQuery, _):
         )
     except Exception:
         return
-    if chat_id not in wrong:
-        wrong[chat_id] = {}
-    wrong[chat_id][CallbackQuery.message.id] = False
+    _set_panel_markup_state(chat_id, CallbackQuery.message.id, False)
 
 
 @app.on_callback_query(filters.regex("MainMarkup") & ~BANNED_USERS)
@@ -117,9 +130,7 @@ async def main_markup_(client, CallbackQuery, _):
     chat_id = CallbackQuery.message.chat.id
     mid = CallbackQuery.message.id
     if await show_main(chat_id, mid, videoid):
-        if chat_id not in wrong:
-            wrong[chat_id] = {}
-        wrong[chat_id][mid] = True
+        _set_panel_markup_state(chat_id, mid, True)
         return
     try:
         await CallbackQuery.edit_message_reply_markup(
@@ -127,9 +138,7 @@ async def main_markup_(client, CallbackQuery, _):
         )
     except Exception:
         return
-    if chat_id not in wrong:
-        wrong[chat_id] = {}
-    wrong[chat_id][CallbackQuery.message.id] = True
+    _set_panel_markup_state(chat_id, CallbackQuery.message.id, True)
 
 
 @app.on_callback_query(filters.regex("Pages") & ~BANNED_USERS)
@@ -175,10 +184,13 @@ async def pages_markup(client, CallbackQuery, _):
 @app.on_callback_query(filters.regex("ADMIN") & ~BANNED_USERS)
 @languageCB
 async def admin_callback(client, CallbackQuery, _):
-    callback_data = CallbackQuery.data.strip()
-    callback_request = callback_data.split(None, 1)[1]
-    command, chat = callback_request.split("|")
-    chat_id = int(chat)
+    callback_data = str(getattr(CallbackQuery, "data", "") or "").strip()
+    match = re.fullmatch(r"ADMIN\s+([A-Za-z0-9]+)\|(-?\d+)", callback_data)
+    message = getattr(CallbackQuery, "message", None)
+    origin = getattr(getattr(message, "chat", None), "id", None)
+    if not match or not getattr(CallbackQuery, "from_user", None) or origin != int(match.group(2)):
+        return await CallbackQuery.answer("This control is not valid in this chat.", show_alert=True)
+    command, chat_id = match.group(1), int(match.group(2))
     if not await is_active_chat(chat_id):
         return await CallbackQuery.answer(_["general_6"], show_alert=True)
     mention = rich_user_link(CallbackQuery.from_user)

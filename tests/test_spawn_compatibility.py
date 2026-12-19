@@ -33,7 +33,9 @@ def load_rarity_picker():
             return low
 
     import math
-    namespace = {"system_random": DeterministicRandom(), "math": math}
+    namespace = {"system_random": DeterministicRandom(), "math": math,
+                 "REPLACED_RARITIES": {"🎇 New Year Edition": "⚜️ Divine Edition",
+                                       "🎍 Festival Edition": "💠 Prismatic Edition"}}
     exec(compile(ast.Module(body=[weights, max_weight, active_picker, picker], type_ignores=[]), str(SPAWN_FILE), "exec"), namespace)
     return namespace["pick_weighted_rarity"], namespace["RARITY_WEIGHTS"]
 
@@ -48,6 +50,18 @@ class SpawnCompatibilityTests(unittest.TestCase):
         )
         self.assertEqual(picker(["Disabled test rarity"]), "")
         self.assertEqual(picker([]), "")
+
+    def test_retired_rarities_do_not_spawn_via_unknown_fallback(self):
+        picker, weights = load_rarity_picker()
+        weights["🎇 New Year Edition"] = (100, True)
+        for rarity in ("🎇 New Year Edition", "🎍 Festival Edition"):
+            self.assertEqual(picker([rarity]), "")
+
+    def test_new_rarities_are_enabled_when_characters_are_available(self):
+        picker, weights = load_rarity_picker()
+        for rarity in ("⚜️ Divine Edition", "💠 Prismatic Edition", "🎬 Cinematic Edition"):
+            self.assertEqual(weights[rarity], (0.5, True))
+            self.assertEqual(picker([rarity]), rarity)
 
     def test_auto_spawn_picker_ignores_invalid_weights_and_respects_global_disable(self):
         picker, weights = load_rarity_picker()

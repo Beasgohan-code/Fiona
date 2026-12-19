@@ -27,6 +27,7 @@ Supports:
 """
 import json
 import os
+import re
 from pyrogram.types import InlineKeyboardMarkup
 
 from aoiwaifu.unit.rich_ui import premium_button
@@ -89,14 +90,16 @@ def _cache_put(cache: dict, key, value) -> None:
 
 _LANG_DATA: dict[str, dict] = {}
 _SORTED_PHRASES: dict[str, list[tuple[str, str]]] = {}
+_PHRASE_PATTERNS: dict[str, tuple] = {}
 
 
 def load_all_languages(force: bool = False) -> dict[str, dict]:
-    global _LANG_DATA, _SORTED_PHRASES
+    global _LANG_DATA, _SORTED_PHRASES, _PHRASE_PATTERNS
     if _LANG_DATA and not force:
         return _LANG_DATA
     _LANG_DATA = {}
     _SORTED_PHRASES = {}
+    _PHRASE_PATTERNS = {}
     for code in SUPPORTED_LANG_CODES:
         fpath = os.path.join(LANGS_DIR, f"{code}.json")
         if os.path.isfile(fpath):
@@ -205,11 +208,18 @@ def translate_text_phrases(text: str, lang: str = DEFAULT_LANG) -> str:
             reverse=True,
         )
         _SORTED_PHRASES[norm] = sorted_pairs
-    out = text
-    for src, dst in sorted_pairs:
-        if src in out:
-            out = out.replace(src, dst)
-    return out
+    if not sorted_pairs:
+        return text
+    # Replace original text once: a translated phrase must not itself be
+    # translated again by a later (shorter) dictionary entry.
+    cached = _PHRASE_PATTERNS.get(norm)
+    if cached is None:
+        replacements = dict(sorted_pairs)
+        pattern = re.compile("|".join(re.escape(src) for src, _ in sorted_pairs))
+        cached = (pattern, replacements)
+        _PHRASE_PATTERNS[norm] = cached
+    pattern, replacements = cached
+    return pattern.sub(lambda match: replacements[match.group(0)], text)
 
 
 def tr(text_or_key: str, lang: str = DEFAULT_LANG, **kwargs) -> str:

@@ -18,7 +18,7 @@ from AoiMusic.utils.database import (
     get_lang,
     is_active_chat,
     is_commanddelete_on,
-    is_maintenance,
+    is_maintenance_active,
     is_nonadmin_chat,
     set_loop,
 )
@@ -37,9 +37,8 @@ from AoiMusic.utils.rich_msg import (
 
 @app.on_message(command("STOP_COMMAND") & filters.group & ~BANNED_USERS)
 async def stop_music(cli, message: Message):
-    if await is_maintenance() is False:
-        if message.from_user.id not in SUDOERS:
-            return
+    if await is_maintenance_active() and message.from_user.id not in SUDOERS:
+        return
     if not len(message.command) < 2:
         if extra_plugins_enabled:
             if not message.command[0][0] == "c" and not message.command[0][0] == "e":

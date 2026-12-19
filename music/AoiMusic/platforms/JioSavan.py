@@ -13,6 +13,7 @@ from AoiMusic.utils.decorators import asyncify
 from AoiMusic.logging import LOGGER
 
 API = "https://www.jiosaavn.com/api.php"
+SEARCH_TIMEOUT = aiohttp.ClientTimeout(total=20, connect=8, sock_read=15)
 WEB_CALL = {
     "__call": "webapi.get",
     "_format": "json",
@@ -110,10 +111,14 @@ class Saavn:
 
     async def _search(self, query: str) -> dict:
         params = dict(SEARCH_CALL, query=query)
-        response = requests.get(API, params=params, timeout=20)
-        response.raise_for_status()
-        songs = (response.json().get("songs") or {}).get("data") or []
-        if not songs:
+        async with aiohttp.ClientSession(timeout=SEARCH_TIMEOUT) as session:
+            async with session.get(API, params=params) as response:
+                response.raise_for_status()
+                payload = await response.json(content_type=None)
+
+        songs_container = payload.get("songs") if isinstance(payload, dict) else None
+        songs = songs_container.get("data") if isinstance(songs_container, dict) else None
+        if not isinstance(songs, list) or not songs or not isinstance(songs[0], dict):
             raise ValueError("No results found")
         match = songs[0]
         token = self.token(match.get("url") or "") or match.get("id")

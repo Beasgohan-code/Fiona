@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class CallShutdownTests(unittest.TestCase):
     def test_launcher_uses_the_call_manager_shutdown_not_pytgcalls_stop(self):
-        merged = (ROOT / "merged.py").read_text(encoding="utf-8")
+        merged = (ROOT / "fiona_shared" / "runtime.py").read_text(encoding="utf-8")
         call_module = (ROOT / "music/AoiMusic/core/call.py").read_text(encoding="utf-8")
 
         self.assertIn("await shutdown_step(\"voice calls\", AoiCall.stop, timeout=25)", merged)

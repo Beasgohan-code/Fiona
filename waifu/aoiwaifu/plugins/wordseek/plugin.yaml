@@ -1,0 +1,34 @@
+name: wordseek
+version: 1.2.0
+author: Fiona
+description: Group word guessing puzzles with hints, scores and moderated suggestions
+entry: plugin.py
+enabled_by_default: true
+tags: [games, words, group]
+permissions: [database]
+commands:
+  - name: wordseek
+    description: WordSeek help, play and owner review controls
+  - name: new
+    description: Start a five-letter WordSeek game
+  - name: new4
+    description: Start a four-letter WordSeek game
+  - name: new5
+    description: Start a five-letter WordSeek game
+  - name: new6
+    description: Start a six-letter WordSeek game
+  - name: hint
+    description: Reveal a letter in the current WordSeek game
+  - name: wordend
+    description: End the active WordSeek game
+  - name: leaderboard
+    description: View WordSeek scores by time period
+  - name: myscore
+    description: View your WordSeek score
+  - name: suggestword
+    description: Suggest a word for owner review
+callbacks:
+  - pattern: "^wordseek:(rules|hint:[a-f0-9]{12}:[0-6])$"
+    description: Read rules or reveal a hint for the current puzzle
+  - pattern: "^wordseek:suggestion:(approve|reject):[a-z]{4,6}$"
+    description: Owner-only review of submitted answer suggestions

@@ -107,7 +107,7 @@ AC_COMMAND: ["ac"]
 #Gban Commands
 GBAN_COMMAND : ["gban"]
 UNGBAN_COMMAND : ["ungban"]
-GBANNED_COMMAND : ["gbannedusers"]
+GBANNED_COMMAND : ["gbannedusers", "gbanned"]
 LYRICS_ON_COMMAND : ['lyricson', 'lyricsenable']
 LYRICS_OFF_COMMAND : ['lyricsoff', 'lyricsdisable']
 LYRICS_STATUS_COMMAND : ['lyrics', 'lyricsstatus']

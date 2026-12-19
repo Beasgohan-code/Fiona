@@ -1,6 +1,6 @@
 """Classify character/media URLs by file extension.
 
-AMV Edition characters store video files (mp4/webm/...) in their media fields,
+Video characters, including AMV and Cinematic, store video files in their media fields,
 so every card that shows a character must know whether to send a photo, a GIF
 animation or a video. Pure stdlib module — no I/O, safe to unit-test.
 """

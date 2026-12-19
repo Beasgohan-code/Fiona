@@ -1,0 +1,37 @@
+name: chatbot
+version: 1.0.0
+author: Fiona
+description: AI assistant with optional private memory and opt-in group replies
+entry: plugin.py
+enabled_by_default: true
+tags: [assistant, network, group, private]
+permissions: [network, database]
+optional_env:
+  - CHATBOT_API_URL
+  - CHATBOT_API_KEY
+  - CHATBOT_MODEL
+  - TAVILY_API_KEY
+commands:
+  - name: aiapi
+    description: Browse, check and select an NVIDIA model (owner only)
+    access: owner
+  - name: chatbot
+    description: Let a group admin enable or disable mention/reply-based assistant replies
+    access: admin
+  - name: automation
+    description: Enable or disable natural-language group info actions
+    access: admin
+  - name: ask
+    description: Ask a one-shot question (group opt-in required)
+  - name: chat
+    description: Alias for /ask
+  - name: secretary
+    description: Open personal secretary controls
+  - name: aimemory
+    description: Control optional private AI conversation memory
+  - name: agent
+    description: Use read-only AI research and feature tools
+  - name: tginfo
+    description: Show available Telegram identity information
+  - name: post
+    description: Create and preview a Telegram post in a private wizard

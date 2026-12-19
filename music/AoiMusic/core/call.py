@@ -472,6 +472,7 @@ class Call:
     def __init__(self):
         self.calls = []
         self._reconcile_task = None
+        self._decorators_registered = False
 
         for client in userbot.clients:
             pycall = PyTgCalls(client)
@@ -1122,10 +1123,28 @@ class Call:
             self._delayed_leave(client, chat_id, delay)
         )
 
-    async def change_stream(self, client, chat_id):
+    async def change_stream(self, client, chat_id, *, manual=False, expected_head=None):
+        from fiona_shared.music_control import music_control
+        if not music_control.enabled:
+            return
         lock = _end_locks.setdefault(chat_id, asyncio.Lock())
         async with lock:
+            if not music_control.enabled:
+                return
             now = time.monotonic()
+            check = db.get(chat_id) or []
+            if manual:
+                # Vote-skip targets the exact in-memory queue entry, never whichever
+                # song happened to replace it while permissions were being checked.
+                if expected_head is None or not check or check[0] is not expected_head:
+                    return False
+                await set_loop(chat_id, 0)
+                check = db.get(chat_id) or []
+                if not check or check[0] is not expected_head:
+                    return False
+                _end_last[chat_id] = time.monotonic()
+                await self._advance_queue(client, chat_id)
+                return True
             if now - _end_last.get(chat_id, 0.0) < _END_DEDUP_WINDOW:
                 LOGGER(__name__).info(
                     "[Call] duplicate stream_end suppressed for chat %s", chat_id
@@ -1470,8 +1489,10 @@ class Call:
     async def start(self):
         """Starts all PyTgCalls instances for the existing userbot clients."""
         LOGGER(__name__).info("Starting PyTgCall Clients")
-        await asyncio.gather(*[c.start() for c in self.calls])
-        await self.decorators()
+        await asyncio.gather(*[c.start() for c in self.calls if not getattr(c, "_is_running", False)])
+        if not self._decorators_registered:
+            await self.decorators()
+            self._decorators_registered = True
         if self._reconcile_task is None or self._reconcile_task.done():
             self._reconcile_task = asyncio.create_task(
                 self._reconcile_active_chats(), name="nyxa-call-reconcile"

@@ -11,11 +11,12 @@ import os
 import signal
 import sys
 import time
+from collections import OrderedDict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 MUSIC_ROOT = ROOT / "music"
 WAIFU_ROOT = ROOT / "waifu"
 
@@ -32,14 +33,14 @@ def _prepare_runtime_paths() -> None:
     # config.
     os.environ["SET_CMDS"] = "False"
     os.environ["EXTRA_PLUGINS"] = "False"
-    for package_path in (str(MUSIC_ROOT), str(WAIFU_ROOT)):
+    for package_path in (str(ROOT), str(MUSIC_ROOT), str(WAIFU_ROOT)):
         if package_path not in sys.path:
             sys.path.insert(0, package_path)
 
-# These upstream admin modules execute arbitrary code. The merged deployment
-# deliberately omits them; owner-only operational controls remain available.
+# Keep the music development module (which trusts the whole SUDOERS set)
+# disabled. Waifu eval/shell are restricted to OWNER_ID and require / prefixes.
 DISABLED_MUSIC_MODULES = {"AoiMusic.plugins.sudo.dev"}
-DISABLED_WAIFU_MODULES = {"aoiwaifu.modules.ping", "aoiwaifu.admin.eval"}
+DISABLED_WAIFU_MODULES = {"aoiwaifu.modules.ping"}
 
 
 def _attach_waifu_to_music_client(music_app, waifu) -> None:
@@ -54,6 +55,8 @@ def _attach_waifu_to_music_client(music_app, waifu) -> None:
 # to users as "the bot is dead". Registered once on the shared client, so both
 # music and collection handlers are covered.
 _ERROR_SAFETY_REPLY = "⚠️ Something went wrong on my side — please try again in a moment."
+_ERROR_REPLY_TIMEOUT = 5
+_error_clock = time.monotonic
 
 
 def _chat_id_from_raw_update(update) -> Optional[int]:
@@ -109,6 +112,7 @@ def _install_global_error_safety(app) -> None:
     peer unresolvable), the failure is logged and the dispatcher continues.
     """
     logger = logging.getLogger("Nyxa.ErrorSafety")
+    recent_apologies = OrderedDict()
 
     @app.on_error(group=-999)
     async def _on_handler_error(client, exc, handler, update, users, chats):
@@ -121,9 +125,20 @@ def _install_global_error_safety(app) -> None:
         chat_id = _chat_id_from_raw_update(update)
         if chat_id is None:
             return
+        # A broken handler in a busy group should not flood the chat. All
+        # exceptions are still logged; the cooldown affects only the apology.
+        now = _error_clock()
+        if now - recent_apologies.get(chat_id, float("-inf")) < 10:
+            return
+        recent_apologies[chat_id] = now
+        recent_apologies.move_to_end(chat_id)
+        while len(recent_apologies) > 1024:
+            recent_apologies.popitem(last=False)
         try:
-            await client.send_message(chat_id, _ERROR_SAFETY_REPLY)
+            await asyncio.wait_for(client.send_message(chat_id, _ERROR_SAFETY_REPLY), timeout=_ERROR_REPLY_TIMEOUT)
         except Exception as apology_exc:
+            if recent_apologies.get(chat_id) == now:
+                recent_apologies.pop(chat_id, None)
             logger.warning(
                 "Error-safety apology to chat %s was rejected: %s", chat_id, apology_exc
             )
@@ -231,15 +246,29 @@ async def _set_unified_menu(app) -> None:
         )
 
 
+def _connected_assistants(assistant_client) -> bool:
+    """Report unhealthy when any configured assistant is disconnected."""
+    clients = getattr(assistant_client, "clients", ())
+    return bool(clients) and all(getattr(client, "is_connected", False) for client in clients)
+
+
+def _assistants_ready(clients, initialized) -> bool:
+    """A connected session is not ready until its identity was also loaded."""
+    return bool(clients) and set(initialized) == set(range(1, len(clients) + 1)) and all(
+        getattr(client, "is_connected", False) for client in clients
+    )
+
+
 async def _health_heartbeat(bot_client, assistant_client) -> None:
     """Publish event-loop heartbeats together with Telegram connection health."""
     from AoiMusic.core.keep_alive import beat
+    from fiona_shared.music_control import music_control
 
     while True:
         beat(
             {
                 "telegram_bot": bool(getattr(bot_client, "is_connected", False)),
-                "assistant_session": bool(getattr(assistant_client, "is_connected", False)),
+                "assistant_session": (not music_control.enabled or _connected_assistants(assistant_client)),
             }
         )
         await asyncio.sleep(30)
@@ -302,13 +331,24 @@ async def run() -> None:
     from AoiMusic.utils.database import get_banned_users, get_gbanned
     from AoiMusic.utils.premium import install_text_entities_patch, validate_db
     from AoiMusic.utils.premium_emoji import patch_pyrogram_premium_emoji
-    from AoiMusic.core.keep_alive import beat, set_ready, start_server, stop_server
+    from AoiMusic.core.keep_alive import (
+        beat,
+        health_snapshot,
+        set_ready,
+        start_server,
+        stop_server,
+    )
     from aoiwaifu.unit.event_logger import send_event_logs
+    from aoiwaifu.unit.plugin_manager import plugin_manager
+    from fiona_shared.music_control import music_control
+    from fiona_shared.plain_commands import plain_command_control
+    from fiona_shared.reply_dispatch import install_reply_dispatch_recovery
+    from pyrogram.handlers import EditedMessageHandler, MessageHandler
+    from pyrogram.types import Message
 
-    if not config.STRING_SESSIONS:
-        raise RuntimeError("Music voice playback requires at least one STRING_SESSIONS assistant session.")
-
+    await plain_command_control.initialize(aoiwaifu.db["runtime_settings"])
     _attach_waifu_to_music_client(app, aoiwaifu)
+    install_reply_dispatch_recovery(app, Message, MessageHandler, EditedMessageHandler)
     _install_global_error_safety(app)
     install_text_entities_patch()
     patch_pyrogram_premium_emoji()
@@ -319,13 +359,15 @@ async def run() -> None:
     ptb = aoiwaifu.application
     await _start_ptb(ptb)
     client_started = False
-    userbot_started = False
     trim_task = None
     health_server = None
     heartbeat_task = None
     runtime_started_at = time.monotonic()
     service_ready = False
     shutdown_trigger = None
+    shutdown_health = {}
+    shutdown_failures: list[str] = []
+    feature_plugins_loaded = 0
 
     async def shutdown_step(name, operation, timeout: float = 20) -> None:
         """Keep one cleanup failure from skipping the remaining shutdown steps."""
@@ -334,12 +376,25 @@ async def run() -> None:
             if inspect.isawaitable(result):
                 await asyncio.wait_for(result, timeout=timeout)
         except Exception as exc:
+            shutdown_failures.append(name)
             LOGGER("Nyxa").warning(
                 "Shutdown step '%s' failed (%s).", name, type(exc).__name__
             )
 
     try:
         health_server = start_server()
+        try:
+            feature_plugins_loaded = await plugin_manager.initialize(app)
+            LOGGER("Nyxa").info(
+                "Loaded %d enabled built-in feature plugins.", feature_plugins_loaded
+            )
+        except Exception as exc:
+            feature_plugins_loaded = len(plugin_manager.modules)
+            LOGGER("Nyxa").error(
+                "Built-in feature plugin initialization failed (%s); continuing without affected plugins.",
+                type(exc).__name__,
+                exc_info=True,
+            )
         await app.start()
         client_started = True
 
@@ -487,21 +542,24 @@ async def run() -> None:
 
             try:
                 _maint_fn = getattr(
-                    __import__("AoiMusic.utils.database", fromlist=["is_maintenance"]),
-                    "is_maintenance",
+                    __import__("AoiMusic.utils.database", fromlist=["get_maintenance_state"]),
+                    "get_maintenance_state",
                     None,
                 )
                 _maintenance = (
-                    bool(await asyncio.wait_for(_maint_fn(), timeout=10))
+                    await asyncio.wait_for(_maint_fn(), timeout=10)
                     if _maint_fn is not None
                     else "unavailable"
                 )
+                if _maintenance is None:
+                    _maintenance = "unknown"
             except Exception as _maint_exc:  # noqa: BLE001
                 _maintenance = f"error:{type(_maint_exc).__name__}"
 
             _selftest_payload = {
                 "music_plugins_loaded": music_loaded,
                 "collection_plugins_loaded": waifu_loaded,
+                "feature_plugins_loaded": feature_plugins_loaded,
                 "maintenance_mode": _maintenance,
                 "dm_catchall_pass_through": _dm_catchall,
                 "matched": bool(_probe_res) if isinstance(_probe_res, bool) else _probe_res,
@@ -547,13 +605,35 @@ async def run() -> None:
         except Exception as exc:
             LOGGER("Nyxa").warning("waifu_help failed to import (%s); continuing without it.", type(exc).__name__)
 
-        await userbot.start()
-        userbot_started = True
-        await AoiCall.start()
+        async def start_music():
+            if not userbot.clients:
+                raise RuntimeError("Music requires at least one assistant session.")
+            from AoiMusic.core.userbot import assistants, assistantids
+            assistants.clear()
+            assistantids.clear()
+            await userbot.start()
+            if not _assistants_ready(userbot.clients, assistants):
+                raise RuntimeError("One or more music assistants failed to initialize.")
+            await AoiCall.start()
+
+        async def stop_music():
+            from AoiMusic.core.userbot import assistants, assistantids
+            try:
+                await AoiCall.stop()
+            finally:
+                await userbot.stop()
+                assistants.clear()
+                assistantids.clear()
+
+        music_control.configure(start_music, stop_music, aoiwaifu.db["runtime_settings"])
+        try:
+            await music_control.initialize()
+        except Exception as exc:
+            LOGGER("Nyxa").error("Music could not start (%s); other bot features remain online.", type(exc).__name__)
         beat(
             {
                 "telegram_bot": bool(getattr(app, "is_connected", False)),
-                "assistant_session": bool(getattr(userbot, "is_connected", False)),
+                "assistant_session": (not music_control.enabled or _connected_assistants(userbot)),
             }
         )
         heartbeat_task = asyncio.create_task(
@@ -566,22 +646,45 @@ async def run() -> None:
 
         set_ready(True)
         service_ready = True
-        LOGGER("Nyxa").info("Nyxa is online: music, group tools, and character collection share one bot.")
+        LOGGER("Nyxa").info("Nyxa is online; music is %s.", "on" if music_control.enabled else "off")
         await send_event_logs(
             app,
             [aoiwaifu.GLOG, config.LOGGER_ID],
             "<b>🟢 Nyxa started</b>\n"
-            "Music, group management, and Waifu features are online.\n"
+            "Group management and Waifu features are online.\n"
+            f"<b>Music:</b> {'on' if music_control.enabled else 'off'}\n"
             f"<b>Time (UTC):</b> {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')}",
             logger_name="Nyxa.Lifecycle",
         )
         shutdown_trigger = await _wait_for_shutdown_signal(LOGGER("Nyxa"))
+        shutdown_health = health_snapshot()
+        LOGGER("Nyxa").info(
+            "Shutdown signal context: trigger=%s, health=%s, ready=%s, "
+            "heartbeat_age=%.3fs, unhealthy_components=%s, self_ping_failures=%s",
+            shutdown_trigger,
+            shutdown_health.get("status"),
+            shutdown_health.get("ready"),
+            float(shutdown_health.get("heartbeat_age_seconds", 0.0)),
+            shutdown_health.get("unhealthy_components"),
+            (shutdown_health.get("keepalive") or {}).get("consecutive_failures", 0),
+        )
     finally:
+        shutdown_started_at = time.monotonic()
         set_ready(False)
         if service_ready:
             uptime = max(0, int(time.monotonic() - runtime_started_at))
             hours, remainder = divmod(uptime, 3600)
             minutes, seconds = divmod(remainder, 60)
+            self_ping = shutdown_health.get("keepalive") or {}
+            if self_ping.get("enabled"):
+                ping_status = (
+                    f"{self_ping.get('mode') or 'enabled'}; last success: "
+                    f"{self_ping.get('last_success_at') or 'never'}; failures: "
+                    f"{self_ping.get('consecutive_failures', 0)}; last error: "
+                    f"{self_ping.get('last_error') or 'none'}"
+                )
+            else:
+                ping_status = "disabled"
             await shutdown_step(
                 "lifecycle notification",
                 lambda: send_event_logs(
@@ -590,6 +693,7 @@ async def run() -> None:
                     "<b>🔴 Nyxa stopping</b>\n"
                     f"<b>Uptime:</b> {hours}h {minutes}m {seconds}s\n"
                     f"<b>Shutdown trigger:</b> {shutdown_trigger or 'runtime exit'}\n"
+                    f"<b>Self-ping:</b> {ping_status}\n"
                     f"<b>Time (UTC):</b> {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')}",
                     logger_name="Nyxa.Lifecycle",
                 ),
@@ -614,9 +718,12 @@ async def run() -> None:
                 lambda: asyncio.gather(trim_task, return_exceptions=True),
                 timeout=3,
             )
+        if plugin_manager.client is app:
+            await shutdown_step(
+                "built-in feature plugins", plugin_manager.unload_all, timeout=45
+            )
         await shutdown_step("voice calls", AoiCall.stop, timeout=25)
-        if userbot_started:
-            await shutdown_step("assistant sessions", userbot.stop, timeout=20)
+        await shutdown_step("assistant sessions", userbot.stop, timeout=20)
         if client_started:
             await shutdown_step("Telegram bot client", app.stop, timeout=20)
         if ptb.running:
@@ -641,6 +748,21 @@ async def run() -> None:
         except Exception as exc:
             LOGGER("Nyxa").debug(
                 "Music database cleanup unavailable (%s).", type(exc).__name__
+            )
+        shutdown_duration = max(0.0, time.monotonic() - shutdown_started_at)
+        if shutdown_failures:
+            LOGGER("Nyxa").warning(
+                "Shutdown cleanup finished with %d failed step(s) (trigger=%s, duration=%.1fs): %s",
+                len(shutdown_failures),
+                shutdown_trigger or "runtime exit",
+                shutdown_duration,
+                ", ".join(shutdown_failures),
+            )
+        else:
+            LOGGER("Nyxa").info(
+                "Shutdown cleanup completed (trigger=%s, duration=%.1fs).",
+                shutdown_trigger or "runtime exit",
+                shutdown_duration,
             )
 
 

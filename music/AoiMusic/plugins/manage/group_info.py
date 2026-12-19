@@ -62,6 +62,25 @@ def _flag(value) -> str:
     return "on" if bool(value) else "off"
 
 
+def _flood_label(config: dict) -> str:
+    limits = []
+    consecutive = int(config.get("limit", 0) or 0)
+    timed_count = int(config.get("timer_count", 0) or 0)
+    timed_secs = int(config.get("timer_secs", 0) or 0)
+    if consecutive >= 2:
+        limits.append(f"{consecutive} consecutive")
+    if timed_count >= 2 and timed_secs >= 2:
+        limits.append(f"{timed_count}/{timed_secs}s timed")
+    if not limits:
+        return "disabled"
+    mode = str(config.get("mode", "mute") or "mute")
+    if mode in {"tban", "tmute"}:
+        mode_secs = max(0, int(config.get("mode_secs", 0) or 0))
+        mode = f"{mode} {mode_secs}s"
+    clear = " · clear messages" if config.get("clear") else ""
+    return f"{' + '.join(limits)} · {mode}{clear}"
+
+
 def _priv_bool(privileges, name: str) -> bool | None:
     if privileges is None:
         return None
@@ -119,8 +138,7 @@ async def group_info_cmd(client, message: Message):
     active_locks = sum(1 for enabled in locks.values() if enabled)
     words = blacklist.get("words") or []
     sticker_sets = blstickers.get("sets") or []
-    flood_limit = int(flood.get("limit") or 0)
-    flood_label = f"{flood_limit}/min · {flood.get('mode', 'mute')}" if flood_limit > 0 else "disabled"
+    flood_label = _flood_label(flood)
 
     lines = [
         f"{pe('INFO')} <b>ɢʀᴏᴜᴘ ᴏᴠᴇʀᴠɪᴇᴡ</b>",
@@ -130,13 +148,13 @@ async def group_info_cmd(client, message: Message):
         f"<b>ᴍᴇᴍʙᴇʀs:</b> <code>{member_count if member_count is not None else 'unknown'}</code> · <b>ᴏᴡɴᴇʀ(s):</b> <code>{owners}</code> · <b>ᴀᴅᴍɪɴs:</b> <code>{admins}</code> · <b>ʙᴏᴛs:</b> <code>{bot_count}</code>",
         "",
         "<b>sᴇᴄᴜʀɪᴛʏ &amp; ᴍᴏᴅᴇʀᴀᴛɪᴏɴ</b>",
-        f"Reports: <code>{_flag(settings.get('reports', True))}</code> · lockdown: <code>{_flag(settings.get('lockdown', False))}</code> · flood: <code>{esc(flood_label)}</code>",
+        f"Reports: <code>{_flag(settings.get('reports', True))}</code> · lockdown: <code>{_flag(settings.get('lockdown', False))}</code> · anti-channel: <code>{_flag(settings.get('antichannel', False))}</code> · flood: <code>{esc(flood_label)}</code>",
         f"Locks enabled: <code>{active_locks}</code> · approved exempt: <code>{len(approved)}</code>",
         f"Blacklist: <code>{len(words)}</code> words / <code>{blacklist.get('mode', 'delete')}</code> · sticker sets: <code>{len(sticker_sets)}</code> / <code>{blstickers.get('mode', 'delete')}</code>",
         "",
         "<b>ɢʀᴏᴜᴘ sᴇᴛᴜᴘ</b>",
         f"Welcome: <code>{_flag(welcome.get('welcome_on'))}</code> · goodbye: <code>{_flag(welcome.get('goodbye_on'))}</code> · welcome mute: <code>{_flag(welcome.get('welcome_mute'))}</code>",
-        f"Join-request panel: <code>{_flag(settings.get('joinrequest'))}</code> · clean welcome: <code>{_flag(welcome.get('clean_welcome'))}</code> · clean service: <code>{_flag(welcome.get('clean_service'))}</code>",
+        f"Join-request panel: <code>{_flag(settings.get('joinrequest'))}</code> · clean welcome: <code>{_flag(welcome.get('clean_welcome'))}</code> · clean goodbye: <code>{_flag(welcome.get('clean_goodbye'))}</code> · clean service: <code>{_flag(welcome.get('clean_service'))}</code>",
         f"Rules: <code>{'set' if rules else 'not set'}</code> · notes: <code>{len(notes)}</code> · filters: <code>{len(filters_list)}</code>",
         "",
         f"<b>ʙᴏᴛ ᴘᴇʀᴍs:</b> <code>{esc(await _bot_permission_line(client, chat_id))}</code>",
@@ -144,3 +162,13 @@ async def group_info_cmd(client, message: Message):
         "<i>Tip: use /grouphelp for moderation commands, or /export to back up these settings.</i>",
     ]
     await mgmt_reply(message, f"<blockquote>{chr(10).join(lines)}</blockquote>")
+
+
+@app.on_message(filters.command("botperms") & filters.group & ~BANNED_USERS)
+async def bot_permissions_cmd(client, message: Message):
+    permissions = await _bot_permission_line(client, message.chat.id)
+    await mgmt_reply(
+        message,
+        f"<blockquote>{pe('BOT')} <b>ʙᴏᴛ ᴘᴇʀᴍɪssɪᴏɴs</b>\n{esc(permissions)}\n"
+        "Use /ginfo for the full group overview.</blockquote>",
+    )

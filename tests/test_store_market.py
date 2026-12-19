@@ -46,6 +46,8 @@ class StoreLogicCatalogTests(unittest.TestCase):
         self.assertTrue(store_logic.is_high_rarity("🌌 Celestial Edition"))
         self.assertTrue(store_logic.is_high_rarity("💎 Luxury Edition"))
         self.assertTrue(store_logic.is_high_rarity("🔮 Limited Edition"))
+        self.assertTrue(store_logic.is_high_rarity("⚜️ Divine Edition"))
+        self.assertTrue(store_logic.is_high_rarity("💠 Prismatic Edition"))
         self.assertFalse(store_logic.is_high_rarity("⚪ Common"))
         self.assertFalse(store_logic.is_high_rarity(""))
 

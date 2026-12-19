@@ -472,19 +472,19 @@ async def is_banned_user(user_id: int) -> bool:
 
 
 async def add_banned_user(user_id: int):
-    is_gbanned = await is_banned_user(user_id)
-    _banned_cache[user_id] = True
-    if is_gbanned:
+    if await is_banned_user(user_id):
         return
-    return await blockeddb.insert_one({"user_id": user_id})
+    result = await blockeddb.insert_one({"user_id": user_id})
+    _banned_cache[user_id] = True
+    return result
 
 
 async def remove_banned_user(user_id: int):
-    is_gbanned = await is_banned_user(user_id)
-    _banned_cache[user_id] = False
-    if not is_gbanned:
+    if not await is_banned_user(user_id):
         return
-    return await blockeddb.delete_one({"user_id": user_id})
+    result = await blockeddb.delete_one({"user_id": user_id})
+    _banned_cache[user_id] = False
+    return result
 
 
 # Per-chat track leaderboards (/hot)

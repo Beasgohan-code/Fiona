@@ -41,10 +41,24 @@ class OwnerControlCenterTests(unittest.TestCase):
             self.assertIn(f'"{page}": (', self.source)
         for page in ("premium", "music", "system", "danger", "audit"):
             self.assertIn(f'ownerpanel:{page}', self.source)
-        self.assertIn("ownerpanel:(home|characters|economy|premium|spawning|safety|music|system|danger|audit)", self.source)
+        self.assertIn("ownerpanel:(home|characters|economy|premium|spawning|safety|music|staff|system|danger|audit)", self.source)
         # Music sudo coverage is documented with the real strings-command names.
         for command in ("/maintenance", "/logger", "/gban", "/blacklistchat", "/set_video_limit", "/addsudo"):
             self.assertIn(command, self.source)
+
+    def test_owner_buttons_use_small_caps_and_music_has_a_shortcut(self):
+        import ast
+        tree = ast.parse(self.source)
+        assignment = next(node for node in tree.body if isinstance(node, ast.Assign)
+                          and any(isinstance(target, ast.Name) and target.id == "_SMALL_CAPS" for target in node.targets))
+        func = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "_owner_button")
+        namespace = {"_native_button": lambda text, **kwargs: (text, kwargs)}
+        exec(compile(ast.Module(body=[assignment, func], type_ignores=[]), "owner_buttons", "exec"), namespace)
+        text, opts = namespace["_owner_button"]("Music & voice", callback_data="ownerpanel:music")
+        self.assertEqual(text, "ᴍᴜꜱɪᴄ & ᴠᴏɪᴄᴇ")
+        self.assertEqual(opts["callback_data"], "ownerpanel:music")
+        self.assertIn('callback_data="ownermusic:open"', self.source)
+        self.assertIn("callback_query.from_user.id != OWNER_ID", self.source)
 
     def test_risky_actions_require_confirmation(self):
         # Every dangerous action is confirm-gated and audit-logged.
@@ -61,14 +75,20 @@ class OwnerControlCenterTests(unittest.TestCase):
         self.assertNotIn("_restart_now()", prompt)
         self.assertIn("_confirm_card(key)", prompt)
 
-    def test_maintenance_toggle_semantics_are_not_inverted(self):
-        # Music DB: doc present == maintenance ON (sudo-only). Guard the pin.
-        self.assertIn("under_maintenance = not await is_maintenance()", self.source)
+    def test_maintenance_state_and_toggle_use_explicit_active_semantics(self):
+        # The owner page uses the explicit ON/OFF state; it must never expose
+        # the legacy inverse-valued is_maintenance compatibility helper.
+        self.assertIn("maintenance_active = await get_maintenance_state()", self.source)
+        self.assertIn("if await is_maintenance_active():", self.source)
+        self.assertNotIn("not await is_maintenance()", self.source)
 
-    def test_restart_is_real_and_multi_platform(self):
+    def test_restart_is_real_and_multi_platform_without_shell_interpolation(self):
         self.assertIn("os.execvpe(sys.executable", self.source)
         self.assertIn("SERVICE_NAME", self.source)
-        self.assertIn("systemctl restart", self.source)
+        self.assertIn("create_subprocess_exec", self.source)
+        self.assertIn('"restart",\n            name,', self.source)
+        self.assertNotIn("os.system(", self.source)
+        self.assertNotIn("create_subprocess_shell(", self.source)
 
     def test_premium_quick_flow_is_button_driven(self):
         for step in ("oprem:grant", "oprem:revoke", "oprem:check", "oprem:cancel", "oprem:dur:", "oprem:tier:"):
@@ -83,6 +103,15 @@ class OwnerControlCenterTests(unittest.TestCase):
     def test_audit_log_page(self):
         self.assertIn("async def owner_panel_page", self.source)
         self.assertIn("_audit_block()", self.source)
+
+    def test_staff_page_has_live_count_roster_and_command_help(self):
+        self.assertIn('"staff": (', self.source)
+        self.assertIn('("🛡️ Stored sudo roles", f"<code>{sudo_count}</code>")', self.source)
+        self.assertIn('callback_data="ownerpanel:staff"', self.source)
+        self.assertIn('callback_data="ownerstaff:roster"', self.source)
+        self.assertIn("async def owner_staff_roster", self.source)
+        self.assertIn("/waifusudolist [page]", self.source)
+        self.assertIn("record_admin_action", self.source)
 
     def test_all_buttons_are_full_colour(self):
         # Every premium_button call must carry an explicit style (no unstyled buttons).

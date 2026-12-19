@@ -3,7 +3,7 @@
 # Ping module — rich-message reply card (Bot API 10.3) + AoiMusic branding.
 #
 
-from datetime import datetime
+from time import perf_counter
 
 from pyrogram.types import LinkPreviewOptions
 from config import BANNED_USERS, PING_IMG_URL
@@ -33,10 +33,10 @@ async def ping_com(client, message, _):
         + f"<p>{rich_esc(_['ping_1'].format(app.name))}</p>"
         + support_group_markup(_),
     )
-    start = datetime.now()
+    start = perf_counter()
     pytgping = await AoiCall.ping()
     UP, CPU, RAM, DISK = await bot_sys_stats()
-    resp = (datetime.now() - start).microseconds / 1000
+    resp = round((perf_counter() - start) * 1000, 3)
     body = (
         rich_img(PING_IMG_URL)
         + rich_heading(f'{pemoji("🏓")} System Status', level=4)

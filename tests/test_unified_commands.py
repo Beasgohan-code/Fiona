@@ -27,10 +27,10 @@ import unified_commands as uc  # noqa: E402
 def _load_en_cmds():
     """Parse strings/cmds/en.yml without requiring PyYAML.
 
-    The CI unit-test job runs with zero third-party packages, so this test
-    cannot import yaml. The file uses a simple ``KEY : ["a", "b"]`` /
-    ``KEY : value`` shape, which the fallback below parses exactly; where
-    PyYAML is available (local, import-rehearsal) the real parser wins."""
+    The focused test requirements intentionally stay small; this fallback also
+    lets the test run in environments without PyYAML. The file uses a simple
+    ``KEY : ["a", "b"]`` / ``KEY : value`` shape, which the fallback parses;
+    where PyYAML is installed, the real parser wins."""
     path = ROOT / "music" / "strings" / "cmds" / "en.yml"
     try:
         import yaml  # type: ignore
@@ -122,6 +122,41 @@ class MenuCoverageTests(unittest.TestCase):
             f"BotFather menus advertise commands no handler can answer: {missing}",
         )
 
+    def test_full_admin_command_catalog_resolves_to_handlers(self):
+        registered = _registered_tokens()
+        missing = sorted({name.lower() for name, _ in uc.ADMIN_ONLY_COMMANDS if name.lower() not in registered})
+        self.assertEqual([], missing, f"Admin help catalogue contains unregistered commands: {missing}")
+
+    def test_wordseek_aliases_do_not_conflict_with_other_handlers(self):
+        game_commands = {"wordseek", "new", "new4", "new5", "new6", "hint", "wordend", "leaderboard", "myscore", "suggestword"}
+        other_literals = set()
+        for file, arg in _iter_command_calls():
+            if file == ROOT / "waifu/aoiwaifu/plugins/wordseek/plugin.py":
+                continue
+            other_literals.update(value.lower().lstrip("/") for value in _literal_values(arg))
+        for value in _load_en_cmds().values():
+            if isinstance(value, str):
+                other_literals.add(value.lower().lstrip("/"))
+            elif isinstance(value, list):
+                other_literals.update(str(item).lower().lstrip("/") for item in value)
+        self.assertTrue(game_commands.isdisjoint(other_literals), game_commands & other_literals)
+        self.assertIn("end", other_literals)  # Existing music command stays intact.
+        self.assertNotIn("end", game_commands)
+
+    def test_sticker_commands_do_not_conflict_with_other_handlers(self):
+        commands = {"q", "qr", "stickerid", "stickerinfo", "stinfo", "getsticker", "stickerfile", "getvidsticker", "getvideo", "mmf"}
+        other = set()
+        for file, arg in _iter_command_calls():
+            if file == ROOT / "waifu/aoiwaifu/plugins/stickers/plugin.py":
+                continue
+            other.update(value.lower().lstrip("/") for value in _literal_values(arg))
+        for value in _load_en_cmds().values():
+            if isinstance(value, str):
+                other.add(value.lower().lstrip("/"))
+            elif isinstance(value, list):
+                other.update(str(item).lower().lstrip("/") for item in value)
+        self.assertTrue(commands.isdisjoint(other), commands & other)
+
     def test_every_command_key_reference_exists_in_en_yml(self):
         cmds = _load_en_cmds()
         missing = []
@@ -133,9 +168,16 @@ class MenuCoverageTests(unittest.TestCase):
 
 
 class MenuShapeTests(unittest.TestCase):
+    def test_removed_plugins_are_not_advertised_but_wordseek_remains(self):
+        removed = {"wordgame", "karma", "topkarma", "wordfilter", "trivia", "bet", "dart", "bowl", "basket", "football", "gametop"}
+        for menu in (uc.PRIVATE_COMMANDS, uc.GROUP_COMMANDS, uc.ADMIN_COMMANDS):
+            self.assertTrue(removed.isdisjoint({name for name, _ in menu}))
+        self.assertIn("wordseek", {name for name, _ in uc.GROUP_COMMANDS})
+
     def test_validate_command_list_accepts_repo_menus(self):
         for chunk in (uc.PRIVATE_COMMANDS, uc.GROUP_COMMANDS, uc.ADMIN_COMMANDS):
             uc.validate_command_list(chunk)  # must not raise
+        uc.validate_command_list(uc.ADMIN_ONLY_COMMANDS)
 
     def test_validate_command_list_rejects_duplicates(self):
         with self.assertRaises(ValueError):
