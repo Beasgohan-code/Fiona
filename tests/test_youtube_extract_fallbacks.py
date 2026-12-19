@@ -324,6 +324,7 @@ class YouTubeExtractFallbackTests(unittest.TestCase):
         )
         namespace = {
             "config": config,
+            "asyncio": asyncio,
             "Platform": types.SimpleNamespace(youtube=FakeYoutube()),
             "MEDIA_ERRORS": (RuntimeError,),
             "aiohttp": types.SimpleNamespace(ClientError=RuntimeError),
@@ -347,7 +348,7 @@ class YouTubeExtractFallbackTests(unittest.TestCase):
         self.assertIn(("play", "downloads/store_vid123.mp3"), attempted)
         self.assertFalse(any(item[0] in {"api-download", "yt-dlp-stream"} for item in attempted))
 
-    def test_shizumusic_configured_playback_uses_its_local_download_first(self):
+    def test_shizumusic_download_is_used_when_direct_audio_is_unavailable(self):
         tree = ast.parse(STREAM_FILE.read_text(encoding="utf-8"))
         helper = next(
             node for node in tree.body
@@ -394,6 +395,7 @@ class YouTubeExtractFallbackTests(unittest.TestCase):
         )
         namespace = {
             "config": config,
+            "asyncio": asyncio,
             "Platform": types.SimpleNamespace(youtube=FakeYoutube()),
             "MEDIA_ERRORS": (RuntimeError,),
             "aiohttp": types.SimpleNamespace(ClientError=RuntimeError),
@@ -414,7 +416,9 @@ class YouTubeExtractFallbackTests(unittest.TestCase):
         self.assertEqual(result, "downloads/shizumusic/vid123.mp3")
         self.assertIn(("download", "vid123", "audio"), attempted)
         self.assertIn(("play", "downloads/shizumusic/vid123.mp3"), attempted)
-        self.assertFalse(any(item[0] == "yt-dlp-stream" for item in attempted))
+        self.assertEqual(attempted[0][0], "yt-dlp-stream")
+        self.assertLess(next(i for i, item in enumerate(attempted) if item[0] == "yt-dlp-stream"),
+                        next(i for i, item in enumerate(attempted) if item[0] == "download"))
 
     def test_audio_playback_uses_media_api_permalink_before_ytdlp(self):
         tree = ast.parse(STREAM_FILE.read_text(encoding="utf-8"))
@@ -468,6 +472,7 @@ class YouTubeExtractFallbackTests(unittest.TestCase):
                 await mystic.edit_text(text)
 
         namespace = {
+            "asyncio": asyncio,
             "config": types.SimpleNamespace(
                 MEDIA_API_URL="https://media.example.test",
                 MEDIA_API_KEY="configured",
@@ -496,7 +501,7 @@ class YouTubeExtractFallbackTests(unittest.TestCase):
         self.assertTrue(any("direct stream" in status for status in statuses))
         self.assertIn(("api-stream", "vid123", False), attempted)
         self.assertIn(("play", "https://cdn.example.test/audio.mp3"), attempted)
-        self.assertFalse(any(item[0] == "yt-dlp" for item in attempted))
+        self.assertFalse(any(item[0] in {"download", "yt-dlp"} for item in attempted))
 
     def test_media_api_accepts_stream_url_and_legacy_url_fields(self):
         tree = ast.parse(YOUTUBE_FILE.read_text(encoding="utf-8"))

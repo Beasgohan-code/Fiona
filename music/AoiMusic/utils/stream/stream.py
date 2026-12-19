@@ -233,9 +233,7 @@ def _youtube_download_error_hint(exc: Exception) -> str:
 
 
 async def play_youtube_source(vidid, video, mystic, play, instant=True, title=""):
-    """Fastest & most reliable playback path: local 1-hop API download for BOTH
-    audio (MP3) and video (MP4), avoiding remote FFmpeg probe/Range failures
-    during /vplay, /skip, and Autoplay."""
+    """Prefer direct audio in instant mode; retain local and video fallbacks."""
     has_aoi_api = bool(
         (getattr(config, "MEDIA_API_URL", "") or "").strip()
         and (getattr(config, "MEDIA_API_KEY", "") or "").strip()
@@ -265,6 +263,50 @@ async def play_youtube_source(vidid, video, mystic, play, instant=True, title=""
                         os.remove(cached_path)
                 except OSError:
                     pass
+    # For instant audio, try the provider's playable URL before waiting for a
+    # complete download. Keep the lookup short: a slow provider should not
+    # block the established local-download fallback indefinitely. Video keeps
+    # its download-first path because remote MP4 probing is less reliable.
+    tried_fast_api = False
+    if instant and not video and has_aoi_api:
+        tried_fast_api = True
+        await _update_play_status(mystic, "⚡ Finding the best source for your track…")
+        try:
+            permalink = await asyncio.wait_for(_api_stream_url(vidid, False), timeout=5)
+        except asyncio.TimeoutError:
+            slog.warning("Media API direct audio lookup timed out for %s; trying download", vidid)
+            permalink = None
+        if permalink:
+            await _update_play_status(mystic, "🎧 Trying a direct stream for quicker playback…")
+            try:
+                await play(permalink)
+                return permalink
+            except (*MEDIA_ERRORS, aiohttp.ClientError, OSError) as exc:
+                slog.warning("Media API direct audio playback failed for %s (%s); trying download", vidid, type(exc).__name__)
+                Platform.youtube.invalidate_media_url(vidid, mtype)
+
+    # Like Multi-MusicBot's instant mode, resolve a direct YouTube audio URL
+    # before downloading the entire track. Do not race calls to play(): joining
+    # a voice chat is a side effect and concurrent joins can corrupt state.
+    tried_fast_youtube = False
+    if instant and not video:
+        tried_fast_youtube = True
+        try:
+            ok, direct = await asyncio.wait_for(
+                Platform.youtube.stream_url(vidid, videoid=True, video=False, use_api=False),
+                timeout=12,
+            )
+            if ok and direct:
+                try:
+                    await play(direct)
+                    return direct
+                except (*MEDIA_ERRORS, aiohttp.ClientError, OSError) as exc:
+                    slog.warning("Direct YouTube audio failed for %s (%s); trying download", vidid, type(exc).__name__)
+        except asyncio.TimeoutError:
+            slog.warning("Direct YouTube lookup timed out for %s; trying download", vidid)
+        except Exception as exc:
+            slog.warning("Direct YouTube lookup failed for %s (%s); trying download", vidid, type(exc).__name__)
+
     # Primary fast-path: download MP3/MP4 locally from Music API (0ms if cached/prefetched),
     # then play directly from local disk so FFmpeg never fails on remote MP4 probing or /skip!
     if has_api:
@@ -297,7 +339,7 @@ async def play_youtube_source(vidid, video, mystic, play, instant=True, title=""
 
     if instant:
         permalink = None
-        if has_aoi_api:
+        if has_aoi_api and not tried_fast_api:
             await _update_play_status(mystic, "🎧 Trying a direct stream for quicker playback…")
             permalink = await _await_with_progress(
                 _api_stream_url(vidid, video),
@@ -317,7 +359,7 @@ async def play_youtube_source(vidid, video, mystic, play, instant=True, title=""
                         exc,
                     )
                     Platform.youtube.invalidate_media_url(vidid, mtype)
-        if not permalink:
+        if not permalink and not tried_fast_youtube:
             try:
                 ok, direct = await Platform.youtube.stream_url(
                     vidid, videoid=True, video=video, use_api=False

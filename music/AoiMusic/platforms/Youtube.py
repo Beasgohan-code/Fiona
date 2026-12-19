@@ -1331,6 +1331,7 @@ class YouTube:
             f"{link}",
         ]
         _log("info", "stream_url() subprocess: %s", " ".join(cmd[:10]))
+        proc = None
         try:
             proc = await asyncio.create_subprocess_exec(
                 *cmd,
@@ -1358,6 +1359,18 @@ class YouTube:
                 err = stderr.decode()[:200]
                 _log("error", "stream_url() FAILED in %.1fs stderr=%s", elapsed, err)
                 return 0, err
+        except asyncio.CancelledError:
+            # A caller's fast-path time budget must not leave yt-dlp running.
+            if proc is not None:
+                try:
+                    proc.kill()
+                except ProcessLookupError:
+                    pass
+                try:
+                    await proc.wait()
+                except ProcessLookupError:
+                    pass
+            raise
         except asyncio.TimeoutError:
             elapsed = time.monotonic() - t0
             _log("error", "stream_url() TIMEOUT after %.1fs for: %s", elapsed, link[:80])
