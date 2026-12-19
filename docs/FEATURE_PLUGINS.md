@@ -385,6 +385,21 @@ responses with `/chatbot off`.
 
 ### Personal DM auto-replies via Telegram Business
 
+Use `/secretary` in the bot's private chat for a compact control panel. Buttons
+independently switch group replies, Business replies and memory; clear memory;
+and add or remove a sticker pack. The panel shows local settings, not a live
+Telegram connection check. To add a pack, tap **Add sticker pack**, then send
+its `https://t.me/addstickers/PackName` link within five minutes. Send
+`/secretary` to cancel. Only Telegram sticker packs are accepted; Nyxa asks
+Telegram to resolve the short name and does not fetch arbitrary links.
+
+When a pack is set, Nyxa may send one of its stickers after a successful text
+reply when the incoming text contains a supported positive emoji matching a
+sticker's emoji. There is a 10-minute per-chat sticker cooldown; stickers are
+not sent for every message and no media-reading is implied. Pack selection is
+per account; Telegram Business must permit the send. Telegram delivery is not
+retried after a failure, and live Business sticker delivery is not verified.
+
 Telegram Business / Secretary Mode is a separate, optional connection; a normal
 bot cannot access a personal inbox. The bot owner first enables **Secretary
 Mode** for Nyxa in BotFather. The user connects Nyxa through Telegram Business

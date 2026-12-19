@@ -2166,6 +2166,11 @@ _BUSINESS_COOLDOWN: TTLCache[tuple[int, int], bool] = TTLCache(maxsize=8192, ttl
 _BUSINESS_SEEN: TTLCache[tuple[str, int, int], bool] = TTLCache(maxsize=32768, ttl=3600)
 _BUSINESS_BUDGET: TTLCache[tuple[int, int], int] = TTLCache(maxsize=8192, ttl=3600)
 _BUSINESS_HOURLY_LIMIT = 10
+_SECRETARY_PANELS: TTLCache[str, dict] = TTLCache(maxsize=4096, ttl=900)
+_SECRETARY_PACK_INPUT: TTLCache[int, bool] = TTLCache(maxsize=4096, ttl=300)
+_BUSINESS_STICKER_COOLDOWN: TTLCache[tuple[int, int], bool] = TTLCache(maxsize=8192, ttl=600)
+_STICKER_PACK_LINK = re.compile(r"https://t\.me/addstickers/([A-Za-z][A-Za-z0-9_]{0,63})/?", re.IGNORECASE)
+_STICKER_SAFE_EMOJI = ("😊", "😄", "😁", "😂", "🤣", "🥳", "😍", "❤", "❤️", "👍", "✨")
 # Separate per-connection/chat history, only when explicitly opted in.
 _BUSINESS_MEMORY: TTLCache[tuple[int, str, int], list] = TTLCache(maxsize=4096, ttl=600)
 
@@ -2294,11 +2299,37 @@ async def _secretary_enabled(user_id: int) -> bool:
 
 async def _business_secretary_state(user_id: int):
     try:
-        doc = await _SECRETARIES.find_one({"_id": int(user_id)}, {"enabled": 1, "business_enabled": 1, "revision": 1, "business_memory": 1}) or {}
-        return bool(doc.get("enabled")), bool(doc.get("business_enabled")), int(doc.get("revision", 0)), bool(doc.get("business_memory"))
+        doc = await _SECRETARIES.find_one({"_id": int(user_id)}, {"enabled": 1, "business_enabled": 1, "revision": 1, "business_memory": 1, "sticker_pack": 1}) or {}
+        return bool(doc.get("enabled")), bool(doc.get("business_enabled")), int(doc.get("revision", 0)), bool(doc.get("business_memory")), str(doc.get("sticker_pack") or "")
     except Exception as exc:
         logger.warning("Business secretary settings unavailable (%s)", type(exc).__name__)
         return None
+
+
+async def _send_business_sticker(client, owner_id, connection_id, sender_id, text, state):
+    """Occasionally send a matching positive sticker from the owner's verified pack."""
+    pack_name = state[4]
+    emoji = next((item for item in _STICKER_SAFE_EMOJI if item in text), None)
+    pair = (owner_id, sender_id)
+    if not pack_name or not emoji or pair in _BUSINESS_STICKER_COOLDOWN:
+        return
+    _BUSINESS_STICKER_COOLDOWN[pair] = True
+    try:
+        pack = await asyncio.wait_for(client.get_sticker_set(pack_name), timeout=10)
+        choices = [sticker for sticker in (getattr(pack, "stickers", None) or [])[:200]
+                   if emoji in str(getattr(sticker, "emoji", "") or "") and getattr(sticker, "file_id", None)]
+        if not choices:
+            return
+        async with _SECRETARY_LOCKS[owner_id % len(_SECRETARY_LOCKS)]:
+            if await _business_secretary_state(owner_id) != state:
+                return
+            if await _business_connection_owner(client, connection_id) != owner_id:
+                return
+            await client.send_sticker(chat_id=sender_id, sticker=secrets.choice(choices).file_id,
+                                      business_connection_id=connection_id)
+    except Exception as exc:
+        # Telegram may have accepted the sticker despite a timeout; never retry.
+        logger.warning("Business secretary sticker unavailable (%s)", type(exc).__name__)
 
 
 async def _business_connection_owner(client, connection_id: str):
@@ -2407,6 +2438,8 @@ async def secretary_business_message(client, message: Message) -> None:
                 return
             if state[3]:
                 _remember_business_turn(memory_key, text, answer)
+        if state[4]:
+            await _send_business_sticker(client, owner_id, connection_id, sender_id, text, state)
     finally:
         _BUSINESS_BUSY.discard(pair)
         if task is not None:
@@ -2482,6 +2515,129 @@ async def _secretary_respond(client, message, target, text: str, *, group: bool)
             _ACTIVE_REQUESTS.discard(task)
 
 
+async def _secretary_panel(message):
+    user_id = int(message.from_user.id)
+    _SECRETARY_PACK_INPUT.pop(user_id, None)
+    token = secrets.token_hex(6)
+    session = {"user": user_id, "message": None, "version": 0, "lock": asyncio.Lock()}
+    _SECRETARY_PANELS[token] = session
+    state = await _business_secretary_state(user_id)
+    body, keyboard = _secretary_panel_content(token, session, state)
+    try:
+        sent = await reply_panel(message, body, reply_markup=keyboard)
+    except Exception:
+        _SECRETARY_PANELS.pop(token, None)
+        raise
+    session["message"] = getattr(sent, "id", None) or getattr(sent, "message_id", None)
+    if not session["message"]:
+        _SECRETARY_PANELS.pop(token, None)
+    return sent
+
+
+def _secretary_panel_content(token, session, state):
+    def button(text, action):
+        return premium_button(text, style="PRIMARY", callback_data=f"sec:{token}:{action}:{session['version']}")
+    if state is None:
+        return rich_card("Secretary", "Settings unavailable. Try again.", "⚠️"), InlineKeyboardMarkup([[button("Refresh", "refresh")]])
+    group, business, _, memory, pack = state
+    status = lambda value: "ON" if value else "OFF"
+    body = (f"<blockquote>💬 Groups · <b>{status(group)}</b>\n"
+            f"👤 Personal DMs · <b>{status(business)}</b>\n"
+            f"🧠 Memory · <b>{status(memory)}</b>\n"
+            f"🎭 Stickers · <b>{html.escape(pack or 'None')}</b></blockquote>\n"
+            "DMs need a Telegram Business connection. Text and enabled memory go to the AI provider; "
+            "memory lasts 10 minutes. Connection status is not checked here.")
+    rows = [[button("Groups " + status(group), "group"), button("Personal DM " + status(business), "business")],
+            [button("Memory " + status(memory), "memory"), button("Clear memory", "clear")],
+            [button("Add sticker pack", "pack"), button("Remove pack", "remove")],
+            [button("Refresh", "refresh"), button("Setup / privacy", "info")]]
+    return rich_card("Secretary", body, "💬"), InlineKeyboardMarkup(rows)
+
+
+@Client.on_callback_query(filters.regex(r"^sec:[a-f0-9]{12}:(?:group|business|memory|clear|pack|remove|refresh|info):[0-9]{1,8}$"))
+async def secretary_panel_callback(client, query):
+    match = re.fullmatch(r"sec:([a-f0-9]{12}):(group|business|memory|clear|pack|remove|refresh|info):([0-9]{1,8})", str(getattr(query, "data", "") or ""))
+    session = _SECRETARY_PANELS.get(match.group(1)) if match else None
+    message, user = getattr(query, "message", None), getattr(query, "from_user", None)
+    chat = getattr(message, "chat", None)
+    kind = getattr(getattr(chat, "type", None), "value", getattr(chat, "type", None))
+    if (not session or not user or getattr(user, "is_bot", False) or not message
+            or str(kind).casefold() not in {"private", "bot_private"}
+            or getattr(user, "id", None) != session["user"] or getattr(chat, "id", None) != session["user"]
+            or getattr(message, "id", None) != session["message"]):
+        return await query.answer("Panel expired. Open /secretary again.", show_alert=True)
+    async with session["lock"]:
+        if _SECRETARY_PANELS.get(match.group(1)) is not session or int(match.group(3)) != session["version"]:
+            return await query.answer("Panel expired. Open /secretary again.", show_alert=True)
+        action, uid = match.group(2), session["user"]
+        if action == "info":
+            return await query.answer("Connect the bot in Telegram Business and allow replies. Messages and optional memory go to the AI provider. Pack stickers may be sent in personal DMs.", show_alert=True)
+        if action == "pack":
+            _SECRETARY_PACK_INPUT[uid] = True
+            return await query.answer("Send your https://t.me/addstickers/… link in this chat within 5 minutes. Send /secretary to cancel.", show_alert=True)
+        try:
+            async with _SECRETARY_LOCKS[uid % len(_SECRETARY_LOCKS)]:
+                state = await _business_secretary_state(uid)
+                if state is None:
+                    raise RuntimeError("settings unavailable")
+                if action in {"group", "business", "memory", "clear", "remove"}:
+                    field = {"group": "enabled", "business": "business_enabled", "memory": "business_memory", "remove": "sticker_pack"}.get(action)
+                    value = {"group": not state[0], "business": not state[1], "memory": not state[3], "remove": ""}.get(action)
+                    if action in {"group", "business"} and value and not _configured():
+                        return await query.answer("Configure the AI provider first.", show_alert=True)
+                    update = {field: value} if field else {}
+                    await _SECRETARIES.update_one({"_id": uid}, {"$set": update, "$inc": {"revision": 1}}, upsert=True)
+                    if action == "clear" or (action in {"business", "memory"} and not value):
+                        _clear_business_memory(uid)
+                    if action == "remove":
+                        _SECRETARY_PACK_INPUT.pop(uid, None)
+                state = await _business_secretary_state(uid)
+                if state is None:
+                    raise RuntimeError("settings unavailable")
+        except Exception as exc:
+            logger.warning("Secretary panel update failed (%s)", type(exc).__name__)
+            return await query.answer("Couldn't save or check settings. Try again.", show_alert=True)
+        session["version"] += 1
+        body, keyboard = _secretary_panel_content(match.group(1), session, state)
+        await query.answer("Saved." if action != "refresh" else "")
+        if not await edit_panel(message, body, reply_markup=keyboard):
+            _SECRETARY_PANELS.pop(match.group(1), None)
+
+
+async def _secretary_pack_input_filter(_filter, _client, message):
+    return bool(_secretary_private(message) and message.from_user.id in _SECRETARY_PACK_INPUT
+                and not str(getattr(message, "text", "") or "").strip().startswith("/"))
+
+
+@Client.on_message(filters.private & filters.text & filters.create(_secretary_pack_input_filter))
+async def secretary_pack_input(client, message):
+    if (getattr(message, "has_protected_content", False) or
+            any(getattr(message, name, None) for name in ("forward_origin", "forward_date", "via_bot"))):
+        return
+    uid = int(message.from_user.id)
+    if uid not in _SECRETARY_PACK_INPUT:
+        return
+    match = _STICKER_PACK_LINK.fullmatch(str(getattr(message, "text", "") or "").strip())
+    if not match:
+        return await reply_panel(message, rich_card("Sticker pack", "Send a valid <code>https://t.me/addstickers/PackName</code> link.", "⚠️"))
+    name = match.group(1)
+    try:
+        pack = await asyncio.wait_for(client.get_sticker_set(name), timeout=10)
+        stickers = getattr(pack, "stickers", None)
+        pack_type = getattr(getattr(pack, "sticker_type", None), "value", getattr(pack, "sticker_type", None))
+        if not stickers or (pack_type is not None and str(pack_type).casefold() != "regular"):
+            raise ValueError("not a sticker pack")
+        async with _SECRETARY_LOCKS[uid % len(_SECRETARY_LOCKS)]:
+            if uid not in _SECRETARY_PACK_INPUT:
+                return
+            await _SECRETARIES.update_one({"_id": uid}, {"$set": {"sticker_pack": name}, "$inc": {"revision": 1}}, upsert=True)
+            _SECRETARY_PACK_INPUT.pop(uid, None)
+    except Exception as exc:
+        logger.warning("Secretary sticker pack unavailable (%s)", type(exc).__name__)
+        return await reply_panel(message, rich_card("Sticker pack", "Couldn't verify that sticker pack with Telegram. Try another link.", "⚠️"))
+    return await reply_panel(message, rich_card("Sticker pack", f"Added <b>{html.escape(name)}</b>. Stickers may be sent in personal DMs when an emoji matches. Open /secretary to manage it.", "✅"))
+
+
 @Client.on_message(filters.command("secretary") & (filters.group | filters.private))
 async def secretary_command(client, message: Message) -> None:
     if (any(getattr(message, name, None) for name in ("forward_origin", "forward_date", "via_bot"))
@@ -2490,6 +2646,8 @@ async def secretary_command(client, message: Message) -> None:
     if not _secretary_private(message):
         return await reply_panel(message, rich_card("AI secretary", "Open a private chat with me to use <code>/secretary on</code>, <code>/secretary off</code> or <code>/secretary ask @username message</code>.", "🔒"))
     args = getattr(message, "command", None) or []
+    if len(args) == 1:
+        return await _secretary_panel(message)
     action = str(args[1]).casefold() if len(args) > 1 else "status"
     if action == "business":
         if len(args) >= 3 and str(args[2]).casefold() == "memory":
@@ -2632,7 +2790,7 @@ async def _is_private_chat_text(_filter, _client, message) -> bool:
     chat_type = getattr(getattr(chat, "type", None), "value", getattr(chat, "type", None))
     if not user or getattr(user, "is_bot", False) or str(chat_type).casefold() not in {"private", "bot_private"}:
         return False
-    if _post_session_for_reply(message)[1] is not None:
+    if _post_session_for_reply(message)[1] is not None or getattr(user, "id", None) in _SECRETARY_PACK_INPUT:
         return False
     text = str(getattr(message, "text", "") or "").strip()
     if not text or text.startswith("/"):
@@ -2733,6 +2891,9 @@ async def shutdown(_client=None) -> None:
     _BUSINESS_SEEN.clear()
     _BUSINESS_BUDGET.clear()
     _BUSINESS_MEMORY.clear()
+    _SECRETARY_PANELS.clear()
+    _SECRETARY_PACK_INPUT.clear()
+    _BUSINESS_STICKER_COOLDOWN.clear()
     _selection_loaded, _selected_model, _selection_lock = False, None, None
     _catalog_models, _catalog_listed, _catalog_until, _catalog_is_live, _catalog_lock = (), frozenset(), 0.0, False, None
     _last_good_model, _probe_busy = None, False
