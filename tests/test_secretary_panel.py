@@ -59,6 +59,40 @@ class SecretaryPanelTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(c.send_message.await_args.kwargs['reply_to_message_id'], 101)
             c.send_chat_action.assert_not_awaited()
 
+    async def test_language_control_and_test_chat_stays_private(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, db):
+            msg = _FakeMessage(command=['secretary'], user_id=17, chat_id=17, chat_type='private')
+            c = client(); m._reply_to_api = AsyncMock(return_value='ഹലോ')
+            await m.secretary_command(c, msg)
+            await m.secretary_panel_callback(c, query(msg, msg.reply_markup.inline_keyboard[5][0].callback_data))
+            keyboard = msg.edits[-1][1]['reply_markup']
+            await m.secretary_panel_callback(c, query(msg, keyboard.inline_keyboard[1][1].callback_data))
+            self.assertEqual(db['secretary_settings'].documents[17]['business_language'], 'ml')
+            keyboard = msg.edits[-1][1]['reply_markup']
+            await m.secretary_panel_callback(c, query(msg, keyboard.inline_keyboard[-1][0].callback_data))
+            keyboard = msg.edits[-1][1]['reply_markup']
+            await m.secretary_panel_callback(c, query(msg, keyboard.inline_keyboard[5][1].callback_data))
+            test_msg = _FakeMessage(command=['Hello'], user_id=17, chat_id=17, chat_type='private')
+            await m.secretary_test_input(c, test_msg)
+            self.assertIn('Malayalam', m._reply_to_api.await_args.kwargs['system_prompt'])
+            self.assertIn('ഹലോ', test_msg.replies[-1][0])
+            c.send_message.assert_not_awaited()
+            self.assertNotIn(17, m._SECRETARY_TEST_INPUT)
+            self.assertFalse(m._BUSINESS_MEMORY)
+
+    async def test_stats_count_only_aggregate_delivery_outcomes(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            await m._SECRETARIES.update_one({'_id':17}, {'$set':{'business_enabled':True}}, upsert=True)
+            c = client(); m._reply_to_api = AsyncMock(return_value='Hello')
+            await m.secretary_business_message(c, incoming())
+            self.assertEqual(m._SECRETARY_STATS[17], {'delivered':1})
+            panel = _FakeMessage(command=['secretary'], user_id=17, chat_id=17, chat_type='private')
+            await m.secretary_command(c, panel)
+            q = query(panel, panel.reply_markup.inline_keyboard[6][0].callback_data)
+            await m.secretary_panel_callback(c, q)
+            self.assertIn('1 sent', q.answer.await_args.args[0])
+            self.assertNotIn('Hello', q.answer.await_args.args[0])
+
     async def test_pack_link_is_verified_and_stored_not_fetched_as_url(self):
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, db):
             msg = _FakeMessage(command=['secretary'], user_id=17, chat_id=17, chat_type='private')

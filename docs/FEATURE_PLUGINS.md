@@ -387,8 +387,14 @@ responses with `/chatbot off`.
 
 Use `/secretary` in the bot's private chat for a compact control panel. Buttons
 independently switch group replies, Business replies, memory, typing indicators
-and reply quoting; choose a tone; clear memory; and add or remove a sticker
-pack. The panel shows its shareable `https://t.me/<bot_username>?start=secretary`
+and reply quoting; choose a tone and reply language; clear memory; and add or remove a sticker
+pack. **Test chat** sends the next text to the shared configured AI provider
+and displays the reply only in the bot's private chat; it never sends a personal
+DM or uses saved memory. **Stats** shows process-local aggregate successful
+sends and model/delivery errors, not message text or contact identities; the
+counts expire after 24 hours of inactivity and disappear on restart. **Premium**
+points to the existing `/pinfo` and `/buypremium` commands and does not create
+a new secretary subscription. The panel shows its shareable `https://t.me/<bot_username>?start=secretary`
 link. Opening it goes directly to the caller's own private settings; it does
 not turn anything on. Each selection is local to that user. Tone influences the
 model but cannot guarantee style. Reply quoting references the incoming DM and
