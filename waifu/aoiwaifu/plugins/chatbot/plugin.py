@@ -2330,6 +2330,35 @@ async def _business_secretary_state(user_id: int):
         return None
 
 
+async def _business_activity_once(client, sender_id, connection_id, action_name):
+    """Best-effort Telegram activity; unsupported actions never block delivery."""
+    try:
+        from pyrogram.enums import ChatAction
+        action = getattr(ChatAction, action_name)
+        await asyncio.wait_for(client.send_chat_action(
+            chat_id=sender_id, action=action, business_connection_id=connection_id,
+        ), timeout=1.5)
+        return True
+    except asyncio.CancelledError:
+        raise
+    except Exception:
+        return False
+
+
+async def _business_typing_indicator(client, owner_id, connection_id, sender_id, state):
+    """Refresh typing only while this connection and opt-in remain valid."""
+    while True:
+        if (await _business_secretary_state(owner_id) != state
+                or await _business_connection_owner(client, connection_id) != owner_id):
+            return
+        if not await _business_activity_once(client, sender_id, connection_id, "TYPING"):
+            return
+        # wait_for can finish at the same moment cancellation is requested.
+        if asyncio.current_task().cancelling():
+            return
+        await asyncio.sleep(4)
+
+
 async def _send_business_sticker(client, owner_id, connection_id, sender_id, text, state):
     """Occasionally send a matching positive sticker from the owner's verified pack."""
     pack_name = state[4]
@@ -2349,6 +2378,8 @@ async def _send_business_sticker(client, owner_id, connection_id, sender_id, tex
                 return
             if await _business_connection_owner(client, connection_id) != owner_id:
                 return
+            # Telegram has a "choosing sticker" action, not a dedicated sending-sticker action.
+            await _business_activity_once(client, sender_id, connection_id, "CHOOSE_STICKER")
             await client.send_sticker(chat_id=sender_id, sticker=secrets.choice(choices).file_id,
                                       business_connection_id=connection_id)
     except Exception as exc:
@@ -2417,6 +2448,7 @@ async def secretary_business_message(client, message: Message) -> None:
     task = asyncio.current_task()
     if task is not None:
         _ACTIVE_REQUESTS.add(task)
+    indicator = asyncio.create_task(_business_typing_indicator(client, owner_id, connection_id, sender_id, state))
     try:
         try:
             memory_key = (owner_id, connection_id, sender_id)
@@ -2442,6 +2474,9 @@ async def secretary_business_message(client, message: Message) -> None:
             return
         if not answer:
             return
+        # Do not let a late typing refresh overwrite the sticker indicator or follow the reply.
+        await _stop_indicator(indicator)
+        indicator = None
         async with _SECRETARY_LOCKS[owner_id % len(_SECRETARY_LOCKS)]:
             # Opt-out, reconnect, permission changes and failures all fail closed.
             if await _business_secretary_state(owner_id) != state:
@@ -2465,6 +2500,7 @@ async def secretary_business_message(client, message: Message) -> None:
         if state[4]:
             await _send_business_sticker(client, owner_id, connection_id, sender_id, text, state)
     finally:
+        await _stop_indicator(indicator)
         _BUSINESS_BUSY.discard(pair)
         if task is not None:
             _ACTIVE_REQUESTS.discard(task)

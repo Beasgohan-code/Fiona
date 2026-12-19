@@ -44,14 +44,25 @@ class SecretaryPanelTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(db['secretary_settings'].documents[17]['sticker_pack'], 'Happy_pack')
             self.assertNotIn(17, m._SECRETARY_PACK_INPUT)
 
+    async def test_sticker_indicator_failure_does_not_block_sticker(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            await m._SECRETARIES.update_one({'_id':17}, {'$set':{'business_enabled':True, 'sticker_pack':'Happy_pack'}}, upsert=True)
+            c = client(); c.get_sticker_set = AsyncMock(return_value=types.SimpleNamespace(stickers=[types.SimpleNamespace(file_id='telegram-id', emoji='😊')]))
+            c.send_sticker = AsyncMock(); c.send_chat_action = AsyncMock(side_effect=RuntimeError('unsupported'))
+            m._reply_to_api = AsyncMock(return_value='Nice!')
+            msg = incoming(); msg.text='Yay 😊'
+            await m.secretary_business_message(c, msg)
+            c.send_sticker.assert_awaited_once_with(chat_id=18, sticker='telegram-id', business_connection_id='business-abc')
+
     async def test_sticker_needs_positive_match_and_valid_connection(self):
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
             await m._SECRETARIES.update_one({'_id':17}, {'$set':{'business_enabled':True, 'sticker_pack':'Happy_pack'}}, upsert=True)
             c = client(); c.get_sticker_set = AsyncMock(return_value=types.SimpleNamespace(stickers=[types.SimpleNamespace(file_id='telegram-id', emoji='😊')]))
-            c.send_sticker = AsyncMock(); m._reply_to_api = AsyncMock(return_value='Nice!')
+            c.send_sticker = AsyncMock(); c.send_chat_action = AsyncMock(); m._reply_to_api = AsyncMock(return_value='Nice!')
             msg = incoming(); msg.text='Yay 😊'
             await m.secretary_business_message(c, msg)
             c.send_sticker.assert_awaited_once_with(chat_id=18, sticker='telegram-id', business_connection_id='business-abc')
+            c.send_chat_action.assert_any_await(chat_id=18, action='choose_sticker', business_connection_id='business-abc')
             m._BUSINESS_COOLDOWN.clear(); m._BUSINESS_STICKER_COOLDOWN.clear()
             c.send_sticker.reset_mock()
             async def revoked(*_):

@@ -141,6 +141,56 @@ class BusinessSecretaryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(c.send_message.await_count, 2)
             self.assertEqual(c.send_message.await_args.kwargs['chat_id'], 19)
 
+    async def test_typing_is_sent_during_generation_and_stops_before_delivery(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            await m._SECRETARIES.update_one({'_id':17}, {'$set':{'business_enabled':True}}, upsert=True)
+            c = client(); started, release, typing = asyncio.Event(), asyncio.Event(), asyncio.Event()
+            async def action(**kwargs):
+                self.assertEqual(kwargs, {'chat_id':18, 'action':'typing', 'business_connection_id':'business-abc'})
+                typing.set()
+            c.send_chat_action = AsyncMock(side_effect=action)
+            async def model(*args, **kwargs):
+                started.set(); await release.wait(); return 'Hey!'
+            m._reply_to_api = AsyncMock(side_effect=model)
+            task = asyncio.create_task(m.secretary_business_message(c, incoming()))
+            await asyncio.wait_for(started.wait(), 1)
+            await asyncio.wait_for(typing.wait(), 1)
+            release.set(); await task
+            c.send_message.assert_awaited_once()
+            self.assertEqual(c.send_chat_action.await_count, 1)
+            self.assertFalse(m._BUSINESS_BUSY)
+
+    async def test_typing_failure_does_not_block_reply(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            await m._SECRETARIES.update_one({'_id':17}, {'$set':{'business_enabled':True}}, upsert=True)
+            c = client(); tried = asyncio.Event()
+            async def fail(**kwargs):
+                tried.set(); raise RuntimeError('unsupported')
+            c.send_chat_action = AsyncMock(side_effect=fail)
+            async def model(*args, **kwargs):
+                await asyncio.wait_for(tried.wait(), 1); return 'Hey!'
+            m._reply_to_api = AsyncMock(side_effect=model)
+            await m.secretary_business_message(c, incoming())
+            c.send_message.assert_awaited_once()
+
+    async def test_typing_stops_after_opt_out_during_generation(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            await m._SECRETARIES.update_one({'_id':17}, {'$set':{'business_enabled':True}}, upsert=True)
+            c = client(); c.send_chat_action = AsyncMock()
+            started, release = asyncio.Event(), asyncio.Event()
+            async def model(*args, **kwargs):
+                started.set(); await release.wait(); return 'Hey!'
+            m._reply_to_api = AsyncMock(side_effect=model)
+            task = asyncio.create_task(m.secretary_business_message(c, incoming()))
+            await started.wait()
+            owner = _FakeMessage(command=['secretary','business','off'], user_id=17, chat_id=17, chat_type='private')
+            await m.secretary_command(c, owner)
+            release.set(); await task
+            c.send_message.assert_not_awaited()
+            before = c.send_chat_action.await_count
+            await asyncio.sleep(0)
+            self.assertEqual(c.send_chat_action.await_count, before)
+
     async def test_memory_is_opt_in_isolated_and_clearable(self):
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
             await m._SECRETARIES.update_one({'_id':17}, {'$set':{'business_enabled':True}}, upsert=True)

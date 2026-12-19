@@ -215,6 +215,7 @@ def _plugin_environment(path: Path, *, chatbot=False):
     )
     pyrogram_enums = types.ModuleType("pyrogram.enums")
     pyrogram_enums.ParseMode = types.SimpleNamespace(HTML="html", DISABLED="disabled")
+    pyrogram_enums.ChatAction = types.SimpleNamespace(TYPING="typing", CHOOSE_STICKER="choose_sticker")
     pyrogram_types = types.ModuleType("pyrogram.types")
     pyrogram_types.Message = object
     pyrogram_types.CallbackQuery = object

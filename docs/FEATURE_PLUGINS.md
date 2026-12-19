@@ -396,8 +396,12 @@ Telegram to resolve the short name and does not fetch arbitrary links.
 When a pack is set, Nyxa may send one of its stickers after a successful text
 reply when the incoming text contains a supported positive emoji matching a
 sticker's emoji. There is a 10-minute per-chat sticker cooldown; stickers are
-not sent for every message and no media-reading is implied. Pack selection is
-per account; Telegram Business must permit the send. Telegram delivery is not
+not sent for every message and no media-reading is implied. During response
+generation the bot attempts a Telegram typing indicator, refreshing it while
+needed; before a sticker it attempts Telegram's choosing-sticker indicator.
+Indicators are best-effort and may not be visible in every Telegram client or
+Business connection. Pack selection is per account; Telegram Business must
+permit the send. Telegram delivery is not
 retried after a failure, and live Business sticker delivery is not verified.
 
 Telegram Business / Secretary Mode is a separate, optional connection; a normal
