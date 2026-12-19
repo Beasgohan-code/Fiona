@@ -1013,7 +1013,7 @@ def _valid_github_file_path(path: str) -> bool:
 
 
 _NATURAL_GITHUB_REQUEST = re.compile(
-    r"(?i)^\s*(?:please\s+)?(?:inspect|review|summari[sz]e|analy[sz]e|read|explain|check)\s+"
+    r"(?i)^\s*(?:(?:please|can you|could you|would you)\s+)*(?:inspect|review|summari[sz]e|analy[sz]e|read|explain|check)\s+"
     r"(?:(?:this|the)\s+)?(?:(?:public\s+)?(?:github\s+)?(?:repository|repo)\s+)?"
     r"(https://github\.com/[^\s<>]+)(?:\s+file:([^\s]+))?(?:\s+.*)?$"
 )
@@ -1078,6 +1078,9 @@ async def _fetch_public_repo(owner: str, repo: str, file_path: str | None = None
         return {"repository": f"{owner}/{repo}", "url": f"https://github.com/{owner}/{repo}",
                 "description": str(metadata.get("description") or "")[:500],
                 "language": str(metadata.get("language") or "")[:80],
+                "license": str((metadata.get("license") or {}).get("spdx_id") or "unknown")[:80] if isinstance(metadata.get("license") or {}, dict) else "unknown",
+                "archived": bool(metadata.get("archived", False)),
+                "scope": "Metadata and a single excerpt only; not a full repository or security audit.",
                 "file_path": file_path or "default README",
                 "excerpt": content[:4000], "excerpt_truncated": len(content) > 4000}
 
@@ -1710,14 +1713,19 @@ async def _answer(message: Message, prompt: str, client=None, *, research: bool 
             ),
         )
     web_query = None
-    if repo is None and not research and not plan:
+    if repo is None and not research:
         repo = _natural_github_repo(prompt)
-        if repo is None:
+        if repo is not None:
+            # An explicit repository request supplies all tool arguments; do
+            # not let a probabilistic planner replace it with web search.
+            plan = False
+        else:
             web_query = _natural_web_query(prompt)
             if web_query:
                 if not _SEARCH_API_KEY:
                     return await reply_panel(message, rich_card("Research unavailable", "The bot owner must configure <code>TAVILY_API_KEY</code> and restart Nyxa.", "⚙️"))
                 research = True
+                plan = False
     key = (int(chat.id), int(user.id))
     if key in _BUSY:
         return await reply_panel(message, rich_card("Thinking 💭", "I'm still working on your previous question.", "💭"))
@@ -1811,6 +1819,8 @@ async def _answer(message: Message, prompt: str, client=None, *, research: bool 
             answer += f"\n\nRepository: https://github.com/{repo[0]}/{repo[1]}"
             if len(repo) > 2:
                 answer += f"\nFile: {repo[2]} (default branch; excerpt only)"
+            else:
+                answer += "\nScope: public metadata and README excerpt only; not a full repository review."
         if sources:
             answer += "\n\nSources:\n" + "\n".join(f"{index}. {item['url']}" for index, item in enumerate(sources, 1))
         await _stop_indicator(indicator)
@@ -1819,7 +1829,7 @@ async def _answer(message: Message, prompt: str, client=None, *, research: bool 
         await _send_requested_file(message, prompt, file_answer, client=client)
         if snapshot and user_id:
             try:
-                await _memory_append(user_id, snapshot[0], prompt, answer)
+                await _memory_append(user_id, snapshot[0], prompt, file_answer)
             except Exception as exc:
                 logger.warning("AI memory write failed (%s)", type(exc).__name__)
     except _ProviderBusy:
@@ -2331,7 +2341,10 @@ def _secretary_needs_retry(answer: str, incoming: str, history: list) -> bool:
 
 def _short_secretary_reply(answer: str, incoming: str = "", limit: int = _SECRETARY_REPLY_LIMIT) -> str:
     """Keep text short and suppress standalone support-desk phrases."""
-    text = " ".join(_secretary_plain_text(answer).split())
+    # Preserve paragraph breaks for thoughtful messages without allowing the
+    # model to create huge blank blocks or Markdown formatting.
+    paragraphs = [" ".join(_secretary_plain_text(part).split()) for part in re.split(r"\n\s*\n", str(answer or ""))]
+    text = "\n\n".join(part for part in paragraphs if part)
     cleaned, removed = _SECRETARY_SUPPORT_PHRASE.subn(r"\g<leading>", text)
     text = cleaned.strip()
     # For a plain greeting, avoid the model's common, repetitive stock question.
@@ -2341,7 +2354,7 @@ def _short_secretary_reply(answer: str, incoming: str = "", limit: int = _SECRET
         text, wellbeing = _SECRETARY_STOCK_WELLBEING.subn(r"\g<leading>", text)
         removed += introductions + wellbeing
         text, generic = re.subn(r"(?i)(?:^|(?<=[.!?])\s+)what['’]s up[?!.]*(?=\s|$)", "", text)
-        text = " ".join(text.split())
+        text = "\n\n".join(" ".join(part.split()) for part in text.split("\n\n") if part.strip())
         removed += generic
     if removed and not any(char.isalnum() for char in text):
         # Only use a fallback when the incoming message is unambiguously a greeting.

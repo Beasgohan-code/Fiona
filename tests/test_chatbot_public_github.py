@@ -180,3 +180,34 @@ class PublicGithubTests(unittest.IsolatedAsyncioTestCase):
             m._reply_to_api.assert_not_awaited()
             self.assertIn("couldn't read", msg.replies[-1][0])
             self.assertNotIn('private details', msg.replies[-1][0])
+
+    def test_conversational_explicit_review_does_not_match_negation_or_plain_link(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            self.assertEqual(m._natural_github_repo('Could you please check this repo https://github.com/A/B?'), ('A', 'B'))
+            self.assertIsNone(m._natural_github_repo('Could you not check https://github.com/A/B'))
+            self.assertIsNone(m._natural_github_repo('Can you open https://github.com/A/B'))
+
+    async def test_repo_scope_is_explicit_and_memory_excludes_appended_link(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            msg = _FakeMessage(command=['/ask'], user_id=7, chat_id=7, chat_type='private')
+            await m._memory_control(7, 'on')
+            m._fetch_public_repo = AsyncMock(return_value={'excerpt': 'readme'})
+            m._reply_to_api = AsyncMock(return_value='Summary')
+            m._send_ai_reply = AsyncMock()
+            await m._answer(msg, 'Can you check https://github.com/A/B')
+            self.assertIn('README excerpt only', m._send_ai_reply.await_args.args[1])
+            history = (await m._memory_snapshot(7))[1]
+            self.assertEqual(history[-1]['content'], 'Summary')
+
+    async def test_planner_honors_explicit_repository_and_does_not_search(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            m._fetch_public_repo = AsyncMock(return_value={'excerpt': 'README'})
+            m._search_web = AsyncMock()
+            m._reply_to_api = AsyncMock(return_value='Summary')
+            m._send_ai_reply = AsyncMock()
+            msg = _FakeMessage(command=['/agent', 'plan'], user_id=7, chat_id=7, chat_type='private')
+            await m._answer(msg, 'Could you review https://github.com/owner/repo', plan=True)
+            m._fetch_public_repo.assert_awaited_once_with('owner', 'repo')
+            m._search_web.assert_not_awaited()
+            self.assertEqual(m._reply_to_api.await_count, 1)
+            self.assertIn('README excerpt only', m._send_ai_reply.await_args.args[1])

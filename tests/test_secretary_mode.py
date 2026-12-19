@@ -194,3 +194,8 @@ class SecretaryTests(unittest.IsolatedAsyncioTestCase):
             msg.forward_date = None; msg.from_user.is_bot = True
             await m.secretary_group_message(c, msg)
             m._reply_to_api.assert_not_awaited()
+
+    def test_secretary_preserves_simple_paragraphs(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            self.assertEqual(m._short_secretary_reply('That sounds difficult.\n\n\nTake your time.', 'A serious message', limit=800),
+                             'That sounds difficult.\n\nTake your time.')
