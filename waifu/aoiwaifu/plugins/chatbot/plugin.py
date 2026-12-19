@@ -32,6 +32,7 @@ from fiona_shared.plain_commands import is_plain_command, is_registered_command
 from fiona_shared.ai_formatting import plain_ai_reply, render_ai_markdown, split_telegram_text, premiumize_ai_html
 from fiona_shared.telegram_identity import identity_card, parse_identity_target
 from fiona_shared.post_composer import parse_buttons
+from fiona_shared.deployment_doctor import inspect_deployment
 
 logger = logging.getLogger(__name__)
 _SETTINGS = db["chatbot_settings"]
@@ -2090,6 +2091,25 @@ async def ai_memory_command(client, message: Message) -> None:
         logger.warning("AI memory control failed (%s)", type(exc).__name__)
         return await reply_panel(message, rich_card("AI memory", "The setting could not be saved or checked. Please try again.", "⚠️"))
     await reply_panel(message, rich_card("AI memory", html.escape(text), "🧠"))
+
+
+@Client.on_message(filters.command("doctor") & filters.private)
+async def deployment_doctor_command(client, message: Message) -> None:
+    """Owner-only local preflight, with no provider, shell or network access."""
+    if _private_user_id(message) != int(OWNER_ID or 0) or not int(OWNER_ID or 0):
+        return
+    if len(getattr(message, "command", None) or []) != 1:
+        return await reply_panel(message, rich_card("Deployment check", "Use <code>/doctor</code> in this private chat. This checks Nyxa only.", "🩺"))
+    try:
+        findings = inspect_deployment(os.environ)
+    except Exception as exc:
+        logger.warning("Deployment check failed (%s)", type(exc).__name__)
+        return await reply_panel(message, rich_card("Deployment check", "The local check could not be completed.", "⚠️"))
+    lines = [f"{'❌' if level == 'error' else '⚠️'} {html.escape(text)}" for level, text in findings]
+    if not lines:
+        lines.append("✅ Basic local prerequisites look configured.")
+    lines.append("Read-only local preflight only. It does not verify credentials, network, playback, or scan for leaked secrets.")
+    await reply_panel(message, rich_card("Deployment check", "\n".join(lines), "🩺"))
 
 
 @Client.on_message(filters.command("agent") & (filters.group | filters.private))

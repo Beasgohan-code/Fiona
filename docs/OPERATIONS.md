@@ -200,3 +200,14 @@ copies, escrow, filters or shop snapshots.
 Old spawn/claim overrides for the retired names do not transfer to the new
 rarities. Defaults are 0.5 weight each; use `/chance` and `/setclaim` with IDs
 12 and 13 to configure new overrides.
+
+## Local deployment preflight
+
+The bot owner can privately send `/doctor` to run a read-only check of the
+running Nyxa environment. It reports missing or placeholder core settings,
+assistant sessions, Python version, FFmpeg and expected deployment files. It
+never returns configuration values or sends the report to an AI provider.
+It does not inspect arbitrary repositories or scan for exposed secrets, and it
+cannot verify credentials, service connectivity, or playback. A clean result
+is not a guarantee of a successful deployment. The command requires the
+chatbot plugin to be loaded.
