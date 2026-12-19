@@ -386,8 +386,14 @@ responses with `/chatbot off`.
 ### Personal DM auto-replies via Telegram Business
 
 Use `/secretary` in the bot's private chat for a compact control panel. Buttons
-independently switch group replies, Business replies and memory; clear memory;
-and add or remove a sticker pack. The panel shows local settings, not a live
+independently switch group replies, Business replies, memory, typing indicators
+and reply quoting; choose a tone; clear memory; and add or remove a sticker
+pack. The panel shows its shareable `https://t.me/<bot_username>?start=secretary`
+link. Opening it goes directly to the caller's own private settings; it does
+not turn anything on. Each selection is local to that user. Tone influences the
+model but cannot guarantee style. Reply quoting references the incoming DM and
+may be rejected by Telegram if it is no longer available; failed sends are not
+retried. The panel shows local settings, not a live
 Telegram connection check. To add a pack, tap **Add sticker pack**, then send
 its `https://t.me/addstickers/PackName` link within five minutes. Send
 `/secretary` to cancel. Only Telegram sticker packs are accepted; Nyxa asks

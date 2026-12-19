@@ -29,6 +29,36 @@ class SecretaryPanelTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn('expired', stale.answer.await_args.args[0].lower())
             self.assertTrue(db['secretary_settings'].documents[17]['business_enabled'])
 
+    async def test_tone_typing_quote_buttons_and_deep_link(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, db):
+            msg = _FakeMessage(command=['secretary'], user_id=17, chat_id=17, chat_type='private')
+            c = client(); c.me = types.SimpleNamespace(username='NyxaBot')
+            await m.secretary_command(c, msg)
+            self.assertIn('https://t.me/NyxaBot?start=secretary', msg.replies[-1][0])
+            keyboard = msg.reply_markup
+            await m.secretary_panel_callback(c, query(msg, keyboard.inline_keyboard[3][0].callback_data))
+            keyboard = msg.edits[-1][1]['reply_markup']
+            self.assertIn('Friendly', keyboard.inline_keyboard[0][1].text)
+            await m.secretary_panel_callback(c, query(msg, keyboard.inline_keyboard[0][1].callback_data))
+            self.assertEqual(db['secretary_settings'].documents[17]['business_tone'], 'friendly')
+            keyboard = msg.edits[-1][1]['reply_markup']
+            await m.secretary_panel_callback(c, query(msg, keyboard.inline_keyboard[-1][0].callback_data))
+            keyboard = msg.edits[-1][1]['reply_markup']
+            await m.secretary_panel_callback(c, query(msg, keyboard.inline_keyboard[3][1].callback_data))
+            self.assertFalse(db['secretary_settings'].documents[17]['business_typing'])
+            keyboard = msg.edits[-1][1]['reply_markup']
+            await m.secretary_panel_callback(c, query(msg, keyboard.inline_keyboard[4][0].callback_data))
+            self.assertTrue(db['secretary_settings'].documents[17]['business_quote'])
+
+    async def test_selected_reply_settings_apply_to_business_message(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            await m._SECRETARIES.update_one({'_id':17}, {'$set':{'business_enabled':True, 'business_tone':'friendly', 'business_typing':False, 'business_quote':True}}, upsert=True)
+            c = client(); c.send_chat_action = AsyncMock(); m._reply_to_api = AsyncMock(return_value='Hey!')
+            await m.secretary_business_message(c, incoming())
+            self.assertIn('Warm and friendly', m._reply_to_api.await_args.kwargs['system_prompt'])
+            self.assertEqual(c.send_message.await_args.kwargs['reply_to_message_id'], 101)
+            c.send_chat_action.assert_not_awaited()
+
     async def test_pack_link_is_verified_and_stored_not_fetched_as_url(self):
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, db):
             msg = _FakeMessage(command=['secretary'], user_id=17, chat_id=17, chat_type='private')

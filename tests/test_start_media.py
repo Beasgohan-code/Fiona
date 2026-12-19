@@ -55,6 +55,13 @@ class StartMediaTests(unittest.TestCase):
                 self.assertEqual(value.count("<b>"), value.count("</b>"))
                 self.assertLess(len(value.format("Nyxa")), 4096)
 
+    def test_secretary_deep_link_routes_only_to_loaded_plugin(self):
+        source = MUSIC_START_FILE.read_text(encoding='utf-8')
+        self.assertIn('name.casefold() == "secretary"', source)
+        self.assertIn('plugin_manager.modules.get("chatbot")', source)
+        self.assertIn('plugin._secretary_private(message)', source)
+        self.assertIn('plugin._secretary_panel(message, client)', source)
+
     def test_failed_remote_media_send_has_local_and_text_fallbacks(self):
         tree = ast.parse(START_FILE.read_text(encoding="utf-8"))
         sender = next(

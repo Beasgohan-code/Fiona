@@ -40,6 +40,7 @@ PRIVATE_COMMANDS = (
     ("font", "Preview Unicode text styles"),
     ("fonts", "Alias for /font"),
     ("style", "Apply a named Unicode text style"),
+    ("secretary", "Open personal secretary controls"),
     ("ask", "Ask the configured Nyxa AI assistant a one-shot question"),
     ("chat", "Alias for /ask"),
     ("plugins", "Owner-only start, stop, inspect, or reload controls"),
