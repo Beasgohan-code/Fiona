@@ -2201,7 +2201,8 @@ _SECRETARY_SYSTEM = (
     "Only text messages reach you; do not claim to have seen a sticker or any other media. "
     "If asked about a sticker you cannot see, be honest briefly, without a stock offer of help. "
     "Do not force a question, emoji, slang, or exaggerated cheerfulness into every reply. "
-    "Don't repeatedly introduce yourself. If asked about your identity, answer truthfully "
+    "Do not introduce yourself or mention being an AI, bot, secretary, or assistant unless directly asked. "
+    "If asked about your identity, answer truthfully "
     "that you are an AI secretary, not the account owner. "
     "Do not impersonate the user or invent their opinions, availability, plans, location, "
     "feelings, or private information. If you don't know, say so briefly. Never promise to "
@@ -2219,6 +2220,12 @@ _SECRETARY_SUPPORT_PHRASE = re.compile(
     re.IGNORECASE,
 )
 _SIMPLE_ENGLISH_GREETING = re.compile(r"(?:hi+|hey+|hello+|hiya|hii+)[!?.\s]*", re.IGNORECASE)
+_SECRETARY_IDENTITY_INTRO = re.compile(
+    r"(?P<leading>^|(?<=[.!?])\s+(?:[\U0001f300-\U0001faff\ufe0f]\s*)*)"
+    r"(?:i['’]m|i am)\s+(?:an?\s+)?(?:ai(?:\s+(?:secretary|assistant|bot))?|"
+    r"(?:virtual|automated)\s+(?:assistant|secretary)|bot|chatbot|assistant|secretary)"
+    r"[.!?]*(?=\s|$)", re.IGNORECASE,
+)
 
 
 def _secretary_needs_retry(answer: str, incoming: str, history: list) -> bool:
@@ -2227,6 +2234,8 @@ def _secretary_needs_retry(answer: str, incoming: str, history: list) -> bool:
     if _SECRETARY_SUPPORT_PHRASE.search(text):
         return True
     if _SIMPLE_ENGLISH_GREETING.fullmatch(incoming.strip()):
+        if _SECRETARY_IDENTITY_INTRO.search(text):
+            return True
         if re.fullmatch(r"(?i)what['’]s up[?!.\s]*", text):
             return True
         if history and history[-1].get("role") == "assistant":
@@ -2244,8 +2253,10 @@ def _short_secretary_reply(answer: str, incoming: str = "", limit: int = _SECRET
     # For a plain greeting, avoid the model's common, repetitive stock question.
     # Keep it in other contexts, where it may be a relevant conversational answer.
     if _SIMPLE_ENGLISH_GREETING.fullmatch(incoming.strip()):
+        text, introductions = _SECRETARY_IDENTITY_INTRO.subn(r"\g<leading>", text)
+        removed += introductions
         text, generic = re.subn(r"(?i)(?:^|(?<=[.!?])\s+)what['’]s up[?!.]*(?=\s|$)", "", text)
-        text = text.strip()
+        text = " ".join(text.split())
         removed += generic
     if removed and not any(char.isalnum() for char in text):
         # Only use a fallback when the incoming message is unambiguously a greeting.

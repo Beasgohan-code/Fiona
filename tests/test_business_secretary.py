@@ -90,6 +90,15 @@ class BusinessSecretaryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(c.send_message.await_args.kwargs['text'], 'Hii!')
             self.assertEqual(m._BUSINESS_MEMORY[(17, 'business-abc', 18)][-1]['content'], 'Hii!')
 
+    async def test_greeting_rewrites_unsolicited_ai_introduction(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            await m._SECRETARIES.update_one({'_id':17}, {'$set':{'business_enabled':True}}, upsert=True)
+            c = client(); m._reply_to_api = AsyncMock(side_effect=['Hey! I’m an AI secretary. 😊', 'Hii!'])
+            msg = incoming(); msg.text = 'hi'
+            await m.secretary_business_message(c, msg)
+            self.assertEqual(m._reply_to_api.await_count, 2)
+            self.assertEqual(c.send_message.await_args.kwargs['text'], 'Hii!')
+
     async def test_failed_rewrite_falls_back_to_filtered_first_draft(self):
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
             await m._SECRETARIES.update_one({'_id':17}, {'$set':{'business_enabled':True}}, upsert=True)
