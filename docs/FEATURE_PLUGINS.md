@@ -403,8 +403,14 @@ For a fresh, incoming text message in a selected personal chat, Nyxa sends that
 message to the configured AI provider and may automatically reply in the same
 chat as the connected account. Replies are not prefixed with an AI label;
 they are generated and may be wrong. The secretary is instructed to identify
-itself truthfully if asked. Only the current message is used, not
-prior chat history. Forwarded, protected, bot-originated, outgoing, non-text,
+itself truthfully if asked. Telegram history is not fetched. Optional memory is
+off by default; `/secretary business memory on` enables up to three recent
+successfully delivered exchanges per chat. These are held only in process for
+10 minutes after the latest exchange and sent to the AI provider as context;
+they disappear on restart. `/secretary business memory clear` erases them,
+and `/secretary business memory off` erases and disables them. Turning off the
+Business secretary also clears memory, but retains the memory setting for when
+Business is enabled again. Forwarded, protected, bot-originated, outgoing, non-text,
 and over-1000-character messages are skipped. For safety, messages older than
 five minutes are skipped, replies have a 20-second per-chat cooldown and a
 10-reply budget resetting after one hour of inactivity; extra messages are not

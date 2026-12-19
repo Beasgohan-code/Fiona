@@ -88,6 +88,31 @@ class BusinessSecretaryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(c.send_message.await_count, 2)
             self.assertEqual(c.send_message.await_args.kwargs['chat_id'], 19)
 
+    async def test_memory_is_opt_in_isolated_and_clearable(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            await m._SECRETARIES.update_one({'_id':17}, {'$set':{'business_enabled':True}}, upsert=True)
+            c = client(); m._reply_to_api = AsyncMock(return_value='Hello!')
+            await m.secretary_business_message(c, incoming())
+            self.assertEqual(m._reply_to_api.await_args.kwargs['history'], [])
+            self.assertFalse(m._BUSINESS_MEMORY)
+            owner = _FakeMessage(command=['secretary','business','memory','on'], user_id=17, chat_id=17, chat_type='private')
+            await m.secretary_command(c, owner)
+            m._BUSINESS_COOLDOWN.clear()
+            await m.secretary_business_message(c, incoming(mid=102))
+            m._BUSINESS_COOLDOWN.clear()
+            await m.secretary_business_message(c, incoming(mid=103))
+            history = m._reply_to_api.await_args.kwargs['history']
+            self.assertEqual([x['content'] for x in history], ['Hello there', 'Hello!'])
+            await m.secretary_business_message(c, incoming(sender=19, mid=104))
+            self.assertEqual(m._reply_to_api.await_args.kwargs['history'], [])
+            owner.command=['secretary','business','memory','clear']
+            await m.secretary_command(c, owner)
+            self.assertFalse(m._BUSINESS_MEMORY)
+            self.assertTrue((await m._business_secretary_state(17))[3])
+            owner.command=['secretary','business','memory','off']
+            await m.secretary_command(c, owner)
+            self.assertFalse((await m._business_secretary_state(17))[3])
+
     async def test_disabling_reenabling_or_disconnection_cancels_inflight_reply(self):
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
             owner = _FakeMessage(command=['secretary','on'], user_id=17, chat_id=17, chat_type='private')

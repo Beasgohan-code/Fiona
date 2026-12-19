@@ -23,6 +23,9 @@ class _TTLCache(dict):
         self.maxsize = maxsize
         self.ttl = ttl
 
+    def expire(self):
+        pass
+
 
 class _Filter:
     def __and__(self, _other):

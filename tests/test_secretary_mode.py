@@ -55,7 +55,7 @@ class SecretaryTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_style_is_brief_truthful_and_bounds_long_responses(self):
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
-            self.assertIn('one short sentence', m._SECRETARY_SYSTEM)
+            self.assertIn('thoughtful longer reply', m._SECRETARY_SYSTEM)
             self.assertIn('If asked about your identity, answer truthfully', m._SECRETARY_SYSTEM)
             self.assertIn('Do not impersonate', m._SECRETARY_SYSTEM)
             self.assertIn('Do not act like customer support', m._SECRETARY_SYSTEM)
