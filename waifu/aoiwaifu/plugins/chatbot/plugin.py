@@ -2170,6 +2170,7 @@ _SECRETARY_PANELS: TTLCache[str, dict] = TTLCache(maxsize=4096, ttl=900)
 _SECRETARY_PACK_INPUT: TTLCache[int, bool] = TTLCache(maxsize=4096, ttl=300)
 _BUSINESS_STICKER_COOLDOWN: TTLCache[tuple[int, int], bool] = TTLCache(maxsize=8192, ttl=600)
 _SECRETARY_TEST_INPUT: TTLCache[int, bool] = TTLCache(maxsize=4096, ttl=300)
+_SECRETARY_QUICK_INPUT: TTLCache[int, dict] = TTLCache(maxsize=4096, ttl=300)
 _SECRETARY_TEST_BUSY: set[int] = set()
 # Aggregates only; no message text or contact identities. Reset on restart.
 _SECRETARY_STATS: TTLCache[int, dict] = TTLCache(maxsize=4096, ttl=86400)
@@ -2358,13 +2359,18 @@ async def _secretary_enabled(user_id: int) -> bool:
 
 async def _business_secretary_state(user_id: int):
     try:
-        doc = await _SECRETARIES.find_one({"_id": int(user_id)}, {"enabled": 1, "business_enabled": 1, "revision": 1, "business_memory": 1, "sticker_pack": 1, "business_tone": 1, "business_typing": 1, "business_quote": 1, "business_language": 1}) or {}
+        doc = await _SECRETARIES.find_one({"_id": int(user_id)}, {"enabled": 1, "business_enabled": 1, "revision": 1, "business_memory": 1, "sticker_pack": 1, "business_tone": 1, "business_typing": 1, "business_quote": 1, "business_language": 1, "business_quick": 1}) or {}
         tone = doc.get("business_tone", "casual")
+        raw_rules = doc.get("business_quick") or []
+        rules = tuple((item["trigger"], item["reply"]) for item in raw_rules[:10]
+                      if isinstance(item, dict) and isinstance(item.get("trigger"), str)
+                      and 0 < len(item["trigger"]) <= 100 and isinstance(item.get("reply"), str)
+                      and 0 < len(item["reply"]) <= 800) if isinstance(raw_rules, list) else ()
         return (bool(doc.get("enabled")), bool(doc.get("business_enabled")), int(doc.get("revision", 0)),
                 bool(doc.get("business_memory")), str(doc.get("sticker_pack") or ""),
                 tone if tone in _SECRETARY_TONES else "casual", bool(doc.get("business_typing", True)),
                 bool(doc.get("business_quote", False)),
-                doc.get("business_language") if doc.get("business_language") in _SECRETARY_LANGUAGES else "auto")
+                doc.get("business_language") if doc.get("business_language") in _SECRETARY_LANGUAGES else "auto", rules)
     except Exception as exc:
         logger.warning("Business secretary settings unavailable (%s)", type(exc).__name__)
         return None
@@ -2475,7 +2481,11 @@ async def secretary_business_message(client, message: Message) -> None:
     if not owner_id or owner_id == sender_id:
         return
     state = await _business_secretary_state(owner_id)
-    if not state or not state[1] or not _configured():
+    if not state or not state[1]:
+        return
+    quick_reply = next((reply for trigger, reply in state[9]
+                        if " ".join(trigger.split()).casefold() == " ".join(text.split()).casefold()), None)
+    if quick_reply is None and not _configured():
         return
     pair, delivery = (owner_id, sender_id), (connection_id, sender_id, message_id)
     if (pair in _BUSINESS_BUSY or pair in _BUSINESS_COOLDOWN or delivery in _BUSINESS_SEEN
@@ -2494,23 +2504,25 @@ async def secretary_business_message(client, message: Message) -> None:
         try:
             memory_key = (owner_id, connection_id, sender_id)
             history = list(_BUSINESS_MEMORY.get(memory_key, [])) if state[3] else []
-            system_prompt = _business_system_prompt(state[5], state[8])
-            draft = await _reply_to_api(text, history=history, system_prompt=system_prompt, max_tokens=320)
-            if _secretary_needs_retry(draft, text, history):
-                # A second provider request is permitted only while the original consent and
-                # Telegram connection remain valid. Never include the rejected draft as history.
-                if (await _business_secretary_state(owner_id) != state
-                        or await _business_connection_owner(client, connection_id) != owner_id):
-                    return
-                try:
-                    draft = await _reply_to_api(
-                        text, history=history, system_prompt=system_prompt +
-                        " Rewrite naturally and directly for this message; avoid canned greetings and support phrases.",
-                        max_tokens=320,
-                    )
-                except Exception as exc:
-                    logger.warning("Business secretary rewrite failed (%s)", type(exc).__name__)
-            answer = _short_secretary_reply(draft, text, limit=800)
+            if quick_reply is not None:
+                # Owner-authored exact-match text; no model request for this turn.
+                answer = quick_reply
+            else:
+                system_prompt = _business_system_prompt(state[5], state[8])
+                draft = await _reply_to_api(text, history=history, system_prompt=system_prompt, max_tokens=320)
+                if _secretary_needs_retry(draft, text, history):
+                    if (await _business_secretary_state(owner_id) != state
+                            or await _business_connection_owner(client, connection_id) != owner_id):
+                        return
+                    try:
+                        draft = await _reply_to_api(
+                            text, history=history, system_prompt=system_prompt +
+                            " Rewrite naturally and directly for this message; avoid canned greetings and support phrases.",
+                            max_tokens=320,
+                        )
+                    except Exception as exc:
+                        logger.warning("Business secretary rewrite failed (%s)", type(exc).__name__)
+                answer = _short_secretary_reply(draft, text, limit=800)
         except Exception as exc:
             logger.warning("Business secretary model request failed (%s)", type(exc).__name__)
             _secretary_stat(owner_id, "model_errors")
@@ -2542,7 +2554,7 @@ async def secretary_business_message(client, message: Message) -> None:
                 _secretary_stat(owner_id, "delivery_errors")
                 return
             _secretary_stat(owner_id, "delivered")
-            if state[3]:
+            if state[3] and quick_reply is None:
                 _remember_business_turn(memory_key, text, answer)
         if state[4]:
             await _send_business_sticker(client, owner_id, connection_id, sender_id, text, state)
@@ -2633,6 +2645,7 @@ async def _secretary_panel(message, client=None):
     user_id = int(message.from_user.id)
     _SECRETARY_PACK_INPUT.pop(user_id, None)
     _SECRETARY_TEST_INPUT.pop(user_id, None)
+    _SECRETARY_QUICK_INPUT.pop(user_id, None)
     token = secrets.token_hex(6)
     session = {"user": user_id, "message": None, "version": 0, "lock": asyncio.Lock(), "link": _secretary_deep_link(client)}
     _SECRETARY_PANELS[token] = session
@@ -2654,7 +2667,17 @@ def _secretary_panel_content(token, session, state):
         return premium_button(text, style="PRIMARY", callback_data=f"sec:{token}:{action}:{session['version']}")
     if state is None:
         return rich_card("Secretary", "Settings unavailable. Try again.", "⚠️"), InlineKeyboardMarkup([[button("Refresh", "refresh")]])
-    group, business, _, memory, pack, tone, typing, quote, language = state
+    group, business, _, memory, pack, tone, typing, quote, language, quick = state
+    if session.get("view") in {"quick", "quick_confirm"}:
+        if session.get("view") == "quick_confirm":
+            return rich_card("Quick replies", "Remove all quick replies?", "⚠️"), InlineKeyboardMarkup([
+                [button("Yes, remove all", "qconfirm"), button("Cancel", "quick")]])
+        listed = "\n".join(f"<b>{i + 1}.</b> <code>{html.escape(trigger)}</code>" for i, (trigger, _) in enumerate(quick)) or "No quick replies yet."
+        rows = [[button("Add / replace", "qadd"), button("Remove all", "qclear")]]
+        for i in range(0, len(quick), 2):
+            rows.append([button(f"Remove {j + 1}", f"qd{j}") for j in range(i, min(i + 2, len(quick)))])
+        rows.append([button("‹ Back", "back")])
+        return rich_card("Quick replies", listed + "\n\nExact text match; case and extra spaces ignored. Up to 10.", "⚡"), InlineKeyboardMarkup(rows)
     if session.get("view") == "languages":
         keys = list(_SECRETARY_LANGUAGES)
         rows = [[button(("✓ " if key == language else "") + _SECRETARY_LANGUAGES[key], "l_" + key) for key in keys[i:i+2]] for i in range(0, len(keys), 2)]
@@ -2684,13 +2707,14 @@ def _secretary_panel_content(token, session, state):
             [button("Reply quote " + status(quote), "quote"), button("Refresh", "refresh")],
             [button("Language", "languages"), button("Test chat", "test")],
             [button("Stats", "stats"), button("Premium", "premium")],
+            [button("Quick replies", "quick")],
             [button("Setup / privacy", "info")]]
     return rich_card("Secretary", body, "💬"), InlineKeyboardMarkup(rows)
 
 
-@Client.on_callback_query(filters.regex(r"^sec:[a-f0-9]{12}:(?:group|business|memory|clear|pack|remove|refresh|info|tones|back|typing|quote|t_friendly|t_casual|t_professional|t_formal|t_sales|t_empathetic|t_concise|t_playful|languages|l_auto|l_en|l_hi|l_ml|l_es|l_ar|l_ru|l_pt|test|stats|premium):[0-9]{1,8}$"))
+@Client.on_callback_query(filters.regex(r"^sec:[a-f0-9]{12}:(?:group|business|memory|clear|pack|remove|refresh|info|tones|back|typing|quote|t_friendly|t_casual|t_professional|t_formal|t_sales|t_empathetic|t_concise|t_playful|languages|l_auto|l_en|l_hi|l_ml|l_es|l_ar|l_ru|l_pt|test|stats|premium|quick|qadd|qclear|qconfirm|qd[0-9]):[0-9]{1,8}$"))
 async def secretary_panel_callback(client, query):
-    match = re.fullmatch(r"sec:([a-f0-9]{12}):(group|business|memory|clear|pack|remove|refresh|info|tones|back|typing|quote|t_friendly|t_casual|t_professional|t_formal|t_sales|t_empathetic|t_concise|t_playful|languages|l_auto|l_en|l_hi|l_ml|l_es|l_ar|l_ru|l_pt|test|stats|premium):([0-9]{1,8})", str(getattr(query, "data", "") or ""))
+    match = re.fullmatch(r"sec:([a-f0-9]{12}):(group|business|memory|clear|pack|remove|refresh|info|tones|back|typing|quote|t_friendly|t_casual|t_professional|t_formal|t_sales|t_empathetic|t_concise|t_playful|languages|l_auto|l_en|l_hi|l_ml|l_es|l_ar|l_ru|l_pt|test|stats|premium|quick|qadd|qclear|qconfirm|qd[0-9]):([0-9]{1,8})", str(getattr(query, "data", "") or ""))
     session = _SECRETARY_PANELS.get(match.group(1)) if match else None
     message, user = getattr(query, "message", None), getattr(query, "from_user", None)
     chat = getattr(message, "chat", None)
@@ -2712,12 +2736,19 @@ async def secretary_panel_callback(client, query):
             stats = _SECRETARY_STATS.get(uid, {})
             return await query.answer(f"This process (up to 24h since activity): {stats.get('delivered', 0)} sent, {stats.get('model_errors', 0)} model errors, {stats.get('delivery_errors', 0)} delivery errors. Resets on restart; no chat text is stored.", show_alert=True)
         if action == "test":
+            _SECRETARY_QUICK_INPUT.pop(uid, None)
             _SECRETARY_PACK_INPUT.pop(uid, None)
             _SECRETARY_TEST_INPUT[uid] = True
             return await query.answer("Send a test message here within 5 minutes. It goes to the shared AI provider; no personal DM is sent and memory is not used. /secretary cancels.", show_alert=True)
-        if action in {"tones", "languages", "back"}:
-            session["view"] = {"tones": "tones", "languages": "languages", "back": "main"}[action]
+        if action in {"tones", "languages", "back", "quick", "qclear"}:
+            session["view"] = {"tones": "tones", "languages": "languages", "back": "main", "quick": "quick", "qclear": "quick_confirm"}[action]
+        if action == "qadd":
+            _SECRETARY_TEST_INPUT.pop(uid, None)
+            _SECRETARY_PACK_INPUT.pop(uid, None)
+            _SECRETARY_QUICK_INPUT[uid] = {"step": "trigger"}
+            return await query.answer("Send the exact incoming text to match, within 5 minutes. /secretary cancels.", show_alert=True)
         if action == "pack":
+            _SECRETARY_QUICK_INPUT.pop(uid, None)
             _SECRETARY_TEST_INPUT.pop(uid, None)
             _SECRETARY_PACK_INPUT[uid] = True
             return await query.answer("Send your https://t.me/addstickers/… link in this chat within 5 minutes. Send /secretary to cancel.", show_alert=True)
@@ -2726,6 +2757,20 @@ async def secretary_panel_callback(client, query):
                 state = await _business_secretary_state(uid)
                 if state is None:
                     raise RuntimeError("settings unavailable")
+                if action == "qconfirm":
+                    if session.get("view") != "quick_confirm" or session.get("quick_revision") != state[2]:
+                        return await query.answer("Rules changed. Open /secretary again.", show_alert=True)
+                    await _SECRETARIES.update_one({"_id": uid}, {"$set": {"business_quick": []}, "$inc": {"revision": 1}}, upsert=True)
+                    session["view"] = "quick"
+                elif re.fullmatch(r"qd[0-9]", action):
+                    index = int(action[2:])
+                    if session.get("view") != "quick" or index >= len(state[9]):
+                        return await query.answer("Rule no longer exists. Refresh the panel.", show_alert=True)
+                    # Refuse a stale index if another panel changed these settings.
+                    if session.get("quick_revision") != state[2]:
+                        return await query.answer("Rules changed. Open /secretary again.", show_alert=True)
+                    rules = [{"trigger": t, "reply": r} for i, (t, r) in enumerate(state[9]) if i != index]
+                    await _SECRETARIES.update_one({"_id": uid}, {"$set": {"business_quick": rules}, "$inc": {"revision": 1}}, upsert=True)
                 if action in {"group", "business", "memory", "clear", "remove", "typing", "quote"} or action.startswith(("t_", "l_")):
                     field = {"group": "enabled", "business": "business_enabled", "memory": "business_memory", "remove": "sticker_pack", "typing": "business_typing", "quote": "business_quote"}.get(action)
                     value = {"group": not state[0], "business": not state[1], "memory": not state[3], "remove": "", "typing": not state[6], "quote": not state[7]}.get(action)
@@ -2752,10 +2797,56 @@ async def secretary_panel_callback(client, query):
             logger.warning("Secretary panel update failed (%s)", type(exc).__name__)
             return await query.answer("Couldn't save or check settings. Try again.", show_alert=True)
         session["version"] += 1
+        session["quick_revision"] = state[2] if state else None
         body, keyboard = _secretary_panel_content(match.group(1), session, state)
         await query.answer("Saved." if action != "refresh" else "")
         if not await edit_panel(message, body, reply_markup=keyboard):
             _SECRETARY_PANELS.pop(match.group(1), None)
+
+
+async def _secretary_quick_input_filter(_filter, _client, message):
+    return bool(_secretary_private(message) and message.from_user.id in _SECRETARY_QUICK_INPUT
+                and not str(getattr(message, "text", "") or "").strip().startswith("/"))
+
+
+@Client.on_message(filters.private & filters.text & filters.create(_secretary_quick_input_filter))
+async def secretary_quick_input(client, message):
+    if (not _secretary_private(message) or getattr(message, "has_protected_content", False)
+            or any(getattr(message, name, None) for name in ("forward_origin", "forward_date", "via_bot"))):
+        return
+    uid = int(message.from_user.id)
+    pending = _SECRETARY_QUICK_INPUT.get(uid)
+    text = str(getattr(message, "text", "") or "").strip()
+    if not pending:
+        return
+    if pending.get("step") == "trigger":
+        if not text or len(text) > 100:
+            return await reply_panel(message, rich_card("Quick replies", "Send a trigger of 1–100 characters.", "ℹ️"))
+        _SECRETARY_QUICK_INPUT[uid] = {"step": "reply", "trigger": text}
+        return await reply_panel(message, rich_card("Quick replies", "Now send the exact reply (up to 800 characters). /secretary cancels.", "💬"))
+    if pending.get("step") != "reply":
+        return
+    if not text or len(text) > 800:
+        return await reply_panel(message, rich_card("Quick replies", "Send a reply of 1–800 characters.", "ℹ️"))
+    # Claim before the first await; repeated updates cannot save twice.
+    _SECRETARY_QUICK_INPUT.pop(uid, None)
+    try:
+        async with _SECRETARY_LOCKS[uid % len(_SECRETARY_LOCKS)]:
+            state = await _business_secretary_state(uid)
+            if state is None:
+                raise RuntimeError("settings unavailable")
+            trigger = pending["trigger"]
+            normalized = " ".join(trigger.split()).casefold()
+            rules = [{"trigger": t, "reply": r} for t, r in state[9]
+                     if " ".join(t.split()).casefold() != normalized]
+            if len(rules) >= 10:
+                return await reply_panel(message, rich_card("Quick replies", "Limit reached. Remove a rule first.", "⚠️"))
+            rules.append({"trigger": trigger, "reply": text})
+            await _SECRETARIES.update_one({"_id": uid}, {"$set": {"business_quick": rules}, "$inc": {"revision": 1}}, upsert=True)
+    except Exception as exc:
+        logger.warning("Quick reply setting failed (%s)", type(exc).__name__)
+        return await reply_panel(message, rich_card("Quick replies", "Couldn't save. Open /secretary and try again.", "⚠️"))
+    return await reply_panel(message, rich_card("Quick replies", "Saved. Open /secretary to manage your rules.", "✅"))
 
 
 async def _secretary_test_input_filter(_filter, _client, message):
@@ -2988,7 +3079,8 @@ async def _is_private_chat_text(_filter, _client, message) -> bool:
     if not user or getattr(user, "is_bot", False) or str(chat_type).casefold() not in {"private", "bot_private"}:
         return False
     if (_post_session_for_reply(message)[1] is not None or getattr(user, "id", None) in _SECRETARY_PACK_INPUT
-            or getattr(user, "id", None) in _SECRETARY_TEST_INPUT):
+            or getattr(user, "id", None) in _SECRETARY_TEST_INPUT
+            or getattr(user, "id", None) in _SECRETARY_QUICK_INPUT):
         return False
     text = str(getattr(message, "text", "") or "").strip()
     if not text or text.startswith("/"):
@@ -3092,6 +3184,7 @@ async def shutdown(_client=None) -> None:
     _SECRETARY_PANELS.clear()
     _SECRETARY_PACK_INPUT.clear()
     _SECRETARY_TEST_INPUT.clear()
+    _SECRETARY_QUICK_INPUT.clear()
     _SECRETARY_TEST_BUSY.clear()
     _SECRETARY_STATS.clear()
     _BUSINESS_STICKER_COOLDOWN.clear()

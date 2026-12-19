@@ -394,7 +394,14 @@ DM or uses saved memory. **Stats** shows process-local aggregate successful
 sends and model/delivery errors, not message text or contact identities; the
 counts expire after 24 hours of inactivity and disappear on restart. **Premium**
 points to the existing `/pinfo` and `/buypremium` commands and does not create
-a new secretary subscription. The panel shows its shareable `https://t.me/<bot_username>?start=secretary`
+a new secretary subscription. **Quick replies** lets the user add or
+replace up to ten exact text matches and remove them individually or all with
+confirmation. Matching ignores case and repeated spaces; triggers and replies
+are stored in the database and sent only to the connected account's selected
+Business chats. A matching message bypasses the AI provider and is not added to
+the optional AI memory; it still respects Business opt-in, permissions,
+cooldowns and reply-quote settings. Replies are literal plain text. Avoid
+putting secrets in a quick reply, because matching contacts will receive it. The panel shows its shareable `https://t.me/<bot_username>?start=secretary`
 link. Opening it goes directly to the caller's own private settings; it does
 not turn anything on. Each selection is local to that user. Tone influences the
 model but cannot guarantee style. Reply quoting references the incoming DM and
