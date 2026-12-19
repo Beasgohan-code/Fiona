@@ -99,6 +99,16 @@ class BusinessSecretaryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(m._reply_to_api.await_count, 2)
             self.assertEqual(c.send_message.await_args.kwargs['text'], 'Hii!')
 
+    async def test_unformatted_reply_retries_stock_wellbeing(self):
+        with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
+            await m._SECRETARIES.update_one({'_id':17}, {'$set':{'business_enabled':True}}, upsert=True)
+            c = client(); m._reply_to_api = AsyncMock(side_effect=['Hey! I’m doing great—thanks for asking.', '**Heyy!** Hope your day is going well.'])
+            msg = incoming(); msg.text = 'How are you?'
+            await m.secretary_business_message(c, msg)
+            self.assertEqual(m._reply_to_api.await_count, 2)
+            self.assertEqual(c.send_message.await_args.kwargs['text'], 'Heyy! Hope your day is going well.')
+            self.assertEqual(c.send_message.await_args.kwargs['parse_mode'], 'disabled')
+
     async def test_failed_rewrite_falls_back_to_filtered_first_draft(self):
         with _plugin_environment(CHATBOT_PATH, chatbot=True) as (m, _):
             await m._SECRETARIES.update_one({'_id':17}, {'$set':{'business_enabled':True}}, upsert=True)

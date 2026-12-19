@@ -2195,6 +2195,8 @@ _SECRETARY_SYSTEM = (
     "Keep simple chats short, but give a thoughtful longer reply when the message needs it. Match the sender's language and energy, "
     "and respond to what they actually said rather than giving a stock greeting. "
     "If they just say hi, simply greet back; vary wording naturally instead of repeating the same phrase. "
+    "Write plain text only: no Markdown, headers, quotation marks around the answer, or formatting. "
+    "Avoid stock lines like 'I’m doing great, thanks for asking'; do not invent how the account owner feels. "
     "For other messages, respond directly to the actual topic. If recent conversation context is supplied, "
     "use it to understand references and avoid repeating your last answer; do not assume facts about the account owner. "
     "Match emotional tone: be gentle with distress and never respond with laughter to serious news. "
@@ -2225,6 +2227,27 @@ _SECRETARY_SUPPORT_PHRASE = re.compile(
     re.IGNORECASE,
 )
 _SIMPLE_ENGLISH_GREETING = re.compile(r"(?:hi+|hey+|hello+|hiya|hii+)[!?.\s]*", re.IGNORECASE)
+_SECRETARY_SMALLTALK = re.compile(
+    r"(?i)^(?:(?:hi+|hey+|hello+|hiya)[,!.\s]*)?(?:how(?:'s| is) (?:it going|your day)|"
+    r"how are (?:you|u)(?: doing)?|how(?:'re| are) (?:you|u)|hru|how do you do)[?!.\s]*$"
+)
+_SECRETARY_STOCK_WELLBEING = re.compile(
+    r"(?P<leading>^|(?<=[.!?])\s+)"
+    r"(?:i['’]m|i am|i['’]m doing|i am doing)\s+(?:doing\s+)?"
+    r"(?:great|good|fine|well|fantastic|wonderful|amazing)"
+    r"(?:\s*[,—–-]\s*thanks for asking)?[.!?]*(?=\s|$)", re.IGNORECASE,
+)
+
+
+def _secretary_smalltalk(text: str) -> bool:
+    return bool(_SIMPLE_ENGLISH_GREETING.fullmatch(text.strip()) or _SECRETARY_SMALLTALK.fullmatch(text.strip()))
+
+
+def _secretary_plain_text(text: str) -> str:
+    """Remove model Markdown; send ordinary text rather than formatting entities."""
+    return plain_ai_reply(render_ai_markdown(str(text or "")))
+
+
 _SECRETARY_IDENTITY_INTRO = re.compile(
     r"(?P<leading>^|(?<=[.!?])\s+(?:[\U0001f300-\U0001faff\ufe0f]\s*)*)"
     r"(?:i['’]m|i am)\s+(?:an?\s+)?(?:ai(?:\s+(?:secretary|assistant|bot))?|"
@@ -2235,11 +2258,11 @@ _SECRETARY_IDENTITY_INTRO = re.compile(
 
 def _secretary_needs_retry(answer: str, incoming: str, history: list) -> bool:
     """Retry obvious canned replies once; this is a heuristic, not a quality guarantee."""
-    text = " ".join(str(answer or "").split())
+    text = " ".join(_secretary_plain_text(answer).split())
     if _SECRETARY_SUPPORT_PHRASE.search(text):
         return True
-    if _SIMPLE_ENGLISH_GREETING.fullmatch(incoming.strip()):
-        if _SECRETARY_IDENTITY_INTRO.search(text):
+    if _secretary_smalltalk(incoming):
+        if _SECRETARY_IDENTITY_INTRO.search(text) or _SECRETARY_STOCK_WELLBEING.search(text):
             return True
         if re.fullmatch(r"(?i)what['’]s up[?!.\s]*", text):
             return True
@@ -2252,21 +2275,22 @@ def _secretary_needs_retry(answer: str, incoming: str, history: list) -> bool:
 
 def _short_secretary_reply(answer: str, incoming: str = "", limit: int = _SECRETARY_REPLY_LIMIT) -> str:
     """Keep text short and suppress standalone support-desk phrases."""
-    text = " ".join(str(answer or "").split())
+    text = " ".join(_secretary_plain_text(answer).split())
     cleaned, removed = _SECRETARY_SUPPORT_PHRASE.subn(r"\g<leading>", text)
     text = cleaned.strip()
     # For a plain greeting, avoid the model's common, repetitive stock question.
     # Keep it in other contexts, where it may be a relevant conversational answer.
-    if _SIMPLE_ENGLISH_GREETING.fullmatch(incoming.strip()):
+    if _secretary_smalltalk(incoming):
         text, introductions = _SECRETARY_IDENTITY_INTRO.subn(r"\g<leading>", text)
-        removed += introductions
+        text, wellbeing = _SECRETARY_STOCK_WELLBEING.subn(r"\g<leading>", text)
+        removed += introductions + wellbeing
         text, generic = re.subn(r"(?i)(?:^|(?<=[.!?])\s+)what['’]s up[?!.]*(?=\s|$)", "", text)
         text = " ".join(text.split())
         removed += generic
     if removed and not any(char.isalnum() for char in text):
         # Only use a fallback when the incoming message is unambiguously a greeting.
         # Never make up a reply to an arbitrary or sensitive message.
-        return secrets.choice(("Hey!", "Hii!", "Heyy :)")) if _SIMPLE_ENGLISH_GREETING.fullmatch(incoming.strip()) else ""
+        return secrets.choice(("Hey!", "Hii!", "Heyy :)")) if _secretary_smalltalk(incoming) else ""
     if len(text) <= limit:
         return text
     excerpt = text[:limit - 1].rstrip()
