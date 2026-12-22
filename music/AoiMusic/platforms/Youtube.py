@@ -989,10 +989,13 @@ class YouTube:
                 headers=headers,
                 proxy=PROXY or None,
             ) as client:
-                resp = await client.get(url)
-            if resp.status_code in (200, 206):
-                return True, ""
-            return False, f"http_{resp.status_code}"
+                # Only response headers are needed. client.get() buffers the
+                # entire body if a server ignores Range, delaying playback and
+                # potentially downloading the whole track just to probe it.
+                async with client.stream("GET", url) as resp:
+                    if resp.status_code in (200, 206):
+                        return True, ""
+                    return False, f"http_{resp.status_code}"
         except Exception as e:
             return False, type(e).__name__
 
