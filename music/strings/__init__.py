@@ -11,10 +11,12 @@ from pyrogram.types import Message
 from pyrogram import Client
 from pyrogram.enums import ChatType
 
+from fiona_shared.plain_commands import plain_command_control, register_commands
+
 from AoiMusic.misc import SUDOERS
 
 
-from AoiMusic.utils.database import get_lang, is_maintenance
+from AoiMusic.utils.database import get_lang, is_maintenance_active
 from AoiMusic.utils.premium import normalize_text
 
 import logging
@@ -137,7 +139,18 @@ def command(
     prefixes: Union[str, List[str], None] = "/",
     case_sensitive: bool = False,
 ):
+    command_keys = [commands] if isinstance(commands, str) else commands
+    for translations in globals()["commands"].values():
+        for key in command_keys:
+            aliases = translations.get(key, [])
+            register_commands([aliases] if isinstance(aliases, str) else aliases)
+
     async def func(flt, client: Client, message: Message):
+        raw = message.text or message.caption or ""
+        if not plain_command_control.enabled and not any(
+            raw.startswith(prefix) for prefix in flt.prefixes if prefix
+        ):
+            return False
         # Blocking Mongo reads must never kill a command silently: if the
         # database is unreachable, degrade to English strings and fail open on
         # maintenance mode, so the owner/sudo can still diagnose live. When
@@ -153,16 +166,14 @@ def command(
             _ = get_string("en")
 
         try:
-            maintenance = await is_maintenance()
+            maintenance_active = await is_maintenance_active()
         except Exception as exc:
-            # Unknown is NOT maintenance. A dead database previously reported
-            # False here, which locked every non-sudoer (and an empty
-            # SUDOERS set locks the owner too) into silence — the exact
-            # failure mode this guard exists to prevent. Only the on_off=1
-            # doc means the bot really is in maintenance.
-            LOGGER.warning("command(): is_maintenance failed (%s); treating as not under maintenance", exc)
-            maintenance = True
-        if not maintenance:
+            # Unknown is not permission to lock everyone out. The state helper
+            # normally handles Mongo outages; keep this guard fail-open if an
+            # unexpected failure escapes it.
+            LOGGER.warning("command(): maintenance check failed (%s); allowing command", exc)
+            maintenance_active = False
+        if maintenance_active:
             if (
                 message.from_user and message.from_user.id not in SUDOERS
             ) or not message.from_user:
@@ -219,7 +230,7 @@ def command(
                     if text.startswith(prefix):
                         without_prefix = text[len(prefix) :]
                         if re.match(
-                            rf"^(?:{cmd}(?:@?{username})?)(?:\s|$)",
+                            rf"^(?:{re.escape(cmd)}(?:@{re.escape(username)})?)(?:\s|$)",
                             without_prefix,
                             flags=re.IGNORECASE if not flt.case_sensitive else 0,
                         ):
@@ -227,7 +238,7 @@ def command(
             else:
                 # Match without prefix
                 if re.match(
-                    rf"^(?:{cmd}(?:@?{username})?)(?:\s|$)",
+                    rf"^(?:{re.escape(cmd)}(?:@{re.escape(username)})?)(?:\s|$)",
                     text,
                     flags=re.IGNORECASE if not flt.case_sensitive else 0,
                 ):
@@ -236,14 +247,16 @@ def command(
 
         all_commands = []
 
-        # Add English commands with prefix only
+        # English and localized commands can also be typed without a prefix.
         if lang_code == "en":
-            all_commands.extend((cmd, True) for cmd in en_commands)  # Only with prefix
+            all_commands.extend((cmd, True) for cmd in en_commands)
+            all_commands.extend((cmd, False) for cmd in en_commands)
         else:
             # For non-English languages, add commands both with and without prefix
             all_commands.extend(
                 (cmd, True) for cmd in en_commands
             )  # English commands with prefix
+            all_commands.extend((cmd, False) for cmd in en_commands)
             all_commands.extend(
                 (cmd, True) for cmd in localized_commands
             )  # Non-English commands with prefix
@@ -266,7 +279,7 @@ def command(
                 without_command = without_command.lstrip("/.!?,;-+*")
             try:
                 without_command = re.sub(
-                    rf"^{re.escape(matched_cmd)}(?:@?{re.escape(username)})?\s?",
+                    rf"^{re.escape(matched_cmd)}(?:@{re.escape(username)})?\s?",
                     "",
                     without_command,
                     count=1,
@@ -305,7 +318,9 @@ def command(
             head = parts[0]
             if head.lower() == "nyxa" and len(parts) > 1:
                 head = parts[1]
-            token = head.lstrip("/.!?,;-+*").split("@", 1)[0].strip().lower()
+            head = head.lstrip("/.!?,;-+*")
+            token, separator, mention = head.partition("@")
+            token = token.strip().lower() if not separator or mention.lower() == username.lower() else ""
         else:
             token = ""
 

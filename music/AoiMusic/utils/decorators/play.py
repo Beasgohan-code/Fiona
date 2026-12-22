@@ -17,7 +17,7 @@ from AoiMusic.utils.database import (
     get_playtype,
     is_active_chat,
     is_commanddelete_on,
-    is_maintenance,
+    is_maintenance_active,
     is_served_private_chat,
 )
 from AoiMusic.utils.inline import botplaylist_markup
@@ -48,9 +48,12 @@ def _bg_delete(msg) -> None:
 
 def PlayWrapper(command):
     async def wrapper(client, message):
-        language, maint_ok, playmode, playty = await asyncio.gather(
+        from fiona_shared.music_control import music_control
+        if not music_control.enabled:
+            return await reply_note(message, "Music is currently disabled by the bot owner.")
+        language, maintenance_active, playmode, playty = await asyncio.gather(
             get_lang(message.chat.id),
-            is_maintenance(),
+            is_maintenance_active(),
             get_playmode(message.chat.id),
             get_playtype(message.chat.id),
         )
@@ -65,9 +68,8 @@ def PlayWrapper(command):
                 ),
             )
 
-        if maint_ok is False:
-            if message.from_user.id not in SUDOERS:
-                return
+        if maintenance_active and message.from_user.id not in SUDOERS:
+            return
 
         if PRIVATE_BOT_MODE == str(True):
             if not await is_served_private_chat(message.chat.id):

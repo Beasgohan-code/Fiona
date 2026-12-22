@@ -26,6 +26,7 @@ class MediaKindTests(unittest.TestCase):
 
     def test_videos(self):
         self.assertEqual(media_kind("https://cdn.example.com/zero-two-amv.mp4"), "video")
+        self.assertEqual(media_kind("https://cdn.example.com/cinematic-character.webm?token=1"), "video")
         self.assertEqual(media_kind("https://x.test/clip.webm?download=1"), "video")
         self.assertEqual(media_kind("https://x.test/clip.MOV"), "video")
         self.assertEqual(media_kind("clip.mkv"), "video")

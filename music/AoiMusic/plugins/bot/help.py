@@ -229,7 +229,7 @@ async def paginate_modules(page_n, chat_id: int, close: bool = False):
         rich_button(
             rich_esc(text),
             callback_data=cb,
-            style="primary",
+            style="success",
             emoji=emoji_key,
         )
         for text, cb, emoji_key in _cells(helpers_dict, HELPABLE, close, page_n)

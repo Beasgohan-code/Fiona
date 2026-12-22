@@ -76,7 +76,7 @@ def pick_id(em: str) -> str | None:
     return cid
 
 
-def rich_esc(text: str) -> str:
+def rich_esc(text: str, *, preserve_entities: bool = False) -> str:
     """HTML-escape text but keep the tags rich messages understand.
 
     Mentions arrive as full <a href="tg://user?id=…">…</a> fragments inside
@@ -84,16 +84,22 @@ def rich_esc(text: str) -> str:
     showed raw markup, so safe tags pass through untouched.
     """
     raw = str(text)
+
+    def escape_segment(segment):
+        if preserve_entities:
+            segment = re.sub(r"&(?!amp;|lt;|gt;|quot;)", "&amp;", segment)
+        else:
+            segment = segment.replace("&", "&amp;")
+        return segment.replace("<", "&lt;").replace(">", "&gt;")
+
     out = []
     last = 0
     for m in _TAG_KEEP_RE.finditer(raw):
-        out.append(str(raw[last:m.start()]).replace("&", "&amp;")
-                   .replace("<", "&lt;").replace(">", "&gt;"))
+        out.append(escape_segment(raw[last:m.start()]))
         tag = m.group(0)
         out.append(not_hm(tag))
         last = m.end()
-    out.append(str(raw[last:]).replace("&", "&amp;")
-               .replace("<", "&lt;").replace(">", "&gt;"))
+    out.append(escape_segment(raw[last:]))
     return "".join(out)
 
 
@@ -478,6 +484,7 @@ def _protect_custom_emojis(html: str):
 
     protected = re.sub(
         r"(<tg-emoji\b[^>]*>.*?</tg-emoji>"
+        r"|<emoji\b[^>]*>.*?</emoji>"
         r"|<img\s+src=\"tg://emoji\?id=\d+\"[^>]*/?>)",
         _keep, html, flags=re.DOTALL)
     return protected, stash
@@ -503,7 +510,6 @@ def _beautify(html: str) -> str:
     html = re.sub(r"~~(.+?)~~", r"<s>\1</s>", html, flags=re.DOTALL)
     html = re.sub(r"`([^`\n]+)`", r"<code>\1</code>", html)
     html = re.sub(r"\[([^\]\n]+)\]\((https?://[^)\s]+)\)", r'<a href="\2">\1</a>', html)
-    html = _restore_code(html, stash)
 
     def _swap(m):
         cid = pick_id(m.group(0))
@@ -514,10 +520,13 @@ def _beautify(html: str) -> str:
     # Replace emoji only in visible text, never inside HTML tags/attributes.
     # Splitting around tags also preserves any existing <img src="tg://emoji..."/>.
     parts = re.split(r"(<[^>]*>)", html)
+    # A single left-to-right pass prevents the second regex matching the
+    # fallback glyph inside a custom-emoji tag created by the first pass.
+    combined = re.compile(f"(?:{_EMOJI_RE.pattern})|(?:{_EMOJI_SINGLE_RE.pattern})")
     for i in range(0, len(parts), 2):
-        parts[i] = _EMOJI_RE.sub(_swap, parts[i])
-        parts[i] = _EMOJI_SINGLE_RE.sub(_swap, parts[i])
+        parts[i] = combined.sub(_swap, parts[i])
     html = "".join(parts)
+    html = _restore_code(html, stash)
     html = _restore_custom_emojis(html, emoji_stash)
     return _nl_fix(html)
 
@@ -1410,7 +1419,13 @@ async def send_note(chat_id: int, text: str, heading: str | None = None,
     body = ""
     if heading:
         body += rich_heading(f"{pemoji('🎵')} {rich_esc(heading)}", level=4)
-    body += rich_note(rich_esc(text).replace("\n", "<br>"))
+    safe_text = rich_esc(text, preserve_entities=True).replace("\n", "<br>")
+    # A localized notice may already supply a blockquote. Nesting one inside
+    # another is rejected by Telegram and forces an unformatted fallback.
+    if re.fullmatch(r"\s*<blockquote>.*</blockquote>\s*", safe_text, flags=re.DOTALL):
+        body += safe_text
+    else:
+        body += rich_note(safe_text)
     body += rich_button_row(
         rich_button("ᴄʟᴏsᴇ", callback_data="close", style="danger", emoji="CROSS_BADGE"),
         align="center",

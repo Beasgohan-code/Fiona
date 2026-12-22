@@ -1,0 +1,3 @@
+# Direct dependencies required for the full unit suite (including player-card tests).
+pillow==13.0.0
+pyyaml==6.0.4

@@ -6,6 +6,8 @@ Uses cbgram 3.1.9 + Motor MongoDB + Musiciconis premium emojis.
 from __future__ import annotations
 
 import re
+import unicodedata
+
 from pyrogram import filters
 from pyrogram.types import ChatPermissions, Message
 
@@ -48,6 +50,24 @@ __HELP__ = f"""
 """
 
 VALID_MODES = {"delete", "mute", "kick", "ban"}
+
+
+def _normalize_blacklist_text(value: str) -> str:
+    """Normalize compatibility forms and ignore invisible format controls."""
+    normalized = unicodedata.normalize("NFKC", str(value)).casefold()
+    return "".join(char for char in normalized if unicodedata.category(char) != "Cf")
+
+
+def _matches_blacklist(text: str, words) -> bool:
+    """Match whole Unicode words/phrases despite case or zero-width formatting."""
+    normalized_text = _normalize_blacklist_text(text)
+    for word in words:
+        normalized_word = _normalize_blacklist_text(word).strip()
+        if normalized_word and re.search(
+            rf"(?<!\w){re.escape(normalized_word)}(?!\w)", normalized_text
+        ):
+            return True
+    return False
 
 
 async def _punish_blacklist(client, message: Message, mode: str) -> None:
@@ -237,16 +257,13 @@ async def blacklist_watcher(client, message: Message):
             if not await is_user_admin(client, chat_id, uid) and not await is_approved(chat_id, uid):
                 return await _punish_blacklist(client, message, sdata.get("mode", "delete"))
 
-    # Word blacklist check
-    text = (message.text or message.caption or "").lower()
+    # Word blacklist check. NFKC/casefold also catches compatibility glyphs
+    # and format-control insertions commonly used to evade plain lowercase.
+    text = message.text or message.caption or ""
     if not text:
         return
     wdata = await get_blacklists(chat_id)
     words = wdata.get("words") or []
-    if not words:
-        return
-    for w in words:
-        if re.search(rf"(?i)(?:^|\W){re.escape(w)}(?:$|\W)", text):
-            if not await is_user_admin(client, chat_id, uid) and not await is_approved(chat_id, uid):
-                return await _punish_blacklist(client, message, wdata.get("mode", "delete"))
-            break
+    if _matches_blacklist(text, words):
+        if not await is_user_admin(client, chat_id, uid) and not await is_approved(chat_id, uid):
+            return await _punish_blacklist(client, message, wdata.get("mode", "delete"))

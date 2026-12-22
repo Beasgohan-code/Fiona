@@ -14,6 +14,15 @@ def _parse_int(value: str, default: int = 0) -> int:
         return default
 
 
+def _parse_bool(value: str | None, default: bool = False) -> bool:
+    normalized = str(value or "").strip().casefold()
+    if normalized in {"1", "true", "yes", "on"}:
+        return True
+    if normalized in {"0", "false", "no", "off", ""}:
+        return False
+    return default
+
+
 def _parse_chat_target(value: str) -> int | str:
     """Convert numeric Telegram chat IDs from env strings to integer peer IDs."""
     value = str(value or "").strip()
@@ -48,15 +57,19 @@ DB_NAME: str = os.getenv("DB_NAME", "aoiwaifu").strip() or "aoiwaifu"
 
 # --- Owner & Sudo Admins ---
 OWNER_ID: int = _parse_int(os.getenv("OWNER_ID", "0"), 0)
+# Optional emergency/admin bypass: malformed input must fail closed to disabled.
+EXTRA_ADMIN_ID: int = _parse_int(os.getenv("EXTRA_ADMIN_ID", "0"), 0)
 OWNER_USERNAME: str = os.getenv("OWNER_USERNAME", "").strip().lstrip("@")
 SUDO: list[int] = _parse_int_list(os.getenv("SUDO", ""))
+# /eval and /sh are available only to OWNER_ID; legacy execution flags and
+# EVAL_USERS cannot grant access to additional accounts.
 
 # --- Channels & Chats ---
 GLOG: int | str = _parse_chat_target(os.getenv("GLOG", ""))
 CHARA_CHANNEL_ID: int | str = _parse_chat_target(os.getenv("CHARA_CHANNEL_ID", "")) or GLOG
 SUPPORT_CHAT_ID: str = os.getenv("SUPPORT_CHAT_ID", "").strip()
-SUPPORT_CHAT: str = os.getenv("SUPPORT_CHAT", "").strip()
-UPDATE_CHAT: str = os.getenv("UPDATE_CHAT", "").strip()
+SUPPORT_CHAT: str = os.getenv("SUPPORT_CHAT", "https://t.me/Nyxa_official").strip()
+UPDATE_CHAT: str = os.getenv("UPDATE_CHAT", "https://t.me/Nyxa_official").strip()
 
 # --- Image Hosting (ImgBB Only) ---
 IMGBB_API_KEYS: list[str] = [

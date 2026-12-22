@@ -1,10 +1,18 @@
 import asyncio
 import importlib
 import inspect
+import sys
+from pathlib import Path
+
+_REPOSITORY_ROOT = str(Path(__file__).resolve().parents[2])
+if _REPOSITORY_ROOT not in sys.path:
+    sys.path.insert(0, _REPOSITORY_ROOT)
+
 from pyrogram import idle
 from aoiwaifu import *
 from aoiwaifu.modules import ALL_MODULES
 from aoiwaifu.admin import ALL_ADMIN_MODULES
+from aoiwaifu.unit.plugin_manager import plugin_manager
 
 # Reuse the single main event loop across Motor, PTB, and cbgram/Pyrogram.
 loop = mongo_loop
@@ -42,18 +50,22 @@ async def _async_main() -> None:
         await application.post_init(application)
     await application.start()
 
-    start_res = AOI.start()
-    if inspect.isawaitable(start_res):
-        await start_res
-
-    LOGGER("Nyxa").info("🌸 Nyxa bot started successfully — anime character catcher is online.")
-    await asyncio.to_thread(send_start_message)
-
     try:
+        loaded_plugins = await plugin_manager.initialize(AOI)
+        LOGGER("Nyxa").info("Loaded %d enabled feature plugins.", loaded_plugins)
+
+        start_res = AOI.start()
+        if inspect.isawaitable(start_res):
+            await start_res
+
+        LOGGER("Nyxa").info("🌸 Nyxa bot started successfully — anime character catcher is online.")
+        await asyncio.to_thread(send_start_message)
+
         idle_res = idle()
         if inspect.isawaitable(idle_res):
             await idle_res
     finally:
+        await plugin_manager.unload_all()
         if getattr(AOI, "is_connected", False):
             stop_res = AOI.stop()
             if inspect.isawaitable(stop_res):

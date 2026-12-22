@@ -130,7 +130,7 @@ async def _download_song_thumb(url: Optional[str], videoid: str) -> Optional[Pat
     if videoid and str(videoid) not in ("telegram", "soundcloud", "None") and "index_" not in str(videoid):
         candidates.append(f"https://i.ytimg.com/vi/{videoid}/hqdefault.jpg")
 
-    dest = _CACHE_DIR / f"st_{hashlib.md5((str(videoid) + str(url)).encode()).hexdigest()[:10]}.jpg"
+    dest = _CACHE_DIR / f"st_{hashlib.sha256((str(videoid) + str(url)).encode()).hexdigest()[:10]}.jpg"
     if dest.exists() and dest.stat().st_size > 1024:
         return dest
 
@@ -265,7 +265,8 @@ async def _render_with_chromium_cli(html_content: str, output_path: str) -> bool
             f"--screenshot={abs_out}",
             f"file://{os.path.abspath(tmp_html)}",
         ]
-        env = {**os.environ, "HOME": "/tmp", "TMPDIR": "/tmp"}
+        # Chromium's profile directory is private (0700) and also owns its temp files.
+        env = {**os.environ, "HOME": tmp_profile, "TMPDIR": tmp_profile}
         proc = await asyncio.create_subprocess_exec(
             *cmd,
             stdout=asyncio.subprocess.DEVNULL,
@@ -275,10 +276,16 @@ async def _render_with_chromium_cli(html_content: str, output_path: str) -> bool
         try:
             _, stderr = await asyncio.wait_for(proc.communicate(), timeout=15)
         except asyncio.TimeoutError:
-            proc.kill()
-            await proc.wait()
+            if proc.returncode is None:
+                proc.kill()
+            await proc.communicate()
             LOGGER.warning("Headless Chromium CLI timed out.")
             return False
+        except asyncio.CancelledError:
+            if proc.returncode is None:
+                proc.kill()
+            await proc.communicate()
+            raise
 
         if os.path.isfile(abs_out) and os.path.getsize(abs_out) > 65536:
             with Image.open(abs_out) as im:
@@ -592,7 +599,7 @@ async def build_now_playing_card(
     song_path = await _download_song_thumb(song_thumb, str(videoid or ""))
     bot_path = bot_avatar_override  # retained for callers of the legacy signature
 
-    sig = hashlib.md5(
+    sig = hashlib.sha256(
         f"{videoid}|{clean_title}|{clean_artist}|{clean_dur}|{clean_req}|{clean_el}".encode()
     ).hexdigest()[:12]
     out_png = _CACHE_DIR / f"np_{sig}.png"

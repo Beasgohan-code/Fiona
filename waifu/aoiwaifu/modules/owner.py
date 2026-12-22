@@ -5,7 +5,7 @@
 - **Landing page** — live Mongo-backed stats (collectors, groups, catalog,
   premium members, maintenance state, backup status, uptime).
 - **Docs pages** — every admin workflow, grouped: characters, economy,
-  premium, spawning, safety, music & voice (sudo), system.
+  premium, spawning, safety, music & voice, staff/sudo, and system.
 - **Quick actions** — premium grant/revoke/check as button flows (no command
   syntax needed), maintenance / logger toggles, on-demand backup and a
   full process restart — every risky action goes through a two-tap confirm
@@ -40,33 +40,48 @@ from aoiwaifu import (
     user_collection,
     group_user_totals_collection,
     premium_users_collection,
+    sudo_users,
 )
 from aoiwaifu.unit.aoi_lang import get_effective_lang, tr
+from aoiwaifu.unit.admin_audit import AUDIT_EVENTS as _AUDIT, record_admin_action
+from aoiwaifu.unit.aoi_sudo import ALL_POWERS
 from aoiwaifu.unit.rich_ui import (
     edit_panel,
-    premium_button,
+    premium_button as _native_button,
     premium_text,
     reply_panel,
     rich_card,
     rich_table,
 )
 from aoiwaifu.unit import premium_tiers, store_db
+from fiona_shared.plain_commands import is_plain_command, plain_command_control
 
 logger = logging.getLogger(__name__)
+
+# Keep small caps confined to owner-panel button labels; body text remains readable.
+_SMALL_CAPS = str.maketrans(
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",
+    "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀꜱᴛᴜᴠᴡxʏᴢ" * 2,
+)
+
+
+def _owner_button(text, **kwargs):
+    return _native_button(str(text).translate(_SMALL_CAPS), **kwargs)
+
+
+premium_button = _owner_button
+
 
 _PANEL_STARTED = time.time()
 
 # ---------------------------------------------------------------------------
-# In-memory state: audit ring buffer + pending quick-flow sessions
+# In-memory state: shared audit ring buffer + pending quick-flow sessions
 # ---------------------------------------------------------------------------
-_AUDIT: list[str] = []
 _QUICK_STATE: dict[int, dict] = {}
 
 
 def _audit(line: str) -> None:
-    stamp = datetime.now().strftime("%H:%M:%S")
-    _AUDIT.append(f"{stamp} · {line}")
-    del _AUDIT[:-12]
+    record_admin_action(line)
 
 
 def _esc(value) -> str:
@@ -93,7 +108,7 @@ async def _live_stats() -> list[tuple[str, str]]:
         except Exception:
             return default
 
-    user_count, group_count, catalog_count, premium_count, maintenance, logger_state, backup_last = await asyncio.gather(
+    user_count, group_count, catalog_count, premium_count, sudo_count, maintenance, logger_state, backup_last = await asyncio.gather(
         _probe(user_collection.count_documents({})),
         _probe(group_user_totals_collection.distinct("group_id"), lambda d: f"{len(d or []):,}"),
         _probe(catalog_collection.count_documents({})),
@@ -102,6 +117,7 @@ async def _live_stats() -> list[tuple[str, str]]:
                 {"expires_at": {"$gt": datetime.utcnow(), "$type": "date"}}
             )
         ),
+        _probe(sudo_users.count_documents({})),
         _probe(_maintenance_state(), lambda v: v or "<code>unknown</code>", "<code>unknown</code>"),
         _probe(_logger_state(), lambda v: v or "<code>unknown</code>", "<code>unknown</code>"),
         _probe(
@@ -115,23 +131,25 @@ async def _live_stats() -> list[tuple[str, str]]:
         ("🌐 Active groups", f"<code>{group_count}</code>"),
         ("🎴 Catalog characters", f"<code>{catalog_count}</code>"),
         ("👑 Active premium", f"<code>{premium_count}</code>"),
+        ("🛡️ Stored sudo roles", f"<code>{sudo_count}</code>"),
         ("🛠 Maintenance", maintenance),
         ("📝 Logger", logger_state),
         ("💾 Last backup", backup_last),
         ("⏱ Panel uptime", f"<code>{_uptime()}</code>"),
     ]
+    from fiona_shared.music_control import music_control
+    rows.append(("🎵 Music", "<code>On</code>" if music_control.enabled else "<code>Off</code>"))
     return rows
 
 
 async def _maintenance_state() -> str | None:
     try:
-        from AoiMusic.utils.database import is_maintenance
+        from AoiMusic.utils.database import get_maintenance_state
 
-        # NB: the music DB helper is counter-intuitive — is_maintenance() is
-        # True when no on_off doc exists (everyone allowed). Doc present =
-        # maintenance ON (sudo-only).
-        under_maintenance = not await is_maintenance()
-        return "<b>ON</b> 🔴 (sudo only)" if under_maintenance else "<b>OFF</b> 🟢"
+        maintenance_active = await get_maintenance_state()
+        if maintenance_active is None:
+            return "<code>unknown</code>"
+        return "<b>ON</b> 🔴 (sudo only)" if maintenance_active else "<b>OFF</b> 🟢"
     except Exception:
         return None
 
@@ -235,7 +253,8 @@ async def _runtime_rows() -> list[tuple[str, str]]:
 
         proc = psutil.Process()
         rows.append(("🧠 Memory (RSS)", f"<code>{proc.memory_info().rss / 1_048_576:.0f} MB</code>"))
-        rows.append(("⚙️ CPU", f"<code>{proc.cpu_percent(interval=0.2):.1f}%</code>"))
+        cpu = await asyncio.wait_for(asyncio.to_thread(proc.cpu_percent, interval=0.2), timeout=2)
+        rows.append(("⚙️ CPU", f"<code>{cpu:.1f}%</code>"))
         rows.append(("🧵 Threads", f"<code>{proc.num_threads()}</code>"))
     except Exception:
         rows.append(("🧠 Memory (RSS)", "<code>—</code>"))
@@ -250,7 +269,7 @@ async def _runtime_rows() -> list[tuple[str, str]]:
     rows.append(("🖥 Service", f"<code>{_esc(os.getenv('SERVICE_NAME', 'n/a'))}</code>"))
     try:
         ping_start = time.perf_counter()
-        await user_collection.database.list_collection_names()
+        await asyncio.wait_for(user_collection.database.list_collection_names(), timeout=5)
         ping_ms = (time.perf_counter() - ping_start) * 1000
         rows.append(("📡 Mongo ping", f"<code>{ping_ms:.0f} ms</code>"))
     except Exception:
@@ -300,7 +319,7 @@ _PAGES = {
         "Character administration",
         "<b>➕ Catalog write</b>\n"
         "<code>/add &lt;name&gt; &lt;anime&gt; &lt;rarity&gt; &lt;image_url&gt;</code> — add a catalog entry\n"
-        "<code>/gupload</code> <i>(aliases</i> <code>/u</code>, <code>/upload</code><i>)</i> — upload through ImgBB or Catbox\n"
+        "<code>/gupload</code> <i>(aliases</i> <code>/u</code>, <code>/upload</code><i>)</i> — reply to media for the guided name/anime/rarity review and host picker; supports ImgBB, Catbox, and Endtrz\n"
         "<code>/update &lt;id&gt; &lt;field&gt; &lt;value&gt;</code> — rename, re-anime, re-rarity or replace the image\n\n"
         "<b>🔎 Lookup</b>\n"
         "<code>/find &lt;query&gt;</code> — search the catalog from chat\n"
@@ -308,7 +327,7 @@ _PAGES = {
         "<b>🗑 Removal</b>\n"
         "<code>/deletechar &lt;id&gt;</code> <i>(alias</i> <code>/gdelete</code><i>)</i> — delete the entry and its collection copies\n"
         "<code>/rdelete &lt;id&gt;</code> — remove every copy from all harems\n"
-        "<code>/maxupdate</code> — bulk-update catalog metadata\n\n"
+        "<code>/maxupdate</code> — preview and confirm bulk catalog metadata changes\n\n"
         "<i>Tip: reply to a user with <code>/give &lt;character_id&gt;</code> to grant them a character.</i>",
         "🪄",
     ),
@@ -383,11 +402,15 @@ _PAGES = {
     ),
     "music": (
         "Music & voice (sudo)",
+        "<b>🎵 Music control</b>\n"
+        "Open the music control wizard below to start or stop music without stopping the bot.\n\n"
         "<b>🛠 Global switches</b>\n"
         "<code>/maintenance enable|disable</code> — sudo-only mode (button toggle on ⚡ Danger Zone)\n"
         "<code>/logger enable|disable</code> — playback/action log channel toggle\n\n"
         "<b>🔨 Moderation</b>\n"
-        "<code>/gban &lt;user_id&gt; [reason]</code> · <code>/ungban &lt;user_id&gt;</code> — global ban · <code>/gbannedusers</code>\n"
+        "<code>/gban &lt;user_id&gt;</code> · <code>/ungban &lt;user_id&gt;</code> — global ban · <code>/gbanned</code>\n"
+        "<code>/gmute</code> · <code>/ungmute</code> · <code>/gmuted</code> — global message deletion (sudo)\n"
+        "<code>/ungmuteall</code> — owner-only, requires confirmation\n"
         "<code>/blacklistchat &lt;chat_id&gt;</code> · <code>/whitelistchat</code> · <code>/blacklistedchat</code> — group-level block\n"
         "<code>/videomode</code> · <code>/set_video_limit &lt;minutes&gt;</code> — force video mode · cap video length\n"
         "<code>/authorize [chat_id]</code> · <code>/unauthorize</code> · <code>/authorized</code> — chat authorization list\n\n"
@@ -400,6 +423,17 @@ _PAGES = {
         "<code>/getlog [n]</code> — last n lines of the log\n"
         "<code>/restart</code> — notify voice chats, wipe caches, re-exec (see ⚡ Danger Zone)",
         "🎵",
+    ),
+    "staff": (
+        "Staff & sudo access",
+        "<b>🛡️ Collector staff</b>\n"
+        "<code>/saddsudo &lt;user_id&gt;</code> or reply — starts a confirmation before granting all collector powers and mirroring Music sudo\n"
+        "<code>/seditsudo &lt;user_id&gt;</code> or reply — open the per-power editor; toggles are limited to this bot's known powers\n"
+        "<code>/sremovesudo &lt;user_id&gt;</code> or reply — confirm before revoking both staff records\n"
+        "<code>/waifusudolist [page]</code> — owner-only, paginated roster with edit shortcuts\n\n"
+        "<b>⚠️ Grant is full access</b> — new staff receive add, update, delete, approval and VIP powers; the same identity is mirrored to the music sudo list. Existing collector powers are preserved when a grant is re-confirmed.\n\n"
+        "<i>Permission changes are actor-bound, expire after ten minutes, and are written to the shared audit log. Fine-grained collector toggles do not change Music sudo membership.</i>",
+        "🛡️",
     ),
     "system": (
         "System & backups",
@@ -475,6 +509,13 @@ def _system_markup() -> InlineKeyboardMarkup:
     ])
 
 
+def _staff_markup() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [premium_button("👥 View live roster", emoji="USERS_GROUP", style="PRIMARY", callback_data="ownerstaff:roster")],
+        _back_row(),
+    ])
+
+
 def _back_markup(page: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([[
         premium_button("← Back", emoji="BACK_ARROW", style="PRIMARY", callback_data=f"ownerpanel:{page}"),
@@ -498,6 +539,10 @@ def _home_markup() -> InlineKeyboardMarkup:
         [
             premium_button("System & backups", emoji="CPU_SERVER", style="PRIMARY", callback_data="ownerpanel:system"),
             premium_button("⚡ Danger zone", emoji="POWER", style="DANGER", callback_data="ownerpanel:danger"),
+        ],
+        [
+            premium_button("Staff & sudo", emoji="USERS_GROUP", style="PRIMARY", callback_data="ownerpanel:staff"),
+            premium_button("Command prefixes", emoji="SETTINGS", style="PRIMARY", callback_data="ownerprefix:open"),
         ],
         [
             premium_button("🧾 Audit log", emoji="DOCUMENT_RULES", style="PRIMARY", callback_data="ownerpanel:audit"),
@@ -555,7 +600,7 @@ async def owner_overview(client: Client, message: Message):
     )
 
 
-@app.on_callback_query(filters.regex(r"^ownerpanel:(home|characters|economy|premium|spawning|safety|music|system|danger|audit)$"))
+@app.on_callback_query(filters.regex(r"^ownerpanel:(home|characters|economy|premium|spawning|safety|music|staff|system|danger|audit)$"))
 async def owner_panel_page(client: Client, callback_query: CallbackQuery):
     """Navigate owner-panel sections without exposing admin notes to other users."""
     if not callback_query.from_user or not OWNER_ID or callback_query.from_user.id != OWNER_ID:
@@ -581,13 +626,130 @@ async def owner_panel_page(client: Client, callback_query: CallbackQuery):
     elif page == "system":
         text = _page_text("system")
         markup = _system_markup()
+    elif page == "music":
+        text = _page_text("music")
+        markup = InlineKeyboardMarkup([
+            [premium_button("Music control", emoji="MUSIC_ON", style="SUCCESS", callback_data="ownermusic:open")],
+            _back_row(),
+        ])
+    elif page == "staff":
+        text = _page_text("staff")
+        markup = _staff_markup()
     elif page == "audit":
-        text = rich_card("Audit log", _audit_block() + "\n\n<i>Newest last · resets on restart. Grant, revoke, adjust and danger actions are recorded.</i>", "🧾")
+        text = rich_card("Audit log", _audit_block() + "\n\n<i>Newest last · resets on restart. Owner, staff-power, sudo grant/revoke, economy, premium and danger actions are recorded.</i>", "🧾")
         markup = _page_markup()
     else:
         text = _page_text(page)
         markup = _page_markup()
 
+    await _edit(callback_query, text, markup)
+
+
+def _prefix_control_text(notice=""):
+    status = "🟢 On" if plain_command_control.enabled else "⚪ Off"
+    body = (
+        f"<b>Prefix-free commands:</b> {status}\n\n"
+        "When on, words like <code>play song</code> or <code>start</code> work in groups and private chats. "
+        "Ordinary messages starting with command names may trigger actions.\n\n"
+        "When off, use a prefix such as <code>/play song</code>. Your choice is saved across restarts."
+    )
+    if notice:
+        body += "\n\n" + notice
+    return rich_card("Command prefixes", body, "⌨️")
+
+
+def _prefix_control_markup():
+    return InlineKeyboardMarkup([
+        [premium_button("✓ On" if plain_command_control.enabled else "Turn on", emoji="CHECK_CIRCLE", style="SUCCESS", callback_data="ownerprefix:on"),
+         premium_button("Turn off" if plain_command_control.enabled else "✓ Off", emoji="CROSS_BADGE", style="DANGER", callback_data="ownerprefix:off")],
+        [premium_button("Refresh", emoji="REFRESH", style="PRIMARY", callback_data="ownerprefix:refresh"),
+         premium_button("Owner tools", emoji="BACK_ARROW", style="PRIMARY", callback_data="ownerpanel:home")],
+    ])
+
+
+@app.on_message(filters.command("prefixcontrol") & filters.private)
+async def prefix_control_command(client: Client, message: Message):
+    if not message.from_user or not OWNER_ID or message.from_user.id != OWNER_ID:
+        return
+    args = (getattr(message, "command", None) or [])[1:]
+    action = args[0].casefold() if len(args) == 1 else "status" if not args else "invalid"
+    if action not in {"on", "off", "status"}:
+        return await reply_panel(message, rich_card("Command prefixes", "Use /prefixcontrol, /prefixcontrol on, or /prefixcontrol off.", "⌨️"))
+    notice = ""
+    if action in {"on", "off"}:
+        try:
+            await plain_command_control.set_enabled(action == "on")
+            notice = "✅ Setting saved."
+        except Exception:
+            logger.exception("Could not save prefix-free command setting")
+            notice = "⚠️ Couldn't save the setting. Check the database and try again."
+    await reply_panel(message, _prefix_control_text(notice), reply_markup=_prefix_control_markup())
+
+
+@app.on_callback_query(filters.regex(r"^ownerprefix:(open|on|off|refresh)$"))
+async def prefix_control_callback(client: Client, callback_query: CallbackQuery):
+    if not callback_query.from_user or not OWNER_ID or callback_query.from_user.id != OWNER_ID:
+        return await callback_query.answer("This owner panel is private.", show_alert=True)
+    action = callback_query.data.split(":", 1)[1]
+    notice = ""
+    if action in {"on", "off"}:
+        try:
+            await plain_command_control.set_enabled(action == "on")
+            notice = "✅ Setting saved."
+        except Exception:
+            logger.exception("Could not save prefix-free command setting")
+            return await callback_query.answer("Couldn't save the setting. Check the database and try again.", show_alert=True)
+    try:
+        edited = await edit_panel(callback_query.message, _prefix_control_text(notice), reply_markup=_prefix_control_markup())
+    except Exception:
+        logger.exception("Could not update prefix-control panel")
+        edited = False
+    if not edited:
+        text = "Setting saved. Open /prefixcontrol for the current status." if notice else "Open /prefixcontrol for the current status."
+        return await callback_query.answer(text, show_alert=True)
+    await callback_query.answer("Setting saved." if notice else None)
+
+
+@app.on_callback_query(filters.regex(r"^ownermusic:open$"))
+async def owner_music_open(client: Client, callback_query: CallbackQuery):
+    if not callback_query.from_user or not OWNER_ID or callback_query.from_user.id != OWNER_ID:
+        return await callback_query.answer("This owner panel is private.", show_alert=True)
+    await callback_query.answer("Opening music controls…")
+    from aoiwaifu.modules.music_control import _show_panel
+    await _show_panel(callback_query.message)
+
+
+@app.on_callback_query(filters.regex(r"^ownerstaff:roster$"))
+async def owner_staff_roster(client: Client, callback_query: CallbackQuery):
+    """Show a bounded live roster; write actions remain in the confirmed commands."""
+    if not callback_query.from_user or not OWNER_ID or callback_query.from_user.id != OWNER_ID:
+        await callback_query.answer("This owner panel is private.", show_alert=True)
+        return
+    await callback_query.answer("Loading staff roster…")
+    try:
+        users = await sudo_users.find().to_list(length=None)
+        users.sort(key=lambda user: str(user.get("_id", "")))
+        lines = []
+        for user in users[:15]:
+            user_id = user.get("_id")
+            powers = user.get("powers") or {}
+            enabled = [power for power in ALL_POWERS if powers.get(power)]
+            label = ", ".join(_esc(power) for power in enabled) or "no powers enabled"
+            lines.append(f"• <code>{_esc(user_id)}</code> — {label}")
+        if not users:
+            body = "<i>No stored collector sudo roles.</i>"
+        else:
+            body = "\n".join(lines)
+            if len(users) > 15:
+                body += f"\n\n<i>Showing 15 of {len(users):,}. Use /waifusudolist [page] for the paginated roster.</i>"
+        text = rich_card("Live staff roster", f"<b>Stored roles:</b> <code>{len(users):,}</code>\n\n{body}", "🛡️")
+    except Exception as exc:
+        logger.warning("owner staff roster unavailable: %s", exc)
+        text = rich_card("Staff roster unavailable", "Could not load the sudo collection. Try again shortly.", "⚠️")
+    markup = InlineKeyboardMarkup([
+        [premium_button("🔄 Refresh roster", emoji="REFRESH", style="PRIMARY", callback_data="ownerstaff:roster")],
+        [premium_button("← Staff & sudo", emoji="BACK_ARROW", style="PRIMARY", callback_data="ownerpanel:staff")],
+    ])
     await _edit(callback_query, text, markup)
 
 
@@ -663,10 +825,9 @@ async def owner_risk_cancel(client: Client, callback_query: CallbackQuery):
 
 
 async def _toggle_maintenance() -> str:
-    from AoiMusic.utils.database import is_maintenance, maintenance_off, maintenance_on
+    from AoiMusic.utils.database import is_maintenance_active, maintenance_off, maintenance_on
 
-    under_maintenance = not await is_maintenance()
-    if under_maintenance:
+    if await is_maintenance_active():
         await maintenance_off()
         return "Maintenance turned OFF 🟢 (everyone can use the bot)"
     await maintenance_on()
@@ -701,10 +862,22 @@ async def _restart_now() -> str:
         except Exception:
             pass
     name = str(os.getenv("SERVICE_NAME", "") or "").strip()
-    if name and shutil.which("systemctl"):
-        os.system(f"sudo -n systemctl restart {name}")
-        return "systemd restart issued"
-    os.execvpe(sys.executable, [sys.executable] + sys.argv, os.environ)
+    systemctl = shutil.which("systemctl")
+    sudo = shutil.which("sudo")
+    if name and systemctl and sudo:
+        await asyncio.create_subprocess_exec(
+            sudo,
+            "-n",
+            systemctl,
+            "restart",
+            name,
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        return "systemd restart requested"
+    os.execvpe(sys.executable, [sys.executable, *sys.argv], os.environ.copy())
     return "re-exec issued"  # unreachable after execvpe
 
 
@@ -1053,7 +1226,7 @@ def _looks_like_command(raw: str) -> bool:
     if lowered.startswith(_COMMAND_LIKE):
         return True
     first = lowered.split(maxsplit=1)[0]
-    return first == "nyxa"
+    return first == "nyxa" or is_plain_command(lowered)
 
 
 @app.on_message(filters.private & filters.text & ~filters.command(["owner", "panel", "buypremium", "pinfo"]))

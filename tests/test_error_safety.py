@@ -8,6 +8,7 @@ traceback and best-effort delivers one apology line to the chat the update
 came from.
 """
 
+import asyncio
 import unittest
 from types import SimpleNamespace
 from unittest import mock
@@ -20,7 +21,7 @@ try:
 except Exception:  # unit-test job installs nothing — skip extraction pins there
     HAVE_PYROGRAM = False
 
-import merged
+from fiona_shared import runtime as merged
 
 
 @unittest.skipUnless(HAVE_PYROGRAM, "pyrogram not installed in this environment")
@@ -96,6 +97,40 @@ class GlobalErrorSafetyTest(unittest.IsolatedAsyncioTestCase):
         with mock.patch.object(merged, "_chat_id_from_raw_update", return_value=42):
             await callback(client, ValueError("boom"), None, update, {}, {})
         self.assertEqual(client.sent, [(42, merged._ERROR_SAFETY_REPLY)])
+
+    async def test_error_apologies_are_throttled_per_chat_but_logs_remain(self):
+        callback = self._register()
+        client = _FakeClient()
+        with mock.patch.object(merged, "_chat_id_from_raw_update", side_effect=[1, 1, 2, 1]), \
+                mock.patch.object(merged, "_error_clock", side_effect=[100, 101, 102, 111]), \
+                self.assertLogs("Nyxa.ErrorSafety", level="ERROR") as logs:
+            for _ in range(4):
+                await callback(client, ValueError("boom"), None, object(), {}, {})
+        self.assertEqual([chat for chat, _ in client.sent], [1, 2, 1])
+        self.assertEqual(len(logs.records), 4)
+
+    async def test_failed_delivery_does_not_block_retry(self):
+        callback = self._register()
+        client = _FakeClient(fail=True)
+        with mock.patch.object(merged, "_chat_id_from_raw_update", return_value=1):
+            await callback(client, ValueError("boom"), None, object(), {}, {})
+            client.fail = False
+            await callback(client, ValueError("boom"), None, object(), {}, {})
+        self.assertEqual(len(client.sent), 1)
+
+    async def test_stalled_error_reply_times_out_and_allows_retry(self):
+        callback = self._register()
+        client = _FakeClient()
+
+        async def stalled(*args):
+            await asyncio.Event().wait()
+
+        with mock.patch.object(merged, "_chat_id_from_raw_update", return_value=1), \
+                mock.patch.object(merged, "_ERROR_REPLY_TIMEOUT", 0.01):
+            with mock.patch.object(client, "send_message", side_effect=stalled):
+                await callback(client, ValueError("boom"), None, object(), {}, {})
+            await callback(client, ValueError("boom"), None, object(), {}, {})
+        self.assertEqual(len(client.sent), 1)
 
     async def test_undeliverable_apology_never_raises(self):
         callback = self._register()

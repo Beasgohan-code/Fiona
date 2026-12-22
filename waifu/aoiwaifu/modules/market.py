@@ -17,6 +17,7 @@ from pyrogram.types import InlineKeyboardMarkup
 from datetime import datetime, timedelta
 import html
 import random
+from functools import wraps
 
 from aoiwaifu import app as Client
 from aoiwaifu import OWNER_ID, user_collection
@@ -41,6 +42,7 @@ from aoiwaifu.unit.aoi_lang import get_effective_lang, get_user_lang, tr_panel
 from aoiwaifu.admin.blocklist import is_user_blocklisted
 from aoiwaifu.unit import store_logic, store_db
 from aoiwaifu.unit import premium_tiers
+from aoiwaifu.unit.premium_live import PremiumPanelTracker
 from aoiwaifu.unit.owner_alert import notify_owner_alert
 
 logger = logging.getLogger(__name__)
@@ -144,15 +146,14 @@ async def _owned_map(user_id: int, inventory: list) -> dict:
     return {item_id: store_logic.owned_uses(inventory, item_id) for item_id in store_logic.ITEM_ORDER}
 
 
-async def _market_caption(user_id: int) -> str:
+async def _market_caption(user_id: int, premium_state=None) -> str:
     doc = await user_collection.find_one(
         {"id": int(user_id)},
         {"balance": 1},
     ) or {}
     inventory = await store_db.get_inventory(user_id)
     owned = await _owned_map(user_id, inventory)
-    premium_until = await store_db.get_premium_until(user_id)
-    premium_tier = await store_db.get_premium_tier(user_id)
+    premium_until, premium_tier = premium_state if premium_state is not None else await _premium_state(user_id)
     caption = rich_card(
         "Nyxa Market",
         _market_text(int(doc.get("balance", 0) or 0), owned, premium_until, premium_tier),
@@ -161,12 +162,32 @@ async def _market_caption(user_id: int) -> str:
     return caption
 
 
+async def _premium_state(user_id):
+    until, tier = await store_db.get_premium(user_id)
+    if not until or until <= datetime.utcnow():
+        return None, None
+    return until, tier
+
+
+async def _refresh_premium_panel(entry, state):
+    if entry["mode"] == "market":
+        caption = await _market_caption(entry["user_id"], state)
+        keyboard = _market_keyboard()
+    else:
+        caption, keyboard = await _inventory_panel(entry["user_id"], state)
+    return await edit_panel(entry["message"], tr_panel(caption, entry["lang"]), reply_markup=keyboard)
+
+
+_premium_panels = PremiumPanelTracker(_premium_state, _refresh_premium_panel)
+
+
 @Client.on_message(filters.command("market"))
 async def market_command(client, message):
     lang = await get_effective_lang(message)
-    caption = tr_panel(await _market_caption(message.from_user.id), lang)
+    state = await _premium_state(message.from_user.id)
+    caption = tr_panel(await _market_caption(message.from_user.id, state), lang)
     if MARKET_IMAGE_URL:
-        await reply_photo_panel(
+        sent = await reply_photo_panel(
             message,
             photo=MARKET_IMAGE_URL,
             caption=premium_text(caption),
@@ -174,15 +195,42 @@ async def market_command(client, message):
             reply_markup=_market_keyboard(),
         )
     else:
-        await reply_panel(
+        sent = await reply_panel(
             message,
             caption,
             parse_mode=enums.ParseMode.HTML,
             reply_markup=_market_keyboard(),
         )
+    _premium_panels.register(sent, message.from_user.id, "market", lang, state)
+
+
+def _guard_premium_panel(handler):
+    """Keep an owner's live panel private and serialize button/auto edits."""
+    @wraps(handler)
+    async def guarded(client, query):
+        message = getattr(query, "message", None)
+        key = (getattr(getattr(message, "chat", None), "id", None), getattr(message, "id", None))
+        entry = _premium_panels.panels.get(key)
+        if entry is None:
+            return await handler(client, query)
+        if getattr(getattr(query, "from_user", None), "id", None) != entry["user_id"]:
+            return await query.answer("This is someone else's panel. Open /market or /inv for your own.", show_alert=True)
+        async with entry["lock"]:
+            return await handler(client, query)
+    return guarded
+
+
+def _remember_panel(query, mode, state):
+    message = query.message
+    key = (message.chat.id, message.id)
+    entry = _premium_panels.panels.get(key)
+    if entry is not None:
+        entry["mode"] = mode
+        entry["state"] = state
 
 
 @Client.on_callback_query(filters.regex(r"^mkt:buy:([a-z]+)$"))
+@_guard_premium_panel
 async def market_buy_callback(client, callback_query):
     item_id = callback_query.matches[0].group(1)
     if item_id not in store_logic.ITEMS:
@@ -206,33 +254,41 @@ async def market_buy_callback(client, callback_query):
     extra = " (Premium — free!)" if premium else f" (-{cost:,} coins)"
     await callback_query.answer(f"✅ Bought {item['name']}{extra}", show_alert=False)
     lang = await get_effective_lang(callback_query)
-    await edit_panel(
+    state = await _premium_state(user_id)
+    if await edit_panel(
         callback_query.message,
-        tr_panel(await _market_caption(user_id), lang),
+        tr_panel(await _market_caption(user_id, state), lang),
         reply_markup=_market_keyboard(),
-    )
+    ):
+        _remember_panel(callback_query, "market", state)
 
 
 @Client.on_callback_query(filters.regex(r"^mkt:back$"))
+@_guard_premium_panel
 async def market_back_callback(client, callback_query):
     lang = await get_effective_lang(callback_query)
-    await edit_panel(
+    state = await _premium_state(callback_query.from_user.id)
+    if await edit_panel(
         callback_query.message,
-        tr_panel(await _market_caption(callback_query.from_user.id), lang),
+        tr_panel(await _market_caption(callback_query.from_user.id, state), lang),
         reply_markup=_market_keyboard(),
-    )
+    ):
+        _remember_panel(callback_query, "market", state)
     await callback_query.answer()
 
 
 @Client.on_callback_query(filters.regex(r"^mkt:inv$"))
+@_guard_premium_panel
 async def market_inv_callback(client, callback_query):
     lang = await get_effective_lang(callback_query)
-    caption, keyboard = await _inventory_panel(callback_query.from_user.id)
-    await edit_panel(
+    state = await _premium_state(callback_query.from_user.id)
+    caption, keyboard = await _inventory_panel(callback_query.from_user.id, state)
+    if await edit_panel(
         callback_query.message,
         tr_panel(caption, lang),
         reply_markup=keyboard,
-    )
+    ):
+        _remember_panel(callback_query, "inventory", state)
     await callback_query.answer()
 
 
@@ -240,7 +296,7 @@ async def market_inv_callback(client, callback_query):
 # /inv — inventory & premium status
 # ==========================================================================
 
-async def _inventory_panel(user_id: int):
+async def _inventory_panel(user_id: int, premium_state=None):
     doc = await user_collection.find_one({"id": int(user_id)}, {"characters": 1, "balance": 1}) or {}
     harem = doc.get("characters") or []
     try:
@@ -248,8 +304,7 @@ async def _inventory_panel(user_id: int):
     except Exception:
         unique = len(harem)
     inventory = await store_db.get_inventory(user_id)
-    premium_until = await store_db.get_premium_until(user_id)
-    premium_tier = await store_db.get_premium_tier(user_id)
+    premium_until, premium_tier = premium_state if premium_state is not None else await _premium_state(user_id)
     lines = []
     if premium_until and premium_until > datetime.utcnow():
         left = store_logic.format_duration(premium_until - datetime.utcnow())
@@ -286,13 +341,15 @@ async def _inventory_panel(user_id: int):
 @Client.on_message(filters.command(["inv", "inventory"]))
 async def inventory_command(client, message):
     lang = await get_effective_lang(message)
-    caption, keyboard = await _inventory_panel(message.from_user.id)
-    await reply_panel(
+    state = await _premium_state(message.from_user.id)
+    caption, keyboard = await _inventory_panel(message.from_user.id, state)
+    sent = await reply_panel(
         message,
         tr_panel(caption, lang),
         parse_mode=enums.ParseMode.HTML,
         reply_markup=keyboard,
     )
+    _premium_panels.register(sent, message.from_user.id, "inventory", lang, state)
 
 
 # ==========================================================================

@@ -114,10 +114,12 @@ class GuardBehaviorTests(unittest.TestCase):
         self.assertEqual(group, -200)
         self.assertIsInstance(handler, _MessageHandler)
 
-    def test_no_prefix_list_matches_crashes_nothing(self):
-        # Plain words (no command prefix) must flow through untouched,
-        # even with no sender attached.
-        for text in ("claim", "n y xa play", "hello - world"):
+    def test_bare_registered_commands_are_guarded_but_other_text_passes(self):
+        from fiona_shared.plain_commands import register_commands
+        register_commands(["claim"])
+        with self.assertRaises(_StopPropagation):
+            _run(_MODULE._sender_less_command_guard(object(), _msg(text="claim name", sender=False)))
+        for text in ("n y xa play", "hello - world"):
             with self.subTest(text=text):
                 with self.assertRaises(_ContinuePropagation):
                     _run(_MODULE._sender_less_command_guard(object(), _msg(text=text, sender=False)))
@@ -150,7 +152,7 @@ class NoReceiptNoisePinTest(unittest.TestCase):
     def test_private_receipt_log_removed(self):
         # Per-DM receipt lines were debug-era noise; the guard must stay silent
         # for ordinary DMs and only speak for dropped sender-less commands.
-        src = open(GUARD_SRC, encoding="utf-8").read()
+        src = GUARD_SRC.read_text(encoding="utf-8")
         self.assertNotIn("update: private message from user=", src)
 
     def test_ordinary_dm_still_passes_through(self):

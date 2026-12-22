@@ -1,14 +1,17 @@
 
 
+import asyncio
 import html
 import os
-import re
+import signal
 import sys
-import asyncio
+import tempfile
 import traceback
 from inspect import getfullargspec
 from io import StringIO
 from time import time
+
+from fiona_shared.eval_capture import capture_eval_output
 
 from pyrogram import filters
 from pyrogram.types import InlineKeyboardMarkup, Message
@@ -30,9 +33,113 @@ from AoiMusic.core.call import AoiCall
 ## end
 
 
+_SHELL_COMMAND_TIMEOUT = 120
+_SHELL_OUTPUT_LIMIT_BYTES = 64 * 1024
+_MAX_SHELL_COMMANDS = 10
+
+
+async def _send_eval_output_document(message, content, caption, reply_markup=None):
+    """Send eval output from a unique temporary file, cleaning it on failures too."""
+    output_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", suffix=".txt", delete=False, encoding="utf-8"
+        ) as output_file:
+            output_file.write(str(content))
+            output_path = output_file.name
+        await message.reply_document(
+            document=output_path,
+            caption=caption,
+            reply_markup=reply_markup,
+        )
+        await message.delete()
+    finally:
+        if output_path:
+            try:
+                os.remove(output_path)
+            except FileNotFoundError:
+                pass
+
+
+async def _read_shell_output(stream):
+    captured = bytearray()
+    truncated = False
+    while True:
+        chunk = await stream.read(65536)
+        if not chunk:
+            break
+        remaining = max(0, _SHELL_OUTPUT_LIMIT_BYTES - len(captured))
+        if remaining:
+            captured.extend(chunk[:remaining])
+        if len(chunk) > remaining:
+            truncated = True
+    text = captured.decode("utf-8", "replace")
+    if truncated:
+        text += "\n[output truncated at 64 KiB]"
+    return text.strip()
+
+
+def _kill_shell_process_tree(process):
+    if process is None:
+        return
+    try:
+        if os.name == "posix":
+            os.killpg(process.pid, signal.SIGKILL)
+        elif process.returncode is None:
+            process.kill()
+    except ProcessLookupError:
+        pass
+    except OSError:
+        if process.returncode is None:
+            try:
+                process.kill()
+            except ProcessLookupError:
+                pass
+
+
+async def _run_shell_command(command):
+    process = None
+    tasks = []
+    try:
+        spawn_options = {"start_new_session": True} if os.name == "posix" else {}
+        process = await asyncio.create_subprocess_shell(
+            command,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            **spawn_options,
+        )
+        tasks = [
+            asyncio.create_task(_read_shell_output(process.stdout)),
+            asyncio.create_task(_read_shell_output(process.stderr)),
+            asyncio.create_task(process.wait()),
+        ]
+        _, pending = await asyncio.wait(
+            tasks, timeout=_SHELL_COMMAND_TIMEOUT
+        )
+        if pending:
+            _kill_shell_process_tree(process)
+            await asyncio.gather(*tasks, return_exceptions=True)
+            stdout = tasks[0].result() if not tasks[0].exception() else ""
+            stderr = tasks[1].result() if not tasks[1].exception() else ""
+            timeout_message = f"Command timed out after {_SHELL_COMMAND_TIMEOUT} seconds."
+            return stdout, "\n".join(part for part in (stderr, timeout_message) if part)
+        return tasks[0].result(), tasks[1].result()
+    except asyncio.CancelledError:
+        _kill_shell_process_tree(process)
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        raise
+    except Exception:
+        _kill_shell_process_tree(process)
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        return None, traceback.format_exc()
+
+
 async def aexec(code, client, message):
     local_vars = {}
-    exec(
+    # This dynamic execution implements /eval; its Telegram handler is SUDOERS-gated.
+    exec(  # nosec B102
         "async def __aexec(client, message): "
         + "".join(f"\n {a}" for a in code.split("\n")),
         globals(),
@@ -62,19 +169,7 @@ async def executor(client: app, message: Message):
     except IndexError:
         return await message.delete()
     t1 = time()
-    old_stderr = sys.stderr
-    old_stdout = sys.stdout
-    redirected_output = sys.stdout = StringIO()
-    redirected_error = sys.stderr = StringIO()
-    stdout, stderr, exc = None, None, None
-    try:
-        await aexec(cmd, client, message)
-    except Exception:
-        exc = traceback.format_exc()
-    stdout = redirected_output.getvalue()
-    stderr = redirected_error.getvalue()
-    sys.stdout = old_stdout
-    sys.stderr = old_stderr
+    stdout, stderr, exc = await capture_eval_output(aexec, cmd, client, message)
     evaluation = "\n"
     if exc:
         evaluation += exc
@@ -86,27 +181,16 @@ async def executor(client: app, message: Message):
         evaluation += "Success"
     final_output = f"<b>RESULTS:</b>\n<pre language='python'>{html.escape(evaluation)}</pre>"
     if len(final_output) > 4096:
-        filename = "output.txt"
-        with open(filename, "w+", encoding="utf8") as out_file:
-            out_file.write(str(evaluation))
         t2 = time()
         keyboard = InlineKeyboardMarkup(
-            [
-                [
-                    nav_btn(
-                        text="⏳",
-                        callback_data=f"runtime {t2-t1} Seconds",
-                    )
-                ]
-            ]
+            [[nav_btn(text="⏳", callback_data=f"runtime {t2-t1} Seconds")]]
         )
-        await message.reply_document(
-            document=filename,
-            caption=f"<b>EVAL :</b>\n<code>{html.escape(cmd[0:980])}</code>\n\n<b>Results:</b>\nAttached Document",
+        await _send_eval_output_document(
+            message,
+            evaluation,
+            f"<b>EVAL :</b>\n<code>{html.escape(cmd[0:980])}</code>\n\n<b>Results:</b>\nAttached Document",
             reply_markup=keyboard,
         )
-        await message.delete()
-        os.remove(filename)
     else:
         from AoiMusic.utils.rich_msg import (
             rich_button,
@@ -179,49 +263,47 @@ async def shellrunner(_, message: Message):
         )
 
     text = message.text.split(None, 1)[1]
+    multiline = "\n" in text
+    commands = [line for line in text.splitlines() if line.strip()]
+    if len(commands) > _MAX_SHELL_COMMANDS:
+        return await edit_or_reply(
+            message,
+            text=f"<b>Limit each /sh request to {_MAX_SHELL_COMMANDS} commands.</b>",
+        )
+
     output = ""
-
-    async def run_command(command):
-        try:
-            process = await asyncio.create_subprocess_shell(
-                command,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-            )
-            stdout, stderr = await process.communicate()
-            return stdout.decode().strip(), stderr.decode().strip()
-        except Exception:
-            return None, traceback.format_exc()
-
-    if "\n" in text:
-        commands = text.split("\n")
-        for cmd in commands:
-            stdout, stderr = await run_command(cmd)
-            output += f"<b>Command:</b> {html.escape(cmd)}\n"
-            if stdout:
-                output += f"<b>Output:</b>\n<pre>{html.escape(stdout)}</pre>\n"
-            if stderr:
-                output += f"<b>Error:</b>\n<pre>{html.escape(stderr)}</pre>\n"
-    else:
-        stdout, stderr = await run_command(text)
+    for command in commands:
+        stdout, stderr = await _run_shell_command(command)
+        if multiline:
+            output += f"<b>Command:</b> {html.escape(command)}\n"
         if stdout:
             output += f"<b>Output:</b>\n<pre>{html.escape(stdout)}</pre>\n"
         if stderr:
             output += f"<b>Error:</b>\n<pre>{html.escape(stderr)}</pre>\n"
+        if len(output) > 1_000_000:
+            output = output[:1_000_000] + "\n[transcript truncated]"
+            break
 
     if not output.strip():
         output = "<b>OUTPUT :</b>\n<code>None</code>"
 
     if len(output) > 4096:
-        with open("output.txt", "w+") as file:
-            file.write(output)
-        await app.send_document(
-            message.chat.id,
-            "output.txt",
-            reply_to_message_id=message.id,
-            caption="<code>Output</code>",
-        )
-        os.remove("output.txt")
+        output_file = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w", suffix=".txt", delete=False, encoding="utf-8"
+            ) as file:
+                file.write(output)
+                output_file = file.name
+            await app.send_document(
+                message.chat.id,
+                output_file,
+                reply_to_message_id=message.id,
+                caption="<code>Output</code>",
+            )
+        finally:
+            if output_file and os.path.exists(output_file):
+                os.remove(output_file)
     else:
         await edit_or_reply(message, text=output)
 

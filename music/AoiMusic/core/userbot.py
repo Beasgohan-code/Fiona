@@ -1,5 +1,4 @@
 import asyncio
-import os
 
 from pyrogram import Client, enums
 from pyrogram.errors import ChatWriteForbidden
@@ -23,8 +22,8 @@ class Userbot(Client):
                 api_hash=config.API_HASH,
                 in_memory=True,
                 no_updates=True,
-                workers=int(os.getenv("ASSISTANT_WORKERS", "4")),
-                max_concurrent_transmissions=int(os.getenv("ASSISTANT_MAX_TRANSMISSIONS", "2")),
+                workers=config.ASSISTANT_WORKERS,
+                max_concurrent_transmissions=config.ASSISTANT_MAX_TRANSMISSIONS,
                 session_string=session.strip(),
             )
             self.clients.append(client)
@@ -93,8 +92,16 @@ class Userbot(Client):
 
     async def stop(self):
         """Gracefully stop all clients."""
-        tasks = [client.stop() for client in self.clients]
-        await asyncio.gather(*tasks, return_exceptions=True)
+        # PyTgCalls registers handlers on these clients. Retain them across
+        # owner off/on cycles so restarting music can reuse the call objects.
+        clients = [client for client in self.clients if getattr(client, "is_connected", True)]
+        results = await asyncio.gather(
+            *(client.stop(clear_handlers=False) for client in clients), return_exceptions=True
+        )
+        failures = [result for result in results if isinstance(result, BaseException)]
+        if failures:
+            LOGGER(__name__).error("Failed to stop %d assistant session(s).", len(failures))
+            raise RuntimeError("One or more assistant sessions could not be stopped.") from failures[0]
 
     def __getattr__(self, name):
         if not self.clients:

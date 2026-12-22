@@ -66,7 +66,7 @@ ITEM_ORDER = ("bomb", "lucky", "skip", "magnet", "sshield", "bshield", "xp")
 
 # Rarities that the premium claim boost applies to (Summon-bot HIGH_RARITIES
 # mapped onto Nyxa's canonical rarity names).
-HIGH_RARITY_HINTS = ("legendary", "mythic", "celestial", "luxury", "limited", "special")
+HIGH_RARITY_HINTS = ("legendary", "mythic", "celestial", "luxury", "limited", "special", "divine", "prismatic")
 
 COOLDOWN_BOMB = 24 * 3600
 COOLDOWN_STEAL = 3600

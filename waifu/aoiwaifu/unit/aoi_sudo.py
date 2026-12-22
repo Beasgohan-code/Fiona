@@ -1,17 +1,14 @@
-import os
+from functools import wraps
 
 from pyrogram.types import CallbackQuery
 
 from aoiwaifu import *
-from functools import wraps
 from aoiwaifu.unit.aoi_lang import get_effective_lang, tr
 from aoiwaifu.unit.aoi_parse_fix import SudoUsersHybrid
 
 # Optional second account that bypasses every require_power() check, like
-# OWNER_ID. Historically a hardcoded placeholder; set EXTRA_ADMIN_ID in the
-# environment to enable it (0/empty disables it). `x` is kept as a
-# backwards-compatible alias — older code imports it by that name.
-EXTRA_ADMIN_ID = int(os.getenv("EXTRA_ADMIN_ID", "0") or 0)
+# OWNER_ID. It is parsed centrally and malformed values fail closed to 0.
+# `x` remains a backwards-compatible alias for older modules.
 x = EXTRA_ADMIN_ID
 
 sudo_users = SudoUsersHybrid(db['sudo_users'], SUDO, OWNER_ID)

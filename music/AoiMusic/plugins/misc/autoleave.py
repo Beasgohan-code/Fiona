@@ -4,11 +4,13 @@
 import asyncio
 from datetime import datetime
 
+from cachetools import TTLCache
 from pyrogram.enums import ChatType
 
 import config
 from strings import get_string
 from AoiMusic import app
+from AoiMusic.utils.background import spawn
 from AoiMusic.core.call import AoiCall
 from AoiMusic.utils.database import (
     get_assistant,
@@ -19,7 +21,7 @@ from AoiMusic.utils.database import (
 )
 from AoiMusic.utils.rich_msg import send_rich
 
-autoend = {}
+autoend: TTLCache[int, datetime] = TTLCache(maxsize=4096, ttl=5 * 60)
 
 
 
@@ -76,4 +78,4 @@ async def do_and_do():
         await asyncio.sleep(15)
 
 
-asyncio.create_task(do_and_do())
+spawn(do_and_do(), name="autoleave-monitor")

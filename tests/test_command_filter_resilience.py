@@ -35,13 +35,13 @@ class CommandFilterResilienceTest(unittest.TestCase):
         self.assertIn("lang_code = await get_lang(message.chat.id)", src)
         self.assertIn('lang_code = "en"', src)
         self.assertIn("command(): get_lang failed", src)
-        self.assertIn("maintenance = await is_maintenance()", src)
-        self.assertIn("command(): is_maintenance failed", src)
+        self.assertIn("maintenance_active = await is_maintenance_active()", src)
+        self.assertIn("command(): maintenance check failed", src)
         # A database error means "not under maintenance" — never block the whole
         # bot, including the owner when SUDOERS is empty. Only the on_off=1 doc
         # means maintenance is really on.
-        self.assertIn("maintenance = True", src)
-        self.assertNotIn("maintenance = False", src)
+        self.assertIn("maintenance_active = False", src)
+        self.assertNotIn("maintenance_active = True", src)
         # The blocking reads must be inside try/except blocks.
         self.assertNotIn(
             "    async def func(flt, client: Client, message: Message):\n        lang_code",
@@ -54,16 +54,19 @@ class CommandFilterResilienceTest(unittest.TestCase):
         # get_lang falls back to "en" without caching, so recovery is immediate.
         self.assertIn("get_lang: Mongo read failed", src)
         self.assertIn('return "en"', src)
-        # is_maintenance fails open (raises are mapped to "not maintenance" by
-        # the filter and decorators) instead of raising into the dispatcher.
-        self.assertIn("is_maintenance: Mongo read failed", src)
+        # The explicit state helper preserves unknown while the active-check
+        # helper fails open, so a Mongo outage cannot lock out every user.
+        self.assertIn("async def get_maintenance_state() -> bool | None", src)
+        self.assertIn("async def is_maintenance_active() -> bool", src)
+        self.assertIn("get_maintenance_state: Mongo read failed", src)
+        self.assertIn("return (await get_maintenance_state()) is True", src)
         ast.parse(src)
 
     def test_language_decorators_guard_maintenance_and_commanddelete(self):
         src = source(DECORATORS)
-        self.assertEqual(src.count("maintenance = await is_maintenance()"), 2)
-        self.assertEqual(src.count("maintenance = True"), 2)
-        self.assertEqual(src.count("maintenance = False"), 0)
+        self.assertEqual(src.count("maintenance_active = await is_maintenance_active()"), 2)
+        self.assertEqual(src.count("maintenance_active = False"), 2)
+        self.assertNotIn("maintenance_active = True", src)
         self.assertIn("commanddelete_on = await is_commanddelete_on(message.chat.id)", src)
         self.assertIn("commanddelete_on = False", src)
         ast.parse(src)
@@ -121,12 +124,11 @@ class LastResortBubbleTest(unittest.TestCase):
         self.assertIn("autoplay_toggle_cb failed", src)
 
     def test_maintenance_gate_fails_open_on_db_errors(self):
-        # Only the on_off=1 doc means maintenance is really on; a database
-        # error must mean "not under maintenance" so a broken Mongo can never
-        # lock every music command (or an empty-SUDOERS owner) into silence.
+        # Only the on_off=1 doc means maintenance is really on; unknown state
+        # must not lock every music command (or an empty-SUDOERS owner) out.
         strings = source(STRINGS)
-        self.assertIn("maintenance = True", strings)
-        self.assertNotIn("maintenance = False", strings)
+        self.assertIn("maintenance_active = False", strings)
+        self.assertNotIn("maintenance_active = True", strings)
         deco = source(DECORATORS)
-        self.assertEqual(deco.count("maintenance = True"), 2)
-        self.assertNotIn("maintenance = False", deco)
+        self.assertEqual(deco.count("maintenance_active = False"), 2)
+        self.assertNotIn("maintenance_active = True", deco)

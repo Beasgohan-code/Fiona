@@ -52,6 +52,7 @@ from aoiwaifu.config import (
     BACKUP_MONGO_URL,
     DB_NAME,
     OWNER_ID,
+    EXTRA_ADMIN_ID,
     OWNER_USERNAME,
     SUDO,
     GLOG,

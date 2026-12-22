@@ -624,49 +624,53 @@ async def add_off(on_off: int):
     return await onoffdb.delete_one({"on_off": on_off})
 
 
-# Maintenance
+# Maintenance cache: [] means unknown, [1] means active, and [2] means off.
 
 
-async def is_maintenance():
-    if not maintenance:
-        try:
-            get = await onoffdb.find_one({"on_off": 1})
-        except Exception as exc:
-            logging.getLogger(__name__).warning("is_maintenance: Mongo read failed (%s); treating maintenance as off", exc)
-            return False
-        if not get:
-            maintenance.clear()
-            maintenance.append(2)
-            return True
-        else:
-            maintenance.clear()
-            maintenance.append(1)
-            return False
-    else:
-        if 1 in maintenance:
-            return False
-        else:
-            return True
+async def get_maintenance_state() -> bool | None:
+    """Return whether maintenance is active, or ``None`` when Mongo is unknown."""
+    if maintenance:
+        return 1 in maintenance
+    try:
+        record = await onoffdb.find_one({"on_off": 1})
+    except Exception as exc:
+        logging.getLogger(__name__).warning(
+            "get_maintenance_state: Mongo read failed (%s); reporting unknown, command gates fail open",
+            exc,
+        )
+        return None
+    maintenance[:] = [1 if record else 2]
+    return bool(record)
+
+
+async def is_maintenance_active() -> bool:
+    """Return True only when maintenance is enabled; database errors fail open."""
+    return (await get_maintenance_state()) is True
+
+
+async def is_maintenance() -> bool:
+    """Deprecated compatibility API: True means commands are not in maintenance."""
+    return not await is_maintenance_active()
 
 
 async def maintenance_off():
-    maintenance.clear()
-    maintenance.append(2)
     is_off = await is_on_off(1)
+    result = None
+    if is_off:
+        result = await onoffdb.delete_one({"on_off": 1})
+    maintenance[:] = [2]
     onoff_cache[1] = False
-    if not is_off:
-        return
-    return await onoffdb.delete_one({"on_off": 1})
+    return result
 
 
 async def maintenance_on():
-    maintenance.clear()
-    maintenance.append(1)
     is_on = await is_on_off(1)
+    result = None
+    if not is_on:
+        result = await onoffdb.insert_one({"on_off": 1})
+    maintenance[:] = [1]
     onoff_cache[1] = True
-    if is_on:
-        return
-    return await onoffdb.insert_one({"on_off": 1})
+    return result
 
 
 # Audio Video Limit

@@ -7,6 +7,8 @@ import asyncio
 import html
 import re
 
+from cachetools import TTLCache
+
 from pyrogram import filters
 from pyrogram.types import CallbackQuery, Message
 
@@ -31,8 +33,16 @@ from AoiMusic.utils.rich_msg import (
     send_rich,
 )
 
-basic = {}
+_QUEUE_TIMER_STATE: TTLCache[tuple[int, str, int], bool] = TTLCache(
+    maxsize=10_000,
+    ttl=6 * 60 * 60,
+)
 _LOG = "Queue"
+
+
+def _queue_timer_key(chat_id: int, videoid: str, message_id: int) -> tuple[int, str, int]:
+    """Scope a now-playing refresh flag to its chat, track, and exact panel."""
+    return int(chat_id), str(videoid), int(message_id)
 
 
 def get_image(videoid):
@@ -216,16 +226,17 @@ async def ping_com(client, message: Message, _):
     html = player_html(
         _, image, title, stream_type, user, run_info, cplay, videoid
     )
-    basic[videoid] = True
     mid = await send_rich(chat_id, html)
     if not mid:
         return await reply_note(message, _["general_6"])
+    timer_key = _queue_timer_key(chat_id, videoid, mid)
     if DUR != "Unknown":
+        _QUEUE_TIMER_STATE[timer_key] = True
         try:
             while db[chat_id][0]["vidid"] == videoid:
                 await asyncio.sleep(7)
                 if await is_active_chat(chat_id):
-                    if basic[videoid]:
+                    if _QUEUE_TIMER_STATE.get(timer_key, False):
                         if await is_music_playing(chat_id):
                             html = player_html(
                                 _,
@@ -247,6 +258,8 @@ async def ping_com(client, message: Message, _):
                     break
         except Exception:
             return
+        finally:
+            _QUEUE_TIMER_STATE.pop(timer_key, None)
 
 
 @app.on_callback_query(filters.regex("GetTimer") & ~BANNED_USERS)
@@ -273,7 +286,9 @@ async def queued_tracks(client, CallbackQuery: CallbackQuery, _):
     if not got:
         return await CallbackQuery.answer(_["queue_2"], show_alert=True)
     await CallbackQuery.answer()
-    basic[videoid] = False
+    timer_key = _queue_timer_key(chat_id, videoid, CallbackQuery.message.id)
+    if timer_key in _QUEUE_TIMER_STATE:
+        _QUEUE_TIMER_STATE[timer_key] = False
     buttons = queue_back_markup(_, what)
     chat_id = CallbackQuery.message.chat.id
     mid = CallbackQuery.message.id
@@ -381,6 +396,7 @@ async def queue_back(client, CallbackQuery: CallbackQuery, _):
     if not got:
         return await CallbackQuery.answer(_["queue_2"], show_alert=True)
     await CallbackQuery.answer(_["set_cb_8"], show_alert=True)
+    timer_chat_id = int(chat_id)
     videoid = got[0]["vidid"]
     user = got[0]["by"]
     title = (got[0]["title"]).title()
@@ -400,14 +416,16 @@ async def queue_back(client, CallbackQuery: CallbackQuery, _):
     html = player_html(
         _, image, title, stream_type, user, run_info, cplay, videoid
     )
-    basic[videoid] = True
+    timer_key = _queue_timer_key(timer_chat_id, videoid, mid)
+    if DUR != "Unknown" and timer_key in _QUEUE_TIMER_STATE:
+        _QUEUE_TIMER_STATE[timer_key] = True
     await edit_rich(chat_id, mid, html)
     if DUR != "Unknown":
         try:
             while db[chat_id][0]["vidid"] == videoid:
                 await asyncio.sleep(7)
                 if await is_active_chat(chat_id):
-                    if basic[videoid]:
+                    if _QUEUE_TIMER_STATE.get(timer_key, False):
                         if await is_music_playing(chat_id):
                             html = player_html(
                                 _,
@@ -429,3 +447,5 @@ async def queue_back(client, CallbackQuery: CallbackQuery, _):
                     break
         except Exception:
             return
+        finally:
+            _QUEUE_TIMER_STATE.pop(timer_key, None)

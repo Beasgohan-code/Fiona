@@ -21,7 +21,8 @@ from cachetools import TTLCache
 from pyrogram import Client, enums, filters
 from pyrogram.types import CallbackQuery, InlineKeyboardMarkup, InputMediaPhoto, Message
 
-from aoiwaifu import STATS_IMG, app, collection, rarity_map, rarity_map2, user_collection
+from aoiwaifu import STATS_IMG, app, collection, rarity_map, user_collection
+from aoiwaifu.unit.aoi_rarity import rarity_premium_html
 from aoiwaifu.admin.blocklist import get_blocklisted_id_variants, is_user_blocklisted
 from aoiwaifu.unit.aoi_lang import get_effective_lang, tr
 from aoiwaifu.unit.profile_card import build_profile_card
@@ -266,7 +267,7 @@ def _build_profile_view(stats: dict, lang: str = "en") -> tuple[str, InlineKeybo
         caption += rich_table(
             ('RARITY', 'CHARACTERS'),
             [
-                (f"{rarity_map2.get(rarity, '🗂️')} {html.escape(str(rarity))}", f"<b>{count:,}</b>")
+                (rarity_premium_html(rarity), f"<b>{count:,}</b>")
                 for rarity, count in shown
             ],
         )

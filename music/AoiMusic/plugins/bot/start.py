@@ -138,6 +138,15 @@ async def start_comm(client, message: Message, _):
 
     if len(message.text.split()) > 1:
         name = message.text.split(None, 1)[1]
+        if name.casefold() == "secretary":
+            try:
+                from aoiwaifu.unit.plugin_manager import plugin_manager
+                plugin = plugin_manager.modules.get("chatbot")
+                if plugin is not None and plugin._secretary_private(message):
+                    return await plugin._secretary_panel(message, client)
+            except Exception as exc:
+                logger.warning("Secretary deep link unavailable (%s)", type(exc).__name__)
+            return await send_rich(chat_id, "<p>Secretary controls are unavailable. Ask the bot owner to enable the chatbot plugin.</p>")
         # Shared deep-link router: collection referrals and the home-card button
         # stay on Telegram's one canonical /start handler, then dispatch here.
         if name.lower() == "waifu" or name.lower().startswith(("ref_", "ref=", "r_")) or name.isdigit():

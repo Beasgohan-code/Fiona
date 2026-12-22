@@ -1,0 +1,75 @@
+name: fun
+version: 1.2.0
+author: Fiona
+description: Polished consent-first hug, kiss and cuddle invitations, friendly reactions, and playful couple cards
+entry: plugin.py
+enabled_by_default: true
+tags: [fun, social, group]
+commands:
+  - name: couple
+    description: Show today's playful pair, or reply to a member for a personal match card
+  - name: mycouple
+    description: Find your playful daily partner among recently active group members
+  - name: kickk
+    description: Playfully kick a replied-to or named member
+  - name: poke
+    description: Playfully poke a group member
+  - name: wave
+    description: Wave hello to a group member
+  - name: hug
+    description: Send a hug request that the recipient can accept or decline
+  - name: kiss
+    description: Send a kiss request that the recipient can accept or decline
+  - name: cuddle
+    description: Send a cuddle request that the recipient can accept or decline
+  - name: pat
+    description: Give a replied-to or named member a friendly pat
+  - name: highfive
+    description: High-five a replied-to or named member
+  - name: slap
+    description: Playfully slap a replied-to or named member
+  - name: bonk
+    description: Playfully bonk a replied-to or named member
+  - name: waifus
+    description: Show a safe-for-work waifus anime image or GIF
+  - name: neko
+    description: Show a safe-for-work neko anime image or GIF
+  - name: shinobu
+    description: Show a safe-for-work shinobu anime image or GIF
+  - name: megumin
+    description: Show a safe-for-work megumin anime image or GIF
+  - name: bully
+    description: Show a safe-for-work bully anime image or GIF
+  - name: cry
+    description: Show a safe-for-work cry anime image or GIF
+  - name: awoo
+    description: Show a safe-for-work awoo anime image or GIF
+  - name: lick
+    description: Show a safe-for-work lick anime image or GIF
+  - name: smug
+    description: Show a safe-for-work smug anime image or GIF
+  - name: yeet
+    description: Show a safe-for-work yeet anime image or GIF
+  - name: blush
+    description: Show a safe-for-work blush anime image or GIF
+  - name: smile
+    description: Show a safe-for-work smile anime image or GIF
+  - name: handhold
+    description: Show a safe-for-work handhold anime image or GIF
+  - name: nom
+    description: Show a safe-for-work nom anime image or GIF
+  - name: bite
+    description: Show a safe-for-work bite anime image or GIF
+  - name: glomp
+    description: Show a safe-for-work glomp anime image or GIF
+  - name: happy
+    description: Show a safe-for-work happy anime image or GIF
+  - name: wink
+    description: Show a safe-for-work wink anime image or GIF
+  - name: dance
+    description: Show a safe-for-work dance anime image or GIF
+  - name: cringe
+    description: Show a safe-for-work cringe anime image or GIF
+callbacks:
+  - pattern: "^fun:[a-f0-9]{12}:(accept|decline|cancel)$"
+    description: Recipient response or sender withdrawal of a social request

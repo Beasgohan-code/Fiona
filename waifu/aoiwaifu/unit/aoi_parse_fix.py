@@ -35,8 +35,8 @@ _PREFIX_PATCHED = False
 def install_command_prefix_patch():
     """Make pyrogram.filters.command also accept EXTRA_COMMAND_PREFIXES.
 
-    Preserves callers that pass None/"" (no-prefix semantics) and unions the
-    extras into any explicit list. Idempotent; safe to call after the music
+    Treats None/"" as prefix-free filters governed by the owner switch and unions
+    the extras into any explicit list. Idempotent; safe to call after the music
     package installed its own wrapper (union is set-based).
     """
     global _PREFIX_PATCHED
@@ -51,8 +51,10 @@ def install_command_prefix_patch():
     _original_command = _filters.command
 
     def _command(commands, prefixes="/", case_sensitive=False):
+        from fiona_shared.plain_commands import controlled_bare_filter, controlled_filter, register_commands
+        register_commands(commands)
         if prefixes == "" or prefixes is None:
-            return _original_command(commands, prefixes=prefixes, case_sensitive=case_sensitive)
+            return controlled_bare_filter(_filters, _original_command, commands, case_sensitive)
         if isinstance(prefixes, str):
             base = {prefixes}
         else:
@@ -61,7 +63,7 @@ def install_command_prefix_patch():
             except TypeError:
                 base = {"/"}
         base |= set(EXTRA_COMMAND_PREFIXES)
-        return _original_command(commands, prefixes=sorted(base), case_sensitive=case_sensitive)
+        return controlled_filter(_filters, _original_command, commands, sorted(base), case_sensitive)
 
     _filters.command = _command
 

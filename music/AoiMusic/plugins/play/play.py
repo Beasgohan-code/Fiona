@@ -15,6 +15,7 @@ import config
 from config import BANNED_USERS, lyrical
 from strings import command
 from AoiMusic import app, LOGGER, Platform
+from AoiMusic.utils.background import spawn
 from AoiMusic.utils import seconds_to_min, time_to_seconds
 from AoiMusic.utils.database import is_video_allowed
 from AoiMusic.utils.decorators.play import PlayWrapper
@@ -488,12 +489,13 @@ async def play_commnd(
             except Exception:
                 return
             try:
-                asyncio.create_task(
+                spawn(
                     notify_owner(
                         "Play.track",
                         e,
                         f"query={query[:80]} user={user_id} chat={message.chat.id}",
-                    )
+                    ),
+                    name="play-track-error-alert",
                 )
             except Exception:
                 pass
@@ -587,7 +589,7 @@ async def play_commnd(
                 )
             except Exception:
                 pass
-        asyncio.create_task(_cleanup_and_log())
+        spawn(_cleanup_and_log(), name="play-error-cleanup")
         return
     else:
         if plist_type:
